@@ -1,10 +1,24 @@
 import { useEffect, useState } from "react";
 import {
+  idOf,
   managedProjectsForMember,
-  orderedProjectMembers
+  orderedProjectMembers,
 } from "../domain/projectPolicy.ts";
-import { addProjectMember, getProject, removeProjectMember } from "../services/api.ts";
+import {
+  addProjectMember,
+  appointProjectManager,
+  getProject,
+  removeProjectMember,
+} from "../services/api.ts";
 import type { Project, ProjectChildSummary, User } from "../types/api.ts";
+
+type AppointmentTarget = Pick<Project, "_id" | "name" | "version">;
+
+type ManagerAppointment = {
+  target: AppointmentTarget;
+  member: User;
+  currentManagerName: string;
+};
 
 export type ProjectManagementOptions = {
   project: Project;
@@ -24,6 +38,9 @@ export function useProjectManagement({
   const [selectedMember, setSelectedMember] = useState("");
   const [manager, setManager] = useState("");
   const [appoint, setAppoint] = useState<User | null>(null);
+  const [managerAppointment, setManagerAppointment] =
+    useState<ManagerAppointment | null>(null);
+  const [appointmentError, setAppointmentError] = useState("");
   const [remove, setRemove] = useState<User | null>(null);
   const [replacements, setReplacements] = useState<Record<string, string>>({});
   const [reassign, setReassign] = useState("");
@@ -68,6 +85,52 @@ export function useProjectManagement({
     } finally {
       setBusy(false);
     }
+  };
+  const saveManagerAppointment = (target: AppointmentTarget, member: User) => {
+    setAppointmentError("");
+    let saved = false;
+    return run(
+      async () => {
+        await appointProjectManager(target._id, member._id, target.version);
+        saved = true;
+        setManagerAppointment(null);
+        setAppoint(null);
+      },
+      (message) => {
+        if (!saved && (appoint || managerAppointment)) setAppointmentError(message);
+        else onError(message);
+      },
+    );
+  };
+
+  const requestManagerAppointment = (
+    target: Project | ProjectChildSummary,
+    member: User,
+  ) => {
+    const currentManagerId =
+      "managerId" in target ? target.managerId : idOf(target.manager);
+    if (busy || target.archived || currentManagerId === member._id) return;
+    if (!currentManagerId) return saveManagerAppointment(target, member);
+
+    const currentManagerName =
+      ("managerId" in target ? target.manager?.name : undefined) ||
+      members.find((candidate) => candidate._id === currentManagerId)?.name ||
+      rootMembers.find((candidate) => candidate._id === currentManagerId)?.name ||
+      "Trưởng phòng hiện tại";
+    setAppointmentError("");
+    setManagerAppointment({ target, member, currentManagerName });
+  };
+
+  const confirmManagerAppointment = () => {
+    if (busy || !managerAppointment) return;
+    return saveManagerAppointment(managerAppointment.target, managerAppointment.member);
+  };
+
+  const closeManagerAppointment = () => {
+    if (busy) return;
+    setAppointmentError("");
+    if (managerAppointment) setManagerAppointment(null);
+    else setAppoint(null);
   };
   const removeMember = async () => {
     if (!remove) return;
@@ -129,6 +192,11 @@ export function useProjectManagement({
     writable,
     requiredReplacements,
     run,
+    managerAppointment,
+    appointmentError,
+    requestManagerAppointment,
+    confirmManagerAppointment,
+    closeManagerAppointment,
     removeMember,
     availableRootMembers,
     addMember,

@@ -5,16 +5,15 @@ import {
   TextInput,
   View,
 } from "react-native";
-import {
-  roleLabels
-} from "../../domain/projectPolicy.ts";
-import { appointProjectManager, archiveProject, updateProject } from "../../services/api.ts";
+import { idOf, roleLabels } from "../../domain/projectPolicy.ts";
+import { archiveProject, updateProject } from "../../services/api.ts";
 import { styles as s } from "../../styles/projectManagement.ts";
 import type { Project } from "../../types/api.ts";
 import MemberDropdown from "../ui/MemberDropdown.tsx";
 
 import { useProjectManagement } from "../../hooks/useProjectManagement.ts";
 import { Action } from "./ManagementControls.tsx";
+import ManagerAppointmentModal from "./ManagerAppointmentModal.tsx";
 import ProjectMembersPanel from "./ProjectMembersPanel.tsx";
 type Props = {
   project: Project;
@@ -48,9 +47,13 @@ export default function ProjectManagementPanel({
     rootMembers,
     writable,
     run,
+    requestManagerAppointment,
   } = controller;
 
   if (section === "members") return <ProjectMembersPanel project={project} currentUserId={currentUserId} controller={controller} />;
+  const managerCandidate = rootMembers.find(
+    (member) => member._id === manager && member.role !== "DIRECTOR",
+  );
   return (
     <>
       <Text style={s.heading}>Quản lý dự án</Text>
@@ -111,17 +114,11 @@ export default function ProjectManagementPanel({
             />
             <Action
               title="Lưu Trưởng phòng"
-              disabled={
-                busy ||
-                !rootMembers.some(
-                  (m) => m._id === manager && m.role !== "DIRECTOR",
-                )
-              }
-              onPress={() =>
-                void run(() =>
-                  appointProjectManager(project._id, manager, project.version),
-                )
-              }
+              disabled={busy || !managerCandidate || manager === idOf(project.manager)}
+              onPress={() => {
+                if (managerCandidate)
+                  void requestManagerAppointment(project, managerCandidate);
+              }}
             />
           </View>
         )}
@@ -169,6 +166,7 @@ export default function ProjectManagementPanel({
           />
         </View>
       )}
+      <ManagerAppointmentModal controller={controller} />
     </>
   );
 }

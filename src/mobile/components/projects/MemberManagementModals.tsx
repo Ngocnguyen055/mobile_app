@@ -1,17 +1,16 @@
 import {
   Modal,
-  Pressable,
   ScrollView,
   Text,
   View,
 } from "react-native";
-import { appointProjectManager } from "../../services/api.ts";
 import { styles as s } from "../../styles/projectManagement.ts";
 import type { Project } from "../../types/api.ts";
 import MemberDropdown from "../ui/MemberDropdown.tsx";
 
 import type { useProjectManagement } from "../../hooks/useProjectManagement.ts";
 import { Action, Picker } from "./ManagementControls.tsx";
+import ManagerAppointmentModal from "./ManagerAppointmentModal.tsx";
 
 type Props = {
   project: Project;
@@ -20,8 +19,6 @@ type Props = {
 export default function MemberManagementModals({ project, controller }: Props) {
   const {
     root,
-    appoint,
-    setAppoint,
     remove,
     setRemove,
     replacements,
@@ -30,7 +27,6 @@ export default function MemberManagementModals({ project, controller }: Props) {
     setReassign,
     busy,
     members,
-    children,
     rootMembers,
     requiredReplacements,
     run,
@@ -107,53 +103,6 @@ export default function MemberManagementModals({ project, controller }: Props) {
         </View>
       </View>
     </Modal>
-    <Modal
-      visible={!!appoint}
-      transparent
-      animationType="slide"
-      onRequestClose={() => !busy && setAppoint(null)}
-    >
-      <View style={s.overlay}>
-        <View style={s.modal}>
-          <ScrollView contentContainerStyle={s.modalContent}>
-            <Text style={s.heading}>
-              Bổ nhiệm {appoint?.name} làm Trưởng phòng
-            </Text>
-            <Text style={s.muted}>
-              Chọn dự án con. Người được bổ nhiệm sẽ có quyền quản lý task và
-              thành viên trong dự án đó.
-            </Text>
-            {children.map((child) => (
-              <Pressable
-                key={child._id}
-                accessibilityRole="button"
-                disabled={busy || child.archived}
-                onPress={() =>
-                  void run(async () => {
-                    await appointProjectManager(child._id, appoint!._id, child.version);
-                    setAppoint(null);
-                  })
-                }
-                style={[
-                  s.card,
-                  (busy || child.archived) && s.disabled,
-                ]}
-              >
-                <Text style={s.strong}>{child.name}</Text>
-                <Text style={s.muted}>
-                  Hiện tại: {child.manager?.name || "Chưa có Trưởng phòng"}
-                  {child.archived ? " · Đã lưu trữ" : ""}
-                </Text>
-              </Pressable>
-            ))}
-            <Action
-              title="Hủy"
-              disabled={busy}
-              onPress={() => setAppoint(null)}
-            />
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
+    <ManagerAppointmentModal controller={controller} />
   </>);
 }

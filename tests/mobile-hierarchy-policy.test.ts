@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Project, Task } from "../src/mobile/services/api.ts";
 import {
   canChangeTaskStatus,
+  canManageTask,
   effectiveTaskStatus,
   managedProjectsForMember,
   orderedProjectMembers,
@@ -11,7 +12,7 @@ describe("mobile hierarchical project policy", () => {
   const project = {
     archived: false,
     parentProject: null,
-    permissions: { manageTasks: false },
+    permissions: { manageTasks: false, manageProject: false },
     members: [],
     children: [],
   } as unknown as Project;
@@ -23,11 +24,13 @@ describe("mobile hierarchical project policy", () => {
   it("limits employee status updates to own tasks and disables writes while archived", () => {
     expect(canChangeTaskStatus(project, task, "a")).toBe(true);
     expect(canChangeTaskStatus(project, task, "b")).toBe(false);
+    expect(canManageTask(project, task)).toBe(false);
     expect(
       canChangeTaskStatus(
         {
           ...project,
-          permissions: { ...project.permissions, manageTasks: true },
+          myRole: "DIRECTOR",
+          permissions: { ...project.permissions, manageProject: true },
         },
         task,
         "b",
@@ -37,6 +40,49 @@ describe("mobile hierarchical project policy", () => {
       false,
     );
   });
+  it("allows independent members to update their own status and gives task management to the owner", () => {
+    const independent: Project = {
+      ...project,
+      kind: "independent",
+      myRole: "MEMBER",
+      permissions: { ...project.permissions, manageTasks: true },
+    };
+    expect(canManageTask(independent, task)).toBe(false);
+    expect(canChangeTaskStatus(independent, task, "a")).toBe(true);
+    expect(canChangeTaskStatus(independent, task, "b")).toBe(false);
+    expect(canChangeTaskStatus(independent, { ...task, assignee: undefined }, "b")).toBe(false);
+
+    const owner: Project = {
+      ...independent,
+      myRole: "OWNER",
+      permissions: { ...independent.permissions, manageProject: true },
+    };
+    expect(canManageTask(owner, task)).toBe(true);
+    expect(canManageTask({ ...owner, archived: true }, task)).toBe(false);
+    expect(canChangeTaskStatus(owner, task, "b")).toBe(true);
+  });
+
+  it("limits department managers to their own work and staff work in the managed project", () => {
+    const child: Project = {
+      ...project,
+      owner: "legacy-owner",
+      parentProject: "root",
+      kind: "hierarchical",
+      myRole: "MANAGER",
+      members: [{ _id: "director", name: "Director", email: "", role: "DIRECTOR" }],
+      permissions: { ...project.permissions, manageProject: true },
+    };
+    const directorTask = { ...task, assignee: "director" };
+    expect(canManageTask(child, task)).toBe(true);
+    expect(canManageTask(child, directorTask)).toBe(false);
+    expect(canChangeTaskStatus(child, task, "manager")).toBe(true);
+    expect(canChangeTaskStatus(child, directorTask, "manager")).toBe(false);
+    const root: Project = { ...child, parentProject: null, permissions: project.permissions };
+    expect(canManageTask(root, task)).toBe(false);
+    expect(canChangeTaskStatus(root, task, "manager")).toBe(false);
+    expect(canChangeTaskStatus(root, { ...task, assignee: "manager" }, "manager")).toBe(true);
+  });
+
   it("derives overdue without discarding the workflow status", () => {
     expect(effectiveTaskStatus(task, Date.parse("2026-10-01"))).toBe("overdue");
     expect(

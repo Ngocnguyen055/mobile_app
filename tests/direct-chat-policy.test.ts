@@ -108,13 +108,13 @@ describe("mobile direct-chat policy", () => {
 
   it("maps delivery states and validates the composer", () => {
     expect(directMessageStatusLabel("pending", true)).toBe("Đang gửi");
-    expect(directMessageStatusLabel("queued", true)).toBe(
-      "Đã gửi",
-    );
-    expect(directMessageStatusLabel("delivered", true)).toBe("Đã nhận");
+    expect(directMessageStatusLabel("queued", true)).toBe("Đã gửi");
+    expect(directMessageStatusLabel("sent", true)).toBe("Đã gửi");
+    expect(directMessageStatusLabel("delivered", true)).toBe("Đã gửi");
     expect(directMessageStatusLabel("read", true)).toBe("Đã xem");
     expect(directMessageStatusLabel("failed", true)).toBe("Gửi thất bại");
-    expect(directMessageStatusLabel("received", false)).toBe("Đã nhận");
+    expect(directMessageStatusLabel("received", false)).toBeUndefined();
+    expect(directMessageStatusLabel("read", false)).toBeUndefined();
     expect(canSendDirect(" Xin chào ", CONTACT, false)).toBe(true);
     expect(canSendDirect("   ", CONTACT, false)).toBe(false);
     expect(canSendDirect("x", undefined, false)).toBe(false);

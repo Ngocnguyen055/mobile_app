@@ -27,17 +27,17 @@ const outgoingStatusLabels: Record<MessageStatus, string> = {
   pending: "Đang gửi",
   queued: "Đã gửi",
   sent: "Đã gửi",
-  delivered: "Đã nhận",
+  delivered: "Đã gửi",
   read: "Đã xem",
   failed: "Gửi thất bại",
-  received: "Đã nhận",
+  received: "Đã gửi",
 };
 
 export function directMessageStatusLabel(
   status: MessageStatus,
   outgoing: boolean,
 ) {
-  return outgoing ? outgoingStatusLabels[status] : "Đã nhận";
+  return outgoing ? outgoingStatusLabels[status] : undefined;
 }
 
 export function canSendDirect(

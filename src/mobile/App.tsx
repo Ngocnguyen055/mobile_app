@@ -31,9 +31,17 @@ Notifications.setNotificationHandler({
 
 export default function App() {
   const [error, setError] = useState("");
-  const [mainView, setMainView] = useState<MainView>("calendar");
+  const [mainView, setCurrentView] = useState<MainView>("calendar");
+  const lastProjectsView = useRef<"projects" | "project">("projects");
+  const setMainView = (view: MainView) => {
+    if (view === "projects" || view === "project") lastProjectsView.current = view;
+    setCurrentView(view);
+  };
   const { user, loading, authMode, setAuthMode, auth, clearAuth } = useAuth({
-    onAuthenticated: () => setMainView("calendar"),
+    onAuthenticated: () => {
+      lastProjectsView.current = "projects";
+      setMainView("calendar");
+    },
   });
 
   const [drawerVisible, setDrawerVisible] = useState(false);
@@ -56,21 +64,19 @@ export default function App() {
   const reminderController = useReminders({
     userId: user?._id,
     onError: setError,
-    onRefresh: async (preferences) => {
+    onRefresh: async (taskOffset) => {
       if (!user) return;
       const feed = await loadCalendar();
-      await reconcileReminders(feed.tasks, user._id, preferences);
+      await reconcileReminders(feed.tasks, user._id, [taskOffset]);
       await reconcileEventReminders(feed.events);
     },
   });
-  const { offsets } = reminderController;
-
   const contentScroll = useRef<ScrollView | null>(null);
   const tasksController = useTasks({
     project,
     projectRef,
     currentUserId: user?._id,
-    reminderOffsets: offsets,
+    reminderOffsets: [reminderController.taskOffset],
     contentScroll,
     onError: setError,
     onTabChange: setTab,
@@ -93,19 +99,21 @@ export default function App() {
     openEventFromCalendar,
     openNotification,
   } = projectCoordinator;
-  const { run, logout, selectMainView, selectProjectTab } = useAppActions({
-    projectsController,
-    workspaceController,
-    calendarController,
-    reminderController,
-    tasksController,
-    chatController,
-    clearAuth,
-    setError,
-    setMainView,
-    setTab,
-    setDrawerVisible,
-  });
+  const { run, logout, selectMainView, openProjectList, selectProjectTab } =
+    useAppActions({
+      projectsController,
+      workspaceController,
+      calendarController,
+      reminderController,
+      tasksController,
+      chatController,
+      lastProjectsView,
+      clearAuth,
+      setError,
+      setMainView,
+      setTab,
+      setDrawerVisible,
+    });
 
   useAppLifecycle({
     user,
@@ -118,7 +126,8 @@ export default function App() {
     onError: setError,
   });
 
-  if (loading) return <LoadingScreen />;
+  if (loading || (user && !reminderController.preferencesReady))
+    return <LoadingScreen />;
   if (!user)
     return (
       <AuthScreen
@@ -148,6 +157,7 @@ export default function App() {
       chatController={chatController}
       runAction={(action) => void run(action)}
       onSelectMainView={selectMainView}
+      onOpenProjectList={openProjectList}
       onSelectProjectTab={selectProjectTab}
       onDrawerVisibleChange={setDrawerVisible}
       onClearError={() => setError("")}

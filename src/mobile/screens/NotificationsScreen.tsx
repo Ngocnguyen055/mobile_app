@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import TaskStatusBadge from "../components/tasks/TaskStatusBadge.tsx";
 import { getNotifications, readAllNotifications, readNotification } from "../services/api.ts";
 import { styles as s } from "../styles/notifications.ts";
 import type { InboxNotification } from "../types/api.ts";
@@ -152,6 +153,9 @@ export default function NotificationsScreen({
       {items.map((item) => {
         const visual = notificationVisual(item.type);
         const projectContext = notificationProjectContext(item.project);
+        const taskStatus = item.type === "task_updated"
+          ? item.taskStatus ?? item.currentTaskStatus
+          : undefined;
         return (
           <Pressable
             accessibilityRole="button"
@@ -177,6 +181,14 @@ export default function NotificationsScreen({
                 {!item.readAt && <View style={s.unreadDot} />}
               </View>
               {!!item.body && <Text style={s.text}>{item.body}</Text>}
+              {taskStatus && (
+                <View style={s.taskStatusRow}>
+                  <TaskStatusBadge
+                    status={taskStatus}
+                    showCurrentLabel={!item.taskStatus}
+                  />
+                </View>
+              )}
               <View style={s.projectMetaRow}>
                 <View
                   style={[

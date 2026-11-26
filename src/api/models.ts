@@ -67,6 +67,9 @@ const chatGroupSchema = new Schema(
 );
 chatGroupSchema.index({ groupId: 1 }, { unique: true });
 chatGroupSchema.index({ project: 1, deletedAt: 1, createdAt: 1 });
+export const taskStatuses = ["todo", "doing", "done"] as const;
+export type TaskStatus = (typeof taskStatuses)[number];
+
 const taskSchema = new Schema(
   {
     project: { type: Schema.Types.ObjectId, ref: "Project", required: true },
@@ -75,7 +78,7 @@ const taskSchema = new Schema(
     assignee: { type: Schema.Types.ObjectId, ref: "User" },
     startsAt: Date,
     dueAt: Date,
-    status: { type: String, enum: ["todo", "doing", "done"], default: "todo" },
+    status: { type: String, enum: taskStatuses, default: "todo" },
     version: { type: Number, default: 1 },
   },
   { timestamps: true },
@@ -158,6 +161,7 @@ const notificationSchema = new Schema(
     title: { type: String, required: true },
     body: { type: String, default: "" },
     entityId: String,
+    taskStatus: { type: String, enum: taskStatuses },
     dedupeKey: String,
     readAt: { type: Date, default: null },
   },

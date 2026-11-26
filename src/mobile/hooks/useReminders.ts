@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
-import * as SecureStore from "expo-secure-store";
 
+import { REMINDER_CHANNEL_ID, type ReminderOffset } from "../services/local.ts";
 import {
-  REMINDER_CHANNEL_ID,
-  REMINDER_OFFSETS,
-  type ReminderOffset,
-} from "../services/local.ts";
+  defaultReminderPreferences,
+  loadReminderPreferences,
+  saveReminderPreference,
+  type ReminderPreferences,
+} from "../services/reminderPreferences.ts";
 
 type UseRemindersOptions = {
   userId?: string;
-  onRefresh: (preferences: ReminderOffset[]) => Promise<void>;
+  onRefresh: (taskOffset: ReminderOffset) => Promise<void>;
   onError: (message: string) => void;
 };
 
@@ -20,32 +21,26 @@ export function useReminders({
   onRefresh,
   onError,
 }: UseRemindersOptions) {
-  const [offsets, setOffsets] = useState<ReminderOffset[]>([0]);
+  const [preferences, setPreferences] = useState<ReminderPreferences | null>(null);
   const [notificationsReady, setNotificationsReady] = useState(false);
   const refreshRef = useRef(onRefresh);
+  const pendingRefresh = useRef(Promise.resolve());
+  const pendingSave = useRef(Promise.resolve());
   refreshRef.current = onRefresh;
+  const preferencesReady = preferences !== null;
+  const { task: taskOffset, event: eventOffset } =
+    preferences ?? defaultReminderPreferences;
 
   useEffect(() => {
-    void (async () => {
-      const saved = await SecureStore.getItemAsync("reminder-offsets");
-      if (!saved) return;
-      const parsed: unknown = JSON.parse(saved);
-      const selected = Array.isArray(parsed)
-        ? parsed.find((value): value is ReminderOffset =>
-            REMINDER_OFFSETS.includes(value as ReminderOffset),
-          )
-        : undefined;
-      setOffsets([selected ?? 0]);
-    })().catch((caught) => onError(`Nhắc nhở: ${String(caught)}`));
+    void loadReminderPreferences().then(setPreferences).catch((caught) => {
+      setPreferences(defaultReminderPreferences);
+      onError(`Nhắc nhở: ${String(caught)}`);
+    });
   }, []);
 
-  const refreshReminders = async (preferences = offsets) => {
-    if (!userId) return;
-    await refreshRef.current(preferences);
-  };
-
   useEffect(() => {
     if (!userId) return;
+    let active = true;
     void (async () => {
       try {
         if (Platform.OS === "android")
@@ -57,6 +52,7 @@ export function useReminders({
         const permission = current.granted
           ? current
           : await Notifications.requestPermissionsAsync();
+        if (!active) return;
         if (!permission.granted) {
           setNotificationsReady(false);
           onError(
@@ -65,29 +61,56 @@ export function useReminders({
           return;
         }
         setNotificationsReady(true);
-        await refreshRef.current(offsets);
       } catch (caught) {
+        if (!active) return;
         setNotificationsReady(false);
         onError(`Không thể chuẩn bị nhắc hẹn: ${String(caught)}`);
       }
     })();
+    return () => {
+      active = false;
+    };
   }, [userId]);
 
   useEffect(() => {
-    if (!userId || !notificationsReady) return;
-    const timer = setInterval(() => {
-      void refreshRef
-        .current(offsets)
-        .catch((caught) => onError(`Nhắc nhở: ${String(caught)}`));
-    }, 60_000);
-    return () => clearInterval(timer);
-  }, [userId, offsets, notificationsReady]);
+    if (!userId || !preferencesReady || !notificationsReady) return;
+    let active = true;
+    let queued = false;
+    const refresh = () => {
+      if (queued) return;
+      queued = true;
+      pendingRefresh.current = pendingRefresh.current
+        .then(async () => {
+          if (active) await refreshRef.current(taskOffset);
+        })
+        .catch((caught) => {
+          if (active) onError(`Nhắc nhở: ${String(caught)}`);
+        })
+        .finally(() => {
+          queued = false;
+        });
+    };
+    refresh();
+    const timer = setInterval(refresh, 60_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [userId, taskOffset, preferencesReady, notificationsReady]);
 
-  const setReminderPreference = async (offset: ReminderOffset) => {
-    const next: ReminderOffset[] = [offset];
-    setOffsets(next);
-    await SecureStore.setItemAsync("reminder-offsets", JSON.stringify(next));
-    await refreshReminders(next);
+  const setReminderPreference = (
+    kind: keyof ReminderPreferences,
+    offset: ReminderOffset,
+  ) => {
+    const save = pendingSave.current.catch(() => undefined).then(async () => {
+      await saveReminderPreference(kind, offset);
+      setPreferences((current) => ({
+        ...(current ?? defaultReminderPreferences),
+        [kind]: offset,
+      }));
+    });
+    pendingSave.current = save;
+    return save;
   };
 
   const resetReminders = () => {
@@ -95,8 +118,9 @@ export function useReminders({
   };
 
   return {
-    offsets,
-    refreshReminders,
+    taskOffset,
+    eventOffset,
+    preferencesReady,
     setReminderPreference,
     resetReminders,
   };

@@ -121,6 +121,8 @@ export type InboxNotification = {
   project: ProjectSummary | null;
   actor: User | null;
   entityId?: string;
+  taskStatus?: Task["status"];
+  currentTaskStatus?: Task["status"];
   readAt: string | null;
   createdAt: string;
 };

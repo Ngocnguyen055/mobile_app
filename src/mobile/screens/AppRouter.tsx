@@ -5,6 +5,7 @@ import {
   StatusBar
 } from "react-native";
 import GroupComposer from "../components/chat/GroupComposer.tsx";
+import TaskDeleteModal from "../components/tasks/TaskDeleteModal.tsx";
 
 import CalendarPanel from "../components/calendar/CalendarPanel.tsx";
 import ChatToolbar from "../components/chat/ChatToolbar.tsx";
@@ -23,7 +24,7 @@ import type { useReminders } from "../hooks/useReminders.ts";
 import type { useTasks } from "../hooks/useTasks.ts";
 import { styles } from "../styles/app.ts";
 import { colors } from "../styles/theme.ts";
-import type { CalendarEvent, InboxNotification, User } from "../types/api.ts";
+import type { CalendarEvent, InboxNotification, Task, User } from "../types/api.ts";
 import type { MainView, ProjectTab } from "../types/index.ts";
 import { getNotifications } from "../services/api/notifications.ts";
 import AccountScreen from "./AccountScreen.tsx";
@@ -47,6 +48,7 @@ type Props = {
   chatController: ReturnType<typeof useChat>;
   runAction: (action: () => Promise<unknown>) => void;
   onSelectMainView: (view: MainView) => void;
+  onOpenProjectList: () => void;
   onSelectProjectTab: (tab: ProjectTab) => void;
   onDrawerVisibleChange: (visible: boolean) => void;
   onClearError: () => void;
@@ -73,6 +75,7 @@ export default function AppRouter({
   chatController,
   runAction,
   onSelectMainView,
+  onOpenProjectList,
   onSelectProjectTab,
   onDrawerVisibleChange,
   onClearError,
@@ -84,6 +87,7 @@ export default function AppRouter({
   onLogout,
 }: Props) {
   const [hasUnreadNotifications, setHasUnreadNotifications] = useState(false);
+  const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
   const refreshNotificationIndicator = useCallback(async () => {
     try {
       const notifications = await getNotifications();
@@ -179,11 +183,7 @@ export default function AppRouter({
           drawerVisible={drawerVisible}
           onOpenDrawer={() => onDrawerVisibleChange(true)}
           onCloseDrawer={() => onDrawerVisibleChange(false)}
-          onBack={() => {
-            onDrawerVisibleChange(false);
-            calendarController.setPendingProjectEvent(null);
-            onSelectMainView("projects");
-          }}
+          onBack={onOpenProjectList}
           onOpenParent={() => {
             onDrawerVisibleChange(false);
             void onOpenProject(workspaceController.project!.rootProject);
@@ -254,7 +254,7 @@ export default function AppRouter({
             tasks={calendarController.calendarTasks}
             events={calendarController.calendarEvents}
             projects={projectsController.projects}
-            defaultReminderOffsets={reminderController.offsets}
+            defaultReminderOffsets={[reminderController.eventOffset]}
             onSaveEvent={calendarController.saveCalendarEvent}
             onDeleteEvent={calendarController.deleteCalendarEvent}
             onOpenTask={(task) =>
@@ -263,7 +263,6 @@ export default function AppRouter({
             onOpenProjectEvent={(event) =>
               runAction(() => onOpenCalendarEvent(event))
             }
-            onDeleteTask={tasksController.deleteTask}
             onError={onError}
           />
         )}
@@ -281,7 +280,7 @@ export default function AppRouter({
               progress={workspaceController.progress}
               resourceValues={workspaceController.resourceValues}
               pendingProjectEvent={calendarController.pendingProjectEvent}
-              reminderOffsets={reminderController.offsets}
+              defaultEventReminderOffsets={[reminderController.eventOffset]}
               error={error}
               tasksController={tasksController}
               chatController={chatController}
@@ -291,6 +290,7 @@ export default function AppRouter({
               }
               onSaveCalendarEvent={calendarController.saveCalendarEvent}
               onDeleteCalendarEvent={calendarController.deleteCalendarEvent}
+              onRequestTaskDeletion={setTaskToDelete}
               onProjectChanged={onProjectChanged}
               onDownloadDocument={workspaceController.downloadDocument}
               onOpenProject={onOpenProject}
@@ -336,9 +336,17 @@ export default function AppRouter({
         {mainView === "account" && (
           <AccountScreen
             user={user}
-            reminderOffset={reminderController.offsets[0] ?? 0}
-            onReminderChange={(value) =>
-              runAction(() => reminderController.setReminderPreference(value))
+            eventReminderOffset={reminderController.eventOffset}
+            taskReminderOffset={reminderController.taskOffset}
+            onEventReminderChange={(value) =>
+              runAction(() =>
+                reminderController.setReminderPreference("event", value)
+              )
+            }
+            onTaskReminderChange={(value) =>
+              runAction(() =>
+                reminderController.setReminderPreference("task", value)
+              )
             }
             onLogout={() => runAction(onLogout)}
           />
@@ -384,6 +392,16 @@ export default function AppRouter({
           />
         )}
       <BottomNav currentView={mainView} onSelect={onSelectMainView} />
+      {taskToDelete && (
+        <TaskDeleteModal
+          task={taskToDelete}
+          onCancel={() => setTaskToDelete(null)}
+          onConfirm={() => {
+            setTaskToDelete(null);
+            runAction(() => tasksController.deleteTask(taskToDelete));
+          }}
+        />
+      )}
     </SafeAreaView>
   );
 }

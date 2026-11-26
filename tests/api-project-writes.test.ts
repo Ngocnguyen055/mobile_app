@@ -11,6 +11,7 @@ const userId = "100000000000000000000001";
 const projectId = "200000000000000000000001";
 const recordId = "300000000000000000000001";
 const otherId = "100000000000000000000002";
+const employeeId = "100000000000000000000003";
 const session = { transaction: true } as unknown as ClientSession;
 const token = jwt.sign(
   { sub: userId },
@@ -21,7 +22,7 @@ const project = new Project({
   name: "Child",
   kind: "hierarchical",
   owner: otherId,
-  members: [userId, otherId],
+  members: [userId, otherId, employeeId],
 });
 const scope: access.ProjectAccess = {
   project,
@@ -44,9 +45,17 @@ const patch = (path: string, body: unknown) =>
     },
     body: JSON.stringify(body),
   });
+const remove = (path: string) =>
+  fetch(base + path, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
 
 beforeEach(async () => {
   scope.archived = false;
+  scope.project.kind = "hierarchical";
+  scope.role = "EMPLOYEE";
+  scope.permissions = access.permissionsForProject("hierarchical", true, "EMPLOYEE");
   vi.spyOn(mongoose.connection, "transaction").mockImplementation(
     async (action) => action(session),
   );
@@ -144,7 +153,8 @@ describe("project writes from employees", () => {
       version: 3,
     });
     vi.spyOn(Task, "findOne").mockReturnValue(query(task) as never);
-    const update = vi.spyOn(Task, "findOneAndUpdate").mockResolvedValue(task);
+    const updated = new Task({ ...task.toObject(), status: "doing" });
+    const update = vi.spyOn(Task, "findOneAndUpdate").mockResolvedValue(updated);
     const route = `/projects/${projectId}/tasks/${recordId}`;
     expect(
       (await patch(route, { title: "Cannot edit", version: 3 })).status,
@@ -158,6 +168,9 @@ describe("project writes from employees", () => {
       { $set: { status: "doing" }, $inc: { version: 1 } },
       { new: true, session },
     );
+    expect(notifications.emitNotification).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "task_updated", entityId: recordId, taskStatus: "doing", session }),
+    );
     update.mockClear();
     task.assignee = new mongoose.Types.ObjectId(otherId);
     expect((await patch(route, { status: "done", version: 3 })).status).toBe(
@@ -165,4 +178,92 @@ describe("project writes from employees", () => {
     );
     expect(update).not.toHaveBeenCalled();
   });
+
+  it("allows independent members to update only the status of their assigned tasks", async () => {
+    scope.project.kind = "independent";
+    scope.role = "MEMBER";
+    scope.permissions = access.permissionsForProject("independent", false, "MEMBER");
+    const task = new Task({
+      _id: recordId,
+      project: projectId,
+      title: "Shared",
+      assignee: otherId,
+      version: 3,
+    });
+    vi.spyOn(Task, "findOne").mockReturnValue(query(task) as never);
+    const update = vi.spyOn(Task, "findOneAndUpdate").mockResolvedValue(task);
+    const route = `/projects/${projectId}/tasks/${recordId}`;
+
+    for (const data of [
+      { status: "done" },
+      { assignee: userId, status: "done" },
+      { assignee: userId },
+      { assignee: null },
+      { title: "Edited", assignee: otherId },
+    ]) {
+      expect((await patch(route, { ...data, version: 3 })).status).toBe(403);
+    }
+    expect(update).not.toHaveBeenCalled();
+
+    const deletion = vi.spyOn(Task, "deleteOne").mockResolvedValue({
+      acknowledged: true,
+      deletedCount: 1,
+    });
+    expect((await remove(route)).status).toBe(403);
+
+    task.assignee = new mongoose.Types.ObjectId(userId);
+    expect((await patch(route, { title: "Cannot edit", version: 3 })).status).toBe(403);
+    expect((await patch(route, { status: "doing", description: "Cannot edit", version: 3 })).status).toBe(403);
+    expect((await remove(route)).status).toBe(403);
+    expect(update).not.toHaveBeenCalled();
+    expect(deletion).not.toHaveBeenCalled();
+
+    expect((await patch(route, { status: "doing", version: 3 })).status).toBe(200);
+  });
+
+  it.each([
+    ["independent", false, "OWNER", otherId, 200],
+    ["hierarchical", false, "DIRECTOR", employeeId, 200],
+    ["hierarchical", true, "MANAGER", employeeId, 200],
+    ["hierarchical", true, "MANAGER", otherId, 403],
+    ["hierarchical", false, "MANAGER", employeeId, 403],
+  ] as const)(
+    "enforces %s task permissions (child=%s, role=%s, assignee=%s)",
+    async (kind, child, role, assignee, expectedStatus) => {
+      scope.project.kind = kind;
+      scope.role = role;
+      scope.permissions = access.permissionsForProject(kind, child, role);
+      const task = new Task({
+        _id: recordId,
+        project: projectId,
+        title: "Assigned",
+        assignee,
+        version: 3,
+      });
+      vi.spyOn(Task, "findOne").mockReturnValue(query(task) as never);
+      const update = vi.spyOn(Task, "findOneAndUpdate").mockResolvedValue(task);
+      const deletion = vi.spyOn(Task, "deleteOne").mockResolvedValue({
+        acknowledged: true,
+        deletedCount: 1,
+      });
+      const route = `/projects/${projectId}/tasks/${recordId}`;
+      expect((await patch(route, { status: "done", version: 3 })).status).toBe(expectedStatus);
+      expect((await patch(route, { title: "Edited", version: 3 })).status).toBe(expectedStatus);
+      expect((await remove(route)).status).toBe(expectedStatus);
+      if (expectedStatus === 200) {
+        expect(update).toHaveBeenCalledTimes(2);
+        expect(notifications.emitNotification).toHaveBeenLastCalledWith(
+          expect.objectContaining({ type: "task_updated", taskStatus: task.status }),
+        );
+        expect(deletion).toHaveBeenCalledExactlyOnceWith(
+          { _id: recordId, project: projectId },
+          { session },
+        );
+      } else {
+        expect(update).not.toHaveBeenCalled();
+        expect(deletion).not.toHaveBeenCalled();
+      }
+    },
+  );
+
 });

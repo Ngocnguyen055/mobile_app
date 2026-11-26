@@ -66,6 +66,7 @@ export const styles = StyleSheet.create({
   itemIconDefault: { backgroundColor: colors.surfaceMuted },
   notificationContent: { flex: 1, minWidth: 0, gap: 7 },
   notificationTitle: { flexDirection: "row", alignItems: "center", gap: 8 },
+  taskStatusRow: { alignSelf: "flex-start" },
   projectMetaRow: {
     flexDirection: "row",
     alignItems: "flex-start",

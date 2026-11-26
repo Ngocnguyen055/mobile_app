@@ -240,6 +240,7 @@ function MessagesScreen({
       )}
       {visibleMessages.map((row) => {
         const outgoing = row.message.senderId === currentUserId;
+        const status = directMessageStatusLabel(row.status, outgoing);
         return (
           <View
             key={`${row.message.messageId}-${row.message.senderId}-${row.message.receiverId}`}
@@ -297,8 +298,8 @@ function MessagesScreen({
                 <Text style={styles.messageBody}>{row.message.body}</Text>
               )}
               <Text style={styles.messageMeta}>
-                {formatViDateTime(row.message.timestamp)} ·{" "}
-                {directMessageStatusLabel(row.status, outgoing)}
+                {formatViDateTime(row.message.timestamp)}
+                {status ? ` · ${status}` : ""}
               </Text>
             </View>
           </View>

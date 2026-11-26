@@ -21,6 +21,7 @@ import {
 vi.mock("../src/api/models.ts", () => ({
   Project: { findById: vi.fn() },
   Task: { find: vi.fn() },
+  taskStatuses: ["todo", "doing", "done"],
   Discussion: { find: vi.fn() },
   Notification: {
     bulkWrite: vi.fn(),
@@ -42,13 +43,30 @@ vi.mock("../src/api/projectAccess.ts", () => {
     HttpError,
     accessibleProjectIds: vi.fn(),
     projectAccess: vi.fn(),
-    idOf: (value: unknown) => String(value),
+    idOf: (value: unknown) =>
+      String(value && typeof value === "object" && "_id" in value ? value._id : (value ?? "")),
   };
 });
 const a = "000000000000000000000001";
 const b = "000000000000000000000002";
 const p = "000000000000000000000003";
 const n = "000000000000000000000004";
+async function withInboxApi(run: (url: string) => Promise<void>) {
+  const app = express();
+  app.use((req, _res, next) => {
+    req.userId = a;
+    next();
+  });
+  installNotificationRoutes(app);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  try {
+    await run(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
 afterEach(() => vi.clearAllMocks());
 describe("durable project notifications", () => {
   it("filters removed project scopes and hidden-post previews when listing the inbox", async () => {
@@ -60,14 +78,15 @@ describe("durable project notifications", () => {
         entityId: n,
         title: "hidden title",
       },
-      { _id: b, type: "task_updated", entityId: b, title: "Task" },
+      { _id: b, type: "task_updated", entityId: b, title: "Task", taskStatus: "done" },
     ];
     const populate = vi.fn(() => query);
     const query = {
       sort: () => query,
       limit: () => query,
       populate,
-      select: async () => rows,
+      select: () => query,
+      lean: async () => rows,
     };
     vi.mocked(Notification.find).mockReturnValue(query as never);
     vi.mocked(Discussion.find).mockReturnValue({
@@ -76,16 +95,7 @@ describe("durable project notifications", () => {
     vi.mocked(projectAccess).mockResolvedValue({
       permissions: { moderate: false },
     } as never);
-    const app = express();
-    app.use((req, _res, next) => {
-      req.userId = a;
-      next();
-    });
-    installNotificationRoutes(app);
-    const server = app.listen(0, "127.0.0.1");
-    await new Promise<void>((resolve) => server.once("listening", resolve));
-    try {
-      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    await withInboxApi(async (url) => {
       const response = await fetch(`${url}/notifications`);
       expect(await response.json()).toEqual([rows[1]]);
       expect(Notification.find).toHaveBeenCalledWith({
@@ -97,10 +107,86 @@ describe("durable project notifications", () => {
         select: "name kind parentProject",
         populate: { path: "parentProject", select: "name" },
       });
-    } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
+    });
+    expect(Task.find).not.toHaveBeenCalled();
   });
+
+  it("returns status snapshots and looks up valid legacy task updates in a single query", async () => {
+    const currentProject = { _id: p, name: "Project" };
+    const otherProject = { _id: n, name: "Other project" };
+    const missingTask = "000000000000000000000005";
+    const snapshotTask = "000000000000000000000006";
+    const rows = [
+      { type: "task_updated", entityId: snapshotTask, project: currentProject, taskStatus: "todo" },
+      { type: "task_updated", entityId: a, project: currentProject },
+      { type: "task_updated", entityId: a, project: currentProject, title: "Earlier update" },
+      { type: "task_updated", entityId: b, project: currentProject },
+      { type: "task_updated", entityId: missingTask, project: currentProject },
+      { type: "task_updated", entityId: "invalid", project: currentProject },
+      { type: "task_assigned", entityId: a, project: currentProject },
+    ];
+    const inboxQuery = {
+      sort: () => inboxQuery,
+      limit: () => inboxQuery,
+      populate: () => inboxQuery,
+      select: () => inboxQuery,
+      lean: async () => rows,
+    };
+    const taskSelect = vi.fn(() => ({
+      lean: async () => [
+        { _id: a, project: p, status: "doing" },
+        { _id: b, project: otherProject._id, status: "done" },
+      ],
+    }));
+    vi.mocked(accessibleProjectIds).mockResolvedValue([p, otherProject._id]);
+    vi.mocked(Notification.find).mockReturnValue(inboxQuery as never);
+    vi.mocked(Task.find).mockReturnValue({ select: taskSelect } as never);
+
+    await withInboxApi(async (url) => {
+      const response = await fetch(`${url}/notifications`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual([
+        rows[0],
+        { ...rows[1], currentTaskStatus: "doing" },
+        { ...rows[2], currentTaskStatus: "doing" },
+        ...rows.slice(3),
+      ]);
+    });
+
+    expect(Task.find).toHaveBeenCalledTimes(1);
+    const filter = vi.mocked(Task.find).mock.calls[0][0] as {
+      _id: { $in: unknown[] };
+      project: { $in: unknown[] };
+    };
+    expect(filter._id.$in.map(String).sort()).toEqual([a, b, missingTask]);
+    expect(filter.project.$in.map(String)).toEqual([p]);
+    expect(taskSelect).toHaveBeenCalledExactlyOnceWith("project status");
+  });
+
+  it("persists the status snapshot on a task update notification", async () => {
+    const query = {
+      select: () => query,
+      session: () => query,
+      lean: async () => ({ members: [a, b] }),
+    };
+    vi.mocked(Project.findById).mockReturnValue(query as never);
+
+    await emitNotification({
+      actorId: a,
+      recipientIds: [a, b],
+      projectId: p,
+      type: "task_updated",
+      title: "Task updated",
+      entityId: n,
+      taskStatus: "done",
+    });
+
+    expect(Notification.insertMany).toHaveBeenCalledExactlyOnceWith(
+      [expect.objectContaining({ entityId: n, taskStatus: "done" })],
+      { session: undefined },
+    );
+  });
+
   it("excludes actor, duplicate participants and outsiders including mentions", async () => {
     expect(notificationRecipients([a, b, b, "outsider"], [a, b], a)).toEqual([
       b,

@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import { ApiError } from "../services/api.ts";
 import { clearAllReminders } from "../services/local.ts";
@@ -17,9 +17,10 @@ type Options = {
   reminderController: ReturnType<typeof useReminders>;
   tasksController: ReturnType<typeof useTasks>;
   chatController: ReturnType<typeof useChat>;
+  lastProjectsView: RefObject<"projects" | "project">;
   clearAuth: () => Promise<void>;
   setError: (message: string) => void;
-  setMainView: Dispatch<SetStateAction<MainView>>;
+  setMainView: (view: MainView) => void;
   setTab: Dispatch<SetStateAction<ProjectTab>>;
   setDrawerVisible: Dispatch<SetStateAction<boolean>>;
 };
@@ -31,6 +32,7 @@ export function useAppActions({
   reminderController,
   tasksController,
   chatController,
+  lastProjectsView,
   clearAuth,
   setError,
   setMainView,
@@ -79,10 +81,25 @@ export function useAppActions({
     setMainView("calendar");
   };
 
+  const openProjectList = () => {
+    setDrawerVisible(false);
+    calendarController.setPendingProjectEvent(null);
+    setMainView("projects");
+    void run(projectsController.loadProjects);
+  };
+
   const selectMainView = (view: MainView) => {
+    if (view === "projects") {
+      if (lastProjectsView.current === "project" && workspaceController.projectRef.current) {
+        setMainView("project");
+      } else {
+        openProjectList();
+      }
+      return;
+    }
+
     setMainView(view);
     if (view === "calendar") void run(calendarController.loadCalendar);
-    if (view === "projects") void run(projectsController.loadProjects);
     if (view === "messages") void run(chatController.loadDirectConversations);
   };
 
@@ -93,5 +110,5 @@ export function useAppActions({
     if (nextTab === "chat") void run(chatController.ensureGroup);
   };
 
-  return { run, logout, selectMainView, selectProjectTab };
+  return { run, logout, selectMainView, openProjectList, selectProjectTab };
 }

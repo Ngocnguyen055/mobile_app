@@ -75,14 +75,22 @@ export function orderedProjectMembers(
 
 export const idOf = (user?: User | string | null) =>
   typeof user === "string" ? user : user?._id || user?.id || "";
-export function canChangeTaskStatus(
-  project: Project,
-  task: Task,
-  userId: string,
-) {
+export function canManageTask(project: Project, task: Pick<Task, "assignee">) {
+  if (project.archived || !project.permissions.manageProject) return false;
+  if (project.myRole !== "MANAGER") return true;
+
+  const assigneeId = idOf(task.assignee);
+  const director = project.members.find(
+    (member) => typeof member !== "string" && member.role === "DIRECTOR",
+  );
+  return !assigneeId || assigneeId !== idOf(director ?? project.owner);
+}
+
+export function canChangeTaskStatus(project: Project, task: Task, userId: string) {
   return (
     !project.archived &&
-    (project.permissions.manageTasks || idOf(task.assignee) === userId)
+    !!userId &&
+    (idOf(task.assignee) === userId || canManageTask(project, task))
   );
 }
 export function effectiveTaskStatus(

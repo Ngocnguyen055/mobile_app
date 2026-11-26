@@ -1,7 +1,14 @@
 import type { Express } from "express";
-import { Types, type ClientSession } from "mongoose";
+import { Types, type ClientSession, type InferSchemaType } from "mongoose";
 import { z } from "zod";
-import { Discussion, Notification, Project, Task } from "./models.ts";
+import {
+  Discussion,
+  Notification,
+  Project,
+  Task,
+  taskStatuses,
+  type TaskStatus,
+} from "./models.ts";
 import {
   accessibleProjectIds,
   HttpError,
@@ -18,6 +25,7 @@ export interface NotificationInput {
   title: string;
   body?: string;
   entityId?: string;
+  taskStatus?: TaskStatus;
   dedupeKey?: string;
   session?: ClientSession;
 }
@@ -54,6 +62,7 @@ export async function emitNotification(input: NotificationInput) {
     title: input.title,
     body: input.body ?? "",
     entityId: input.entityId,
+    taskStatus: input.taskStatus,
     dedupeKey: input.dedupeKey,
     readAt: null,
   }));
@@ -94,6 +103,38 @@ export async function notifyProject(
   });
 }
 
+type InboxItem = InferSchemaType<typeof Notification.schema>;
+
+async function withCurrentTaskStatuses(items: InboxItem[]) {
+  const legacyTaskUpdates = items.filter(
+    (item) =>
+      item.type === "task_updated" &&
+      !item.taskStatus &&
+      item.project &&
+      objectId.safeParse(item.entityId).success,
+  );
+  if (!legacyTaskUpdates.length) return items;
+
+  const taskIds = [...new Set(legacyTaskUpdates.map((item) => item.entityId))];
+  const projectIds = [...new Set(legacyTaskUpdates.map((item) => idOf(item.project)))];
+  const tasks = await Task.find({
+    _id: { $in: taskIds },
+    project: { $in: projectIds },
+  }).select("project status").lean();
+
+  const taskStatusByProjectAndId = new Map<string, TaskStatus>();
+  for (const task of tasks) {
+    const status = taskStatuses.find((value) => value === task.status);
+    if (status) taskStatusByProjectAndId.set(`${idOf(task.project)}:${task._id}`, status);
+  }
+
+  return items.map((item) => {
+    if (item.type !== "task_updated" || item.taskStatus) return item;
+    const status = taskStatusByProjectAndId.get(`${idOf(item.project)}:${item.entityId}`);
+    return status ? { ...item, currentTaskStatus: status } : item;
+  });
+}
+
 export function installNotificationRoutes(app: Express) {
   app.get("/notifications", async (req, res) => {
     const { limit } = z
@@ -115,7 +156,8 @@ export function installNotificationRoutes(app: Express) {
         select: "name kind parentProject",
         populate: { path: "parentProject", select: "name" },
       })
-      .select("-dedupeKey -__v");
+      .select("-dedupeKey -__v")
+      .lean();
     // Hiding a post also hides its old notification previews from regular members.
     const postIds = items
       .filter(
@@ -124,7 +166,7 @@ export function installNotificationRoutes(app: Express) {
           objectId.safeParse(item.entityId).success,
       )
       .map((item) => item.entityId!);
-    if (!postIds.length) return res.json(items);
+    if (!postIds.length) return res.json(await withCurrentTaskStatuses(items));
     const hidden = await Discussion.find({
       _id: { $in: postIds },
       hidden: true,
@@ -142,7 +184,8 @@ export function installNotificationRoutes(app: Express) {
       }
       if (!moderators.get(projectId)) blocked.add(String(post._id));
     }
-    return res.json(items.filter((item) => !blocked.has(item.entityId ?? "")));
+    const visibleItems = items.filter((item) => !blocked.has(item.entityId ?? ""));
+    return res.json(await withCurrentTaskStatuses(visibleItems));
   });
   app.patch("/notifications/read-all", async (req, res) => {
     const projects = await accessibleProjectIds(req.userId!);

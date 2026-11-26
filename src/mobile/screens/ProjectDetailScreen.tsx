@@ -6,6 +6,7 @@ import type {
   DocumentRow,
   Progress,
   Project,
+  Task,
 } from "../services/api.ts";
 import CalendarPanel from "../components/calendar/CalendarPanel.tsx";
 import DiscussionPanel from "../components/discussion/DiscussionPanel.tsx";
@@ -35,12 +36,13 @@ type Props = {
   progress: Progress | null;
   resourceValues: string[];
   pendingProjectEvent: CalendarEvent | null;
-  reminderOffsets: ReminderOffset[];
+  defaultEventReminderOffsets: ReminderOffset[];
   error: string;
   tasksController: TaskController;
   chatController: ChatController;
   runAction: (action: () => Promise<unknown>) => void;
   onClearPendingEvent: () => void;
+  onRequestTaskDeletion: (task: Task) => void;
   onSaveCalendarEvent: React.ComponentProps<
     typeof CalendarPanel
   >["onSaveEvent"];
@@ -67,12 +69,13 @@ export default function ProjectDetailScreen({
   progress,
   resourceValues,
   pendingProjectEvent,
-  reminderOffsets,
+  defaultEventReminderOffsets,
   error,
   tasksController,
   chatController,
   runAction,
   onClearPendingEvent,
+  onRequestTaskDeletion,
   onSaveCalendarEvent,
   onDeleteCalendarEvent,
   onProjectChanged,
@@ -154,9 +157,7 @@ export default function ProjectDetailScreen({
           runAction(() => tasksController.changeStatus(task, status))
         }
         onEditTask={tasksController.selectTask}
-        onDeleteTask={(task) =>
-          runAction(() => tasksController.deleteTask(task))
-        }
+        onDeleteTask={onRequestTaskDeletion}
         onTaskTitleChange={tasksController.setTaskTitle}
         onTaskDescriptionChange={tasksController.setTaskDescription}
         onTaskStartsAtChange={tasksController.setTaskStartsAt}
@@ -174,17 +175,16 @@ export default function ProjectDetailScreen({
         tasks={tasksController.tasks}
         events={events}
         projects={projects}
-        fixedProjectId={project._id}
+        project={project}
         initialEvent={pendingProjectEvent}
-        defaultReminderOffsets={reminderOffsets}
+        defaultReminderOffsets={defaultEventReminderOffsets}
         onSaveEvent={onSaveCalendarEvent}
         onDeleteEvent={onDeleteCalendarEvent}
         onOpenTask={tasksController.selectTask}
-        onDeleteTask={tasksController.deleteTask}
+        onDeleteTask={onRequestTaskDeletion}
         onInitialEventHandled={onClearPendingEvent}
         onError={onError}
         readOnly={project.archived}
-        canManageTasks={project.permissions.manageTasks}
         canManageEvents={project.permissions.manageTasks}
       />
     );

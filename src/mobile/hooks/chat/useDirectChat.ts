@@ -236,7 +236,7 @@ export function useDirectChat({
       type: attachments.length ? "attachment" : "text",
       attachments: attachments.length ? attachments : undefined,
     };
-    await local.put({ message, status: "queued" });
+    await local.put({ message, status: "pending" });
     await local.enqueueChatOutbox({
       id: input.messageId,
       targetKind: "direct",

@@ -1,15 +1,16 @@
 import React, { memo } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import type { Project, Task, User } from "../../services/api.ts";
 import { formatViDateTime } from "../../utils/calendar.ts";
 import {
   canChangeTaskStatus,
+  canManageTask,
   effectiveTaskStatus,
-  taskStatusLabels,
 } from "../../domain/projectPolicy.ts";
 import { styles } from "../../styles/app.ts";
 import Button from "../ui/Button.tsx";
+import TaskStatusBadge from "./TaskStatusBadge.tsx";
 
 type TaskCardProps = {
   task: Task;
@@ -60,25 +61,7 @@ function TaskCard({
         <Text style={styles.taskDescription}>{task.description}</Text>
       )}
       <View style={styles.taskMetaRow}>
-        <View
-          style={[
-            styles.taskStatusBadge,
-            status === "doing" && styles.taskStatusDoing,
-            status === "done" && styles.taskStatusDone,
-            status === "overdue" && styles.taskStatusOverdue,
-          ]}
-        >
-          <Text
-            style={[
-              styles.taskStatusText,
-              status === "doing" && styles.taskStatusDoingText,
-              status === "done" && styles.taskStatusDoneText,
-              status === "overdue" && styles.taskStatusOverdueText,
-            ]}
-          >
-            {taskStatusLabels[status]}
-          </Text>
-        </View>
+        <TaskStatusBadge status={status} />
         <Text style={styles.taskTimeText}>
           {task.dueAt ? `Hạn ${formatViDateTime(task.dueAt)}` : "Chưa đặt hạn"}
         </Text>
@@ -111,24 +94,11 @@ function TaskCard({
               </Text>
             </Pressable>
           ))}
-        {!project.archived && project.permissions.manageTasks && (
-          <Button label="Sửa" onPress={() => onEdit(task)} secondary />
-        )}
-        {!project.archived && project.permissions.manageTasks && (
-          <Button
-            label="Xóa"
-            onPress={() =>
-              Alert.alert("Xóa task?", task.title, [
-                { text: "Hủy" },
-                {
-                  text: "Xóa",
-                  style: "destructive",
-                  onPress: () => onDelete(task),
-                },
-              ])
-            }
-            secondary
-          />
+        {canManageTask(project, task) && (
+          <>
+            <Button label="Sửa" onPress={() => onEdit(task)} secondary />
+            <Button label="Xóa" onPress={() => onDelete(task)} secondary />
+          </>
         )}
       </View>
     </View>

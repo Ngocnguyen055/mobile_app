@@ -14,14 +14,15 @@ Mục **Thành viên** luôn xếp Giám đốc trước, tiếp theo Trưởng 
 | ----------------------------------------------- | --------------------- | ------------------------------------------------------------ | ----------------------------------- |
 | Thêm / xóa thành viên                           | Tổng và mọi dự án con | Dự án con mình quản lý; chỉ chọn người thuộc tổng            | Không                               |
 | Bổ nhiệm / thay Trưởng phòng, tạo dự án con     | Có                    | Không                                                        | Không                               |
-| Tạo / sửa / xóa task và sửa sự kiện dự án       | Mọi phạm vi           | Dự án con mình quản lý                                       | Không                               |
-| Cập nhật trạng thái task                        | Mọi task              | Mọi task trong dự án quản lý; task của mình trong dự án khác | Chỉ task được giao cho mình         |
+| Tạo task và sửa sự kiện dự án                  | Mọi phạm vi           | Dự án con mình quản lý                                       | Không                               |
+| Sửa nội dung, đổi phân công hoặc xóa task      | Mọi task              | Task của mình, task của Nhân viên hoặc task chưa phân công trong dự án con mình quản lý | Không |
+| Cập nhật trạng thái task                        | Mọi task              | Task của mình ở mọi dự án tham gia và task của Nhân viên hoặc chưa phân công trong dự án con mình quản lý | Chỉ task được giao cho mình         |
 | Đọc task / tiến độ / thảo luận / tệp            | Tổng và mọi dự án con | Tổng và các dự án con mình tham gia                          | Tổng và các dự án con mình tham gia |
 | Lưu trữ / khôi phục, sửa thông tin và nguồn lực | Tổng và mọi dự án con | Dự án con mình quản lý                                       | Không                               |
 | Sửa nội dung bài / bình luận                    | Chỉ nội dung của mình | Chỉ nội dung của mình                                        | Chỉ nội dung của mình               |
 | Ẩn / xóa bài, xóa bình luận vi phạm             | Mọi phạm vi           | Dự án con mình quản lý                                       | Chỉ xóa nội dung của mình           |
 
-Ở dự án độc lập, mọi thành viên tiếp tục quản lý task chung; chủ dự án quản lý thành viên, nguồn lực và lưu trữ. Quyền luôn được kiểm tra lại tại API; việc ẩn nút trên Android chỉ giúp giao diện phù hợp với vai trò.
+Ở dự án độc lập, người được giao và Chủ dự án có thể cập nhật trạng thái task đã giao. Với task chưa phân công, Chủ dự án có thể đổi trạng thái. Các thành viên có thể tạo task. Chủ dự án có quyền sửa nội dung, đổi phân công và xóa task, đồng thời quản lý thành viên, nguồn lực và lưu trữ. API kiểm tra các quyền này khi ghi dữ liệu.
 
 ## Luồng thao tác trên Android
 

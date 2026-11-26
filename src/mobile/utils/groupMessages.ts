@@ -1,14 +1,5 @@
 import type { ChatGroup, StoredMessage } from "../domain/chat.ts";
 import type { User } from "../types/api.ts";
-export const statusLabel = {
-  pending: "Đang gửi",
-  queued: "Đã gửi",
-  sent: "Đã gửi",
-  delivered: "Đã nhận",
-  read: "Đã xem",
-  failed: "Không giao được",
-  received: "Đã nhận",
-} as const;
 
 export function groupMessagesForDisplay(
   messages: StoredMessage[],
@@ -46,17 +37,17 @@ export function latestGroupMessage(messages: StoredMessage[], groupId: string) {
 }
 
 export function groupDeliveryLabel(rows: StoredMessage[], outgoing: boolean) {
-  if (!outgoing) return statusLabel[rows[0].status];
+  if (!outgoing || !rows.length) return undefined;
   const total = rows.length;
-  const read = rows.filter((row) => row.status === "read").length;
-  const delivered = rows.filter((row) =>
-    ["delivered", "read"].includes(row.status),
-  ).length;
+  if (rows.every((row) => row.status === "read")) return `Đã xem ${total}/${total}`;
+
   const failed = rows.filter((row) => row.status === "failed").length;
-  if (read === total) return `Đã xem ${read}/${total}`;
-  if (delivered === total) return `Đã nhận ${delivered}/${total}`;
   if (failed === total) return "Không giao được";
-  return `${delivered}/${total} đã nhận${failed ? ` · ${failed} lỗi` : ""}`;
+  const sent = rows.some(
+    (row) => row.status !== "pending" && row.status !== "failed",
+  );
+  const status = sent ? "Đã gửi" : "Đang gửi";
+  return failed ? `${status} · ${failed} lỗi` : status;
 }
 
 export function userName(members: User[], userId: string) {

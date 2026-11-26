@@ -192,7 +192,7 @@ export function useProjectChat({
         type: attachments.length ? "attachment" : "text",
         attachments: attachments.length ? attachments : undefined,
       };
-      await store.current.put({ message, status: "queued" });
+      await store.current.put({ message, status: "pending" });
     }
     await store.current.enqueueChatOutbox({
       id: input.messageId,

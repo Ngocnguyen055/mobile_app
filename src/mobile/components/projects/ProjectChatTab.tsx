@@ -327,6 +327,7 @@ function ProjectChatTab({
       {visibleMessages.map((rows) => {
         const row = rows[0];
         const outgoing = row.message.senderId === currentUserId;
+        const status = groupDeliveryLabel(rows, outgoing);
         return (
           <View
             key={`${row.message.messageId}-${row.message.senderId}`}
@@ -390,8 +391,8 @@ function ProjectChatTab({
                 <Text style={styles.messageBody}>{row.message.body}</Text>
               )}
               <Text style={styles.messageMeta}>
-                {formatViDateTime(row.message.timestamp)} ·{" "}
-                {groupDeliveryLabel(rows, outgoing)}
+                {formatViDateTime(row.message.timestamp)}
+                {status ? ` · ${status}` : ""}
               </Text>
             </View>
           </View>

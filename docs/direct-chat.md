@@ -104,9 +104,9 @@ Xóa hội thoại thêm user hiện tại vào `hiddenFor` trên các tin direc
 1. Chạy MongoDB, API và Metro/development client.
 2. Đăng nhập Bình trên máy A, giữ An chưa mở app.
 3. Bình tìm `an@example.test`, gửi text và ảnh. Bubble phải hiện `Đã gửi` dù An chưa mở ứng dụng.
-4. Mở app và đăng nhập An trên máy B. Trong tối đa vài giây, hội thoại/tin phải xuất hiện; phía Bình chuyển sang trạng thái đã giao sau lần sync.
-5. An mở hội thoại; phía Bình chuyển `Đã xem` sau lần sync.
-6. Tắt API, gửi một tin text từ Bình. Tin phải còn trong SQLite/outbox. Mở lại API; tin tự ghi server và được giao khi An sync.
+4. Mở app và đăng nhập An trên máy B. Sau khi đồng bộ, hội thoại xuất hiện và tin phía Bình tiếp tục hiện `Đã gửi`.
+5. An mở hội thoại. Tin đến chỉ hiện giờ gửi. Phía Bình chuyển sang `Đã xem` sau lần đồng bộ.
+6. Tắt API rồi gửi một tin text từ Bình. Tin hiện `Đang gửi` và được giữ trong hàng đợi SQLite. Khi mở lại API, app tự gửi lại và hiện `Đã gửi` sau khi server lưu tin.
 7. Tạo dự án có ba thành viên; tắt app một người, gửi text/ảnh trong Chat, sau đó mở lại người đó và kiểm tra lịch sử.
 8. Xóa một thành viên rồi gửi tin nhóm mới; thiết bị bị loại không được sync tin đó.
 

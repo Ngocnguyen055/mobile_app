@@ -9,15 +9,19 @@ import { styles } from "../styles/app.ts";
 
 type AccountScreenProps = {
   user: User;
-  reminderOffset: ReminderOffset;
-  onReminderChange: (value: ReminderOffset) => void;
+  eventReminderOffset: ReminderOffset;
+  taskReminderOffset: ReminderOffset;
+  onEventReminderChange: (value: ReminderOffset) => void;
+  onTaskReminderChange: (value: ReminderOffset) => void;
   onLogout: () => void;
 };
 
 function AccountScreen({
   user,
-  reminderOffset,
-  onReminderChange,
+  eventReminderOffset,
+  taskReminderOffset,
+  onEventReminderChange,
+  onTaskReminderChange,
   onLogout,
 }: AccountScreenProps) {
   return (
@@ -39,15 +43,17 @@ function AccountScreen({
       </View>
       <View style={styles.sectionCard}>
         <Text style={styles.sectionEyebrow}>NHẮC VIỆC</Text>
-        <Text style={styles.heading}>Nhắc deadline mặc định</Text>
-        <Text style={styles.subtitle}>
-          Áp dụng cho task được giao và sự kiện mới của bạn.
-        </Text>
+        <Text style={styles.heading}>Thời điểm nhắc mặc định</Text>
         <ReminderSelect
-          label="Thông báo mặc định"
-          zeroLabel="Đúng thời điểm bắt đầu / đến hạn"
-          value={reminderOffset}
-          onChange={onReminderChange}
+          label="Sự kiện lịch cá nhân mới"
+          value={eventReminderOffset}
+          onChange={onEventReminderChange}
+        />
+        <ReminderSelect
+          label="Task được giao"
+          zeroLabel="Khi task đến hạn"
+          value={taskReminderOffset}
+          onChange={onTaskReminderChange}
         />
       </View>
       <View style={styles.sectionCard}>

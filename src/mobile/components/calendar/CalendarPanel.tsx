@@ -12,6 +12,7 @@ import {
   type CalendarScope,
 } from "../../domain/calendarPolicy.ts";
 import {
+  canManageTask,
   effectiveTaskStatus,
   taskStatusLabels,
 } from "../../domain/projectPolicy.ts";
@@ -44,9 +45,8 @@ type Props = {
   events: CalendarEvent[];
   projects: Project[];
   scope?: CalendarScope;
-  fixedProjectId?: string;
+  project?: Project;
   readOnly?: boolean;
-  canManageTasks?: boolean;
   canManageEvents?: boolean;
   initialEvent?: CalendarEvent | null;
   defaultReminderOffsets: ReminderOffset[];
@@ -58,7 +58,7 @@ type Props = {
   onOpenTask: (task: Task) => void;
   onOpenProjectEvent?: (event: CalendarEvent) => void;
   onInitialEventHandled?: () => void;
-  onDeleteTask: (task: Task) => Promise<void>;
+  onDeleteTask?: (task: Task) => void;
   onError: (message: string) => void;
 };
 
@@ -100,9 +100,8 @@ export default function CalendarPanel({
   events,
   projects,
   scope = "all",
-  fixedProjectId,
+  project,
   readOnly = false,
-  canManageTasks = true,
   canManageEvents = true,
   initialEvent,
   defaultReminderOffsets,
@@ -114,6 +113,7 @@ export default function CalendarPanel({
   onDeleteTask,
   onError,
 }: Props) {
+  const fixedProjectId = project?._id;
   const [mode, setMode] = useState<CalendarMode>("month");
   const [selectedDay, setSelectedDay] = useState(new Date());
 
@@ -176,16 +176,11 @@ export default function CalendarPanel({
           void onDeleteEvent(event).catch((error) => onError(String(error))),
       },
     ]);
-  const confirmDeleteTask = (task: Task) =>
-    Alert.alert("Xóa công việc?", task.title, [
-      { text: "Hủy", style: "cancel" },
-      {
-        text: "Xóa",
-        style: "destructive",
-        onPress: () =>
-          void onDeleteTask(task).catch((error) => onError(String(error))),
-      },
-    ]);
+  const canEditTask = (task: Task) => {
+    const projectId = calendarProjectId(task.project);
+    const taskProject = project ?? projects.find((row) => row._id === projectId);
+    return !readOnly && !!taskProject && canManageTask(taskProject, task);
+  };
 
   return (
     <View style={styles.container}>
@@ -300,14 +295,14 @@ export default function CalendarPanel({
           </Text>
           <View style={styles.wrap}>
             {actionButton(
-              readOnly || !canManageTasks ? "Xem" : "Xem / sửa",
+              canEditTask(task) ? "Xem / sửa" : "Xem",
               () => onOpenTask(task),
               true,
             )}
             {!!fixedProjectId &&
-              !readOnly &&
-              canManageTasks &&
-              actionButton("Xóa", () => confirmDeleteTask(task), true)}
+              onDeleteTask &&
+              canEditTask(task) &&
+              actionButton("Xóa", () => onDeleteTask(task), true)}
           </View>
         </View>
       ))}

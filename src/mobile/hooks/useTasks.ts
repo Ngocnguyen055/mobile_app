@@ -7,7 +7,7 @@ import { patchTask, postTask, removeTask } from "../services/api.ts";
 import { useTaskFocus } from "./useTaskFocus.ts";
 
 import { calendarProjectId } from "../domain/calendarPolicy.ts";
-import { canChangeTaskStatus } from "../domain/projectPolicy.ts";
+import { canChangeTaskStatus, canManageTask } from "../domain/projectPolicy.ts";
 import {
   cancelReminder,
   syncReminder,
@@ -117,8 +117,10 @@ export function useTasks({
 
   const saveTask = async () => {
     if (!project) return;
-    if (project.archived || !project.permissions.manageTasks)
-      throw new Error("Bạn không có quyền tạo / sửa task trong dự án này.");
+    const canSave = editTask
+      ? canManageTask(project, editTask)
+      : !project.archived && project.permissions.manageTasks;
+    if (!canSave) throw new Error("Bạn không có quyền lưu công việc này.");
     if (!taskTitle.trim())
       throw new Error("Tên công việc không được để trống.");
     const startsAt = parseViDateTime(taskStartsAt);
@@ -166,12 +168,9 @@ export function useTasks({
     const dueAt = task.dueAt
       ? new Date(task.dueAt)
       : new Date(startsAt.getTime() + 60 * 60 * 1000);
-    if (
-      projectRef.current?.archived ||
-      !projectRef.current?.permissions.manageTasks
-    ) {
-      resetTaskForm();
-      onTabChange("tasks");
+    const taskProject = projectRef.current;
+    if (!taskProject || !canManageTask(taskProject, task)) {
+      void openTaskInList(task).catch((error) => onError(String(error)));
       return;
     }
     setEditTask(task);
@@ -210,7 +209,7 @@ export function useTasks({
   const changeStatus = async (task: Task, status: Task["status"]) => {
     if (!project) return;
     if (!currentUserId || !canChangeTaskStatus(project, task, currentUserId))
-      throw new Error("Bạn chỉ được cập nhật task được giao cho mình.");
+      throw new Error("Bạn không có quyền cập nhật trạng thái công việc này.");
     const saved = await patchTask(project._id, task._id, { status, version: task.version });
     try {
       if (userIdOf(saved.assignee) === currentUserId)
@@ -230,6 +229,9 @@ export function useTasks({
   const deleteTask = async (task: Task) => {
     const id = calendarProjectId(task.project) || project?._id;
     if (!id) throw new Error("Không xác định được dự án của task.");
+    const taskProject = projectRef.current;
+    if (!taskProject || taskProject._id !== id || !canManageTask(taskProject, task))
+      throw new Error("Bạn không có quyền xóa công việc này.");
     await removeTask(id, task._id);
     try {
       await cancelReminder(task._id);

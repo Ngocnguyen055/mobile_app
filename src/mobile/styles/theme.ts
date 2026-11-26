@@ -12,6 +12,7 @@ export const colors = {
   textSoft: "#687086",
   border: "#E4E7F0",
   danger: "#DC4655",
+  dangerDark: "#B92D40",
   dangerSoft: "#FFF0F1",
   warning: "#F59E0B",
   success: "#16A47A",

@@ -5,15 +5,24 @@ import {
 import {
   HttpError,
   effectiveTaskStatus,
+  idOf,
   projectMemberIds,
   withWritableProject,
+  type ProjectAccess,
 } from "../projectAccess.ts";
 
 import type { Express } from "express";
 import { ownProject } from "../http/projectContext.ts";
 import { check } from "../http/validation.ts";
 import { taskInput, taskPatchInput } from "./schemas.ts";
-const idOf = (value: unknown) => String(value || "");
+
+function canManageTask(access: ProjectAccess, assigneeId: string) {
+  return (
+    access.permissions.manageProject &&
+    (access.role !== "MANAGER" || assigneeId !== idOf(access.root.owner))
+  );
+}
+
 export function installTaskRoutes(app: Express) {
   app.get("/projects/:projectId/tasks", async (req, res) => {
     const project = await ownProject(req, res);
@@ -74,15 +83,18 @@ export function installTaskRoutes(app: Express) {
         }).session(session);
         if (!current)
           throw new HttpError(409, "task missing or version conflict; reload");
-        if (
-          !access.permissions.manageTasks &&
-          (idOf(current.assignee) !== req.userId ||
-            Object.keys(data).some((key) => key !== "status"))
-        )
-          throw new HttpError(
-            403,
-            "employees may only update the status of their own task",
-          );
+        const assigneeId = idOf(current.assignee);
+        if (!canManageTask(access, assigneeId)) {
+          const statusOnly =
+            data.status !== undefined && Object.keys(data).length === 1;
+          if (!statusOnly)
+            throw new HttpError(403, "Chỉ cấp trên có thể sửa thông tin công việc.");
+          if (assigneeId !== req.userId)
+            throw new HttpError(
+              403,
+              "Chỉ người được giao hoặc cấp trên có thể cập nhật trạng thái công việc.",
+            );
+        }
         const startsAt =
           data.startsAt === undefined
             ? current.startsAt
@@ -115,9 +127,10 @@ export function installTaskRoutes(app: Express) {
           type: "task_updated",
           title: `Task cập nhật: ${updated.title}`,
           entityId: updated.id,
+          taskStatus: updated.status,
           session,
         });
-        if (data.assignee && idOf(current.assignee) !== data.assignee)
+        if (data.assignee && assigneeId !== data.assignee)
           await emitNotification({
             actorId: req.userId!,
             recipientIds: [data.assignee],
@@ -137,12 +150,14 @@ export function installTaskRoutes(app: Express) {
       String(req.params.projectId),
       req.userId!,
       async (access, session) => {
-        await Task.deleteOne(
-          { _id: req.params.taskId, project: access.project.id },
-          { session },
-        );
+        const filter = { _id: req.params.taskId, project: access.project.id };
+        const task = await Task.findOne(filter).session(session);
+        if (!task) return;
+        if (!canManageTask(access, idOf(task.assignee)))
+          throw new HttpError(403, "Chỉ cấp trên có thể xóa công việc.");
+        await Task.deleteOne(filter, { session });
       },
-      "manageTasks",
+      "manageProject",
     );
     return res.json({ ok: true });
   });
