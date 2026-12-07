@@ -6,6 +6,7 @@ import {
   markChatMessagesRead,
   persistDirectMessage,
   persistGroupMessage,
+  recallMessage,
   syncChatMessages,
 } from "./chatPersistenceService.ts";
 
@@ -42,6 +43,9 @@ const readInput = z
   .strict();
 
 export function installChatPersistenceRoutes(app: Express) {
+  app.delete("/chat/messages/:messageId", async (req, res) => {
+    res.json(await recallMessage(req.userId!, messageId.parse(req.params.messageId)));
+  });
   app.post("/chat/messages/direct", async (req, res) => {
     const input = directInput.parse(req.body);
     const row = await persistDirectMessage(

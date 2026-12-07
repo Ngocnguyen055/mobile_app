@@ -11,6 +11,15 @@ import type { ProjectDateFilter } from "../utils/projectList.ts";
 
 import { roleLabels } from "../domain/projectPolicy.ts";
 import { styles } from "../styles/app.ts";
+import { colors, tones } from "../styles/theme.ts";
+import type { FeedStatus } from "../types/index.ts";
+import FeedNotice from "../components/ui/FeedNotice.tsx";
+import EmptyState from "../components/ui/EmptyState.tsx";
+import Icon from "../components/ui/Icon.tsx";
+import IconButton from "../components/ui/IconButton.tsx";
+import ProjectInvitations from "../components/projects/ProjectInvitations.tsx";
+import ProjectTrash from "../components/projects/ProjectTrash.tsx";
+import ProjectCover, { ProjectStamp } from "../components/projects/ProjectCover.tsx";
 import type { Project } from "../types/api.ts";
 import {
   formatViDate
@@ -26,6 +35,7 @@ import {
 
 type ProjectListScreenProps = {
   projects: Project[];
+  status: FeedStatus;
   currentUserId: string;
   search: string;
   ownershipFilter: ProjectOwnershipFilter;
@@ -36,6 +46,7 @@ type ProjectListScreenProps = {
   creating: boolean;
   projectName: string;
   projectKind: Project["kind"];
+  kind: Project["kind"];
   error: string;
   onOpenCreate: () => void;
   onCloseCreate: () => void;
@@ -45,8 +56,10 @@ type ProjectListScreenProps = {
   onPageChange: (page: number) => void;
   onProjectNameChange: (value: string) => void;
   onProjectKindChange: (kind: Project["kind"]) => void;
+  onKindChange: (kind: Project["kind"]) => void;
   onRefresh: () => void;
   onOpenProject: (projectId: string) => void;
+  onInvitationsChanged: () => Promise<unknown>;
   onCreateProject: () => void;
 };
 
@@ -58,6 +71,11 @@ const ownershipOptions: ReadonlyArray<{
     { value: "owned", label: "Dự án của bạn" },
     { value: "other", label: "Dự án khác" },
   ];
+
+const projectKinds = [
+  { value: "independent", label: "Độc lập", icon: "bookmark", tone: "plum" },
+  { value: "hierarchical", label: "Phân cấp", icon: "layers", tone: "leaf" },
+] as const;
 
 function OwnerDetails({
   project,
@@ -82,6 +100,7 @@ function OwnerDetails({
 
 function ProjectListScreen({
   projects,
+  status,
   currentUserId,
   search,
   ownershipFilter,
@@ -92,6 +111,7 @@ function ProjectListScreen({
   creating,
   projectName,
   projectKind,
+  kind,
   error,
   onOpenCreate,
   onCloseCreate,
@@ -101,12 +121,17 @@ function ProjectListScreen({
   onPageChange,
   onProjectNameChange,
   onProjectKindChange,
+  onKindChange,
   onRefresh,
   onOpenProject,
+  onInvitationsChanged,
   onCreateProject,
 }: ProjectListScreenProps) {
   const [filterExpanded, setFilterExpanded] = useState(false);
-  const topLevelProjects = projects.filter((project) => !project.parentProject);
+  const rootProjects = projects.filter((project) => !project.parentProject);
+  const topLevelProjects = rootProjects.filter((project) => (project.kind || "independent") === kind);
+  const activeProjects = topLevelProjects.filter((project) => !project.archived).length;
+  const appearance = projectKinds.find((option) => option.value === kind) ?? projectKinds[0];
   const activeDateAnchor = dateAnchor && !Number.isNaN(new Date(dateAnchor).getTime()) ? new Date(dateAnchor) : new Date();
   const filteredProjects = filterProjects(
     topLevelProjects,
@@ -130,47 +155,47 @@ function ProjectListScreen({
 
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        onPress={onOpenCreate}
-        style={({ pressed }) => [
-          styles.topCreateButton,
-          pressed && styles.cardPressed,
-        ]}
-      >
-        <Text style={styles.topCreateIcon}>＋</Text>
-        <Text style={styles.topCreateText}>Tạo dự án mới</Text>
-      </Pressable>
-      <View style={styles.heroCard}>
-        <View style={styles.heroMainRow}>
-          <View style={styles.heroCopy}>
-            <Text style={styles.eyebrow}>KHÔNG GIAN LÀM VIỆC</Text>
-            <Text style={styles.heroTitle}>Dự án của bạn</Text>
-          </View>
-          <View style={styles.compactStat}>
-            <Text style={styles.statValue}>
-              {topLevelProjects.filter((item) => !item.archived).length}
-              <Text style={styles.statTotal}>/{topLevelProjects.length}</Text>
-            </Text>
-            <Text style={styles.statLabel}>đang hoạt động</Text>
-          </View>
+      <View accessibilityRole="tablist" accessibilityLabel="Loại dự án" style={styles.projectKindTabs}>
+        {projectKinds.map(({ value, label, icon, tone }) => {
+          const selected = kind === value;
+          const total = rootProjects.filter((project) => (project.kind || "independent") === value).length;
+          return (
+            <Pressable key={value} accessibilityRole="tab" accessibilityLabel={label}
+              accessibilityState={{ selected }} onPress={() => { onKindChange(value); onPageChange(0); }}
+              style={({ pressed }) => [styles.projectKindTab, selected && { backgroundColor: tones[tone].paper, borderBottomColor: tones[tone].ink }, pressed && styles.pressed]}>
+              <Icon name={icon} size={17} color={selected ? tones[tone].ink : colors.textSoft} />
+              <Text style={[styles.projectKindTabLabel, selected && { color: tones[tone].ink }]}>{label}</Text>
+              {status.ready && <Text style={[styles.projectKindCount, selected && { color: tones[tone].ink }]}>{total}</Text>}
+            </Pressable>
+          );
+        })}
+      </View>
+      <ProjectCover kind={kind} style={styles.projectCover}>
+        <View style={styles.projectCoverContent}>
+          <Text accessibilityRole="header" style={styles.projectCoverTitle}>{kind === "independent" ? "Dự án độc lập" : "Dự án phân cấp"}</Text>
+          {status.ready && <Text style={styles.projectCoverSummary}>{activeProjects} dự án đang hoạt động</Text>}
+          <Pressable accessibilityRole="button"
+            onPress={() => { onProjectKindChange(kind); onOpenCreate(); }}
+            style={({ pressed }) => [styles.projectCoverButton, { backgroundColor: tones[appearance.tone].paper }, pressed && styles.pressed]}>
+            <Icon name="plus" color={tones[appearance.tone].ink} size={18} />
+            <Text style={[styles.projectCoverButtonLabel, { color: tones[appearance.tone].ink }]}>Tạo dự án</Text>
+          </Pressable>
         </View>
-      </View>
-      <View style={styles.sectionHeadingRow}>
-        <Text style={styles.heading}>Danh sách dự án</Text>
-        <Pressable onPress={onRefresh} style={styles.textButton}>
-          <Text style={styles.textButtonLabel}>Làm mới ↻</Text>
-        </Pressable>
-      </View>
+      </ProjectCover>
+      <ProjectInvitations onJoined={async (joinedKind) => {
+        onKindChange(joinedKind);
+        onPageChange(0);
+        await onInvitationsChanged();
+      }} />
       <View style={styles.projectSearchBox}>
-        <Text style={styles.projectSearchIcon}>⌕</Text>
+        <Icon name="search" color={colors.primaryDark} size={18} />
         <TextInput
           accessibilityLabel="Tìm kiếm dự án"
           autoCapitalize="none"
           autoCorrect={false}
           onChangeText={onSearchChange}
           placeholder="Tìm dự án..."
-          placeholderTextColor="#969DB0"
+          placeholderTextColor={colors.textSoft}
           returnKeyType="search"
           style={styles.projectSearchInput}
           value={search}
@@ -183,7 +208,7 @@ function ProjectListScreen({
             onPress={() => onSearchChange("")}
             style={styles.projectSearchClear}
           >
-            <Text style={styles.projectSearchClearText}>×</Text>
+            <Icon name="x" size={16} />
           </Pressable>
         )}
       </View>
@@ -196,12 +221,11 @@ function ProjectListScreen({
             onPress={() => setFilterExpanded((current) => !current)}
             style={styles.projectFilterButton}
           >
+            <Icon name="sliders" size={15} color={colors.textSoft} />
             <Text numberOfLines={1} style={styles.projectFilterButtonText}>
               {ownershipLabel}
             </Text>
-            <Text style={styles.projectFilterArrow}>
-              {filterExpanded ? "▴" : "▾"}
-            </Text>
+            <Icon name={filterExpanded ? "chevron-up" : "chevron-down"} size={16} />
           </Pressable>
           {filterExpanded && (
             <View style={styles.projectFilterMenu}>
@@ -211,7 +235,7 @@ function ProjectListScreen({
                   <Pressable
                     key={option.value}
                     accessibilityRole="radio"
-                    accessibilityState={{ selected }}
+                    accessibilityState={{ checked: selected }}
                     onPress={() => {
                       onOwnershipFilterChange(option.value);
                       setFilterExpanded(false);
@@ -244,34 +268,28 @@ function ProjectListScreen({
           onOpen={() => setFilterExpanded(false)}
         />
       </View>
+      <View style={styles.sectionHeadingRow}>
+        <Text accessibilityRole="header" style={styles.projectSectionTitle}>Danh sách dự án</Text>
+        <View style={styles.projectTitleRow}>
+          <ProjectTrash onRestored={onRefresh} />
+          <IconButton icon="refresh-cw" label="Làm mới dự án" onPress={onRefresh} busy={status.refreshing} />
+        </View>
+      </View>
+      <FeedNotice subject="danh sách dự án" status={status} onRetry={onRefresh} />
       {pagination.items.map((item) => (
         <Pressable
           key={item._id}
+          accessibilityRole="button"
           style={({ pressed }) => [
-            styles.card,
             styles.projectCard,
             pressed && styles.cardPressed,
           ]}
           onPress={() => onOpenProject(item._id)}
         >
-          <View style={styles.projectIcon}>
-            <Text style={styles.projectIconText}>▦</Text>
-          </View>
+          <ProjectStamp icon={appearance.icon} tone={appearance.tone} />
           <View style={styles.projectBody}>
-            <Text style={styles.strong}>{item.name}</Text>
-            <Text style={styles.muted}>
-              {item.parentProject
-                ? "Dự án con"
-                : item.kind === "hierarchical"
-                  ? "Dự án phân cấp"
-                  : "Dự án độc lập"}{" "}
-              · {roleLabels[item.myRole]}
-            </Text>
-            {!!item.createdAt && (
-              <Text style={styles.projectDate}>
-                Tạo ngày {formatViDate(item.createdAt)}
-              </Text>
-            )}
+            <Text style={styles.projectRowTitle}>{item.name}</Text>
+            <Text style={styles.muted}>{roleLabels[item.myRole]}{item.createdAt ? ` · ${formatViDate(item.createdAt)}` : ""}</Text>
             {!!item.description && (
               <Text numberOfLines={2} style={styles.projectDescription}>
                 {item.description}
@@ -291,28 +309,23 @@ function ProjectListScreen({
               </Text>
             </View>
           </View>
-          <Text style={styles.cardArrow}>›</Text>
+          <Icon name="chevron-right" size={18} />
         </Pressable>
       ))}
-      {!topLevelProjects.length && (
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyIcon}>◇</Text>
-          <Text style={styles.strong}>Chưa có dự án</Text>
-          <Text style={styles.muted}>
-            Tạo dự án đầu tiên để bắt đầu cộng tác.
-          </Text>
-        </View>
+      {status.ready && !topLevelProjects.length && (
+        <EmptyState icon="folder" title="Chưa có dự án" description="Tạo dự án đầu tiên để bắt đầu cộng tác." />
       )}
       {!!topLevelProjects.length && !filteredProjects.length && (
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyIcon}>⌕</Text>
-          <Text style={styles.strong}>Không tìm thấy dự án</Text>
-          <Text style={styles.muted}>
-            {search
-              ? "Thử tìm bằng một tên dự án khác."
-              : "Không có dự án phù hợp với bộ lọc đã chọn."}
-          </Text>
-        </View>
+        <EmptyState
+          icon="search"
+          title="Không tìm thấy dự án"
+          description="Thử từ khóa khác hoặc xóa bộ lọc."
+          action={{ label: "Xóa bộ lọc", onPress: () => {
+            onSearchChange("");
+            onOwnershipFilterChange("all");
+            onDateFilterChange("all", "");
+          } }}
+        />
       )}
       {filteredProjects.length > PROJECTS_PER_PAGE && (
         <View style={styles.pagination}>

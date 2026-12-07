@@ -1,9 +1,11 @@
 import * as Sharing from "expo-sharing";
 import { type MutableRefObject } from "react";
+import { Alert } from "react-native";
 import {
   type ChatAttachment
 } from "../domain/chat.ts";
 import { ensureCachedChatAttachment } from "../services/attachmentCache.ts";
+import { recallStoredMessage } from "../services/api/chat.ts";
 import type { Project, User } from "../types/api.ts";
 import { useChatState } from "./chat/useChatState.ts";
 import { useChatSync } from "./chat/useChatSync.ts";
@@ -36,10 +38,8 @@ export function useChat({ user, projectRef, onError }: UseChatOptions) {
     chatContactsLoading,
     chatContactsReady,
     chatSearch,
-    setChatSearch,
     chatSearchResults,
-    setChatSearchResults,
-    chatSearching,
+    chatSearchStatus,
     blockedUserIds,
     directContact,
     directMessages,
@@ -60,6 +60,7 @@ export function useChat({ user, projectRef, onError }: UseChatOptions) {
     closeDirectConversation,
     loadDirectConversations,
     searchDirectUsers,
+    changeChatSearch,
     openDirectConversation,
     sendDirectMessage,
     confirmChangeDirectBlock,
@@ -81,6 +82,23 @@ export function useChat({ user, projectRef, onError }: UseChatOptions) {
     const uri = await ensureCachedChatAttachment(user._id, attachment);
     await Sharing.shareAsync(uri, { mimeType: attachment.mime });
   };
+  const confirmRecallMessage = (messageId: string) => Alert.alert(
+    "Thu hồi tin nhắn?",
+    "Nội dung và tệp sẽ được gỡ khỏi cuộc trò chuyện của mọi người sau khi đồng bộ.",
+    [{ text: "Hủy", style: "cancel" }, {
+      text: "Thu hồi", style: "destructive", onPress: () => { void (async () => {
+        try {
+          const local = state.store.current;
+          const rows = await recallStoredMessage(messageId);
+          if (!local || state.store.current !== local) return;
+          await Promise.all(rows.map((row) => local.put(row)));
+          await sync.refreshChatViews();
+        } catch (cause) {
+          onError(cause instanceof Error ? cause.message : "Chưa thu hồi được tin nhắn.");
+        }
+      })(); },
+    }],
+  );
 
   return {
     groups,
@@ -96,10 +114,8 @@ export function useChat({ user, projectRef, onError }: UseChatOptions) {
     chatContactsLoading,
     chatContactsReady,
     chatSearch,
-    setChatSearch,
     chatSearchResults,
-    setChatSearchResults,
-    chatSearching,
+    chatSearchStatus,
     blockedUserIds,
     directContact,
     directMessages,
@@ -118,6 +134,7 @@ export function useChat({ user, projectRef, onError }: UseChatOptions) {
     closeDirectConversation,
     loadDirectConversations,
     searchDirectUsers,
+    changeChatSearch,
     openDirectConversation,
     sendDirectMessage,
     confirmChangeDirectBlock,
@@ -126,6 +143,7 @@ export function useChat({ user, projectRef, onError }: UseChatOptions) {
     pickAndSendDirectAttachments,
     pickAndSendGroupAttachments,
     downloadChatAttachment,
+    confirmRecallMessage,
     selectProjectGroup,
     closeProjectGroupConversation,
     createProjectGroup,

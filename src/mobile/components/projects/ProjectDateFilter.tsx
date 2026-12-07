@@ -5,6 +5,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { styles } from "../../styles/app.ts";
 import type { Project } from "../../types/api.ts";
 import {
@@ -146,7 +147,7 @@ export default function ProjectDateFilter({
           onPress={() => setDatePopupVisible(false)}
           style={styles.modalDismissArea}
         />
-        <View style={styles.projectDateSheet} accessibilityViewIsModal>
+        <SafeAreaView edges={["bottom"]} style={styles.projectDateSheet} accessibilityViewIsModal>
           <View style={styles.modalHandle} />
           <View style={styles.projectDateSheetHeader}>
             <View style={styles.modalTitleCopy}>
@@ -447,7 +448,7 @@ export default function ProjectDateFilter({
               <Text style={styles.buttonText}>Áp dụng</Text>
             </Pressable>
           </View>
-        </View>
+        </SafeAreaView>
       </View>
     </Modal>
 

@@ -5,7 +5,6 @@ import {
   View,
 } from "react-native";
 import { styles as s } from "../../styles/projectManagement.ts";
-import type { Project } from "../../types/api.ts";
 import MemberDropdown from "../ui/MemberDropdown.tsx";
 
 import type { useProjectManagement } from "../../hooks/useProjectManagement.ts";
@@ -13,21 +12,20 @@ import { Action, Picker } from "./ManagementControls.tsx";
 import ManagerAppointmentModal from "./ManagerAppointmentModal.tsx";
 
 type Props = {
-  project: Project;
   controller: ReturnType<typeof useProjectManagement>
 };
-export default function MemberManagementModals({ project, controller }: Props) {
+export default function MemberManagementModals({ controller }: Props) {
   const {
-    root,
     remove,
     setRemove,
     replacements,
     setReplacements,
+    replacementCandidates,
+    replacementError,
     reassign,
     setReassign,
     busy,
     members,
-    rootMembers,
     requiredReplacements,
     run,
     removeMember,
@@ -52,15 +50,14 @@ export default function MemberManagementModals({ project, controller }: Props) {
               Lịch sử chat đã lưu trên thiết bị của họ vẫn còn. Khi xóa khỏi
               dự án tổng, thành viên cũng bị loại khỏi mọi dự án con.
             </Text>
+            {!!replacementError && <Text style={s.memberErrorText}>{replacementError}</Text>}
             {requiredReplacements.map((managed) => (
               <View key={managed._id} style={s.card}>
                 <Text style={s.strong}>
                   Trưởng phòng thay thế: {managed.name}
                 </Text>
                 <MemberDropdown
-                  users={rootMembers.filter(
-                    (m) => m._id !== remove?._id && m.role !== "DIRECTOR",
-                  )}
+                  users={replacementCandidates[managed._id] || []}
                   value={replacements[managed._id] || ""}
                   onChange={(id) =>
                     setReplacements((current) => ({
@@ -69,9 +66,12 @@ export default function MemberManagementModals({ project, controller }: Props) {
                     }))
                   }
                   disabled={busy}
-                  loading={!!project.parentProject && !root}
+                  loading={!replacementError && !replacementCandidates[managed._id]}
                   label={`Chọn Trưởng phòng thay thế cho ${managed.name}`}
                 />
+                {replacementCandidates[managed._id]?.length === 0 && (
+                  <Text style={s.muted}>Hãy mời người thay thế vào dự án con và đợi họ chấp nhận.</Text>
+                )}
               </View>
             ))}
             <Text style={s.strong}>Task đang được giao</Text>

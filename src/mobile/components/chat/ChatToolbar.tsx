@@ -3,9 +3,10 @@ import { Pressable, Text, View } from "react-native";
 
 import type { ChatContact } from "../../services/api.ts";
 import { styles } from "../../styles/app.ts";
+import IconButton from "../ui/IconButton.tsx";
 
 type ChatToolbarProps = {
-  contact: ChatContact | null;
+  contact: ChatContact;
   blocked: boolean;
   refreshing: boolean;
   onBack: () => void;
@@ -22,57 +23,28 @@ function ChatToolbar({
   onOpenInfo,
 }: ChatToolbarProps) {
   return (
-    <View style={[styles.contextToolbar, styles.messagesToolbar]}>
-      {contact ? (
-        <View style={styles.chatToolbarRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Quay lại danh sách cuộc trò chuyện"
-            onPress={onBack}
-            style={styles.chatHeaderIconButton}
-          >
-            <Text style={styles.chatBackIcon}>←</Text>
-          </Pressable>
-          <View style={styles.chatToolbarContact}>
-            <View style={styles.contactText}>
-              <Text style={styles.contextTitle}>{contact.name}</Text>
-              <Text style={styles.contextSubtitle}>
-                {contact.email}
-                {blocked ? " · Đã chặn" : ""}
-              </Text>
-            </View>
+    <View style={styles.contextToolbar}>
+      <View style={styles.chatToolbarRow}>
+        <IconButton icon="arrow-left" label="Quay lại danh sách cuộc trò chuyện" onPress={onBack} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Thông tin về ${contact.name}`}
+          onPress={onOpenInfo}
+          style={({ pressed }) => [styles.chatToolbarContact, pressed && styles.pressed]}
+        >
+          <View style={styles.chatToolbarAvatar}>
+            <Text style={styles.contactAvatarText}>{contact.name.trim().charAt(0).toUpperCase()}</Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Làm mới tin nhắn"
-            disabled={refreshing}
-            onPress={onRefresh}
-            style={[
-              styles.chatHeaderIconButton,
-              refreshing && styles.disabled,
-            ]}
-          >
-            <Text style={styles.chatRefreshIcon}>
-              {refreshing ? "…" : "↻"}
+          <View style={styles.contactText}>
+            <Text style={styles.contextTitle} numberOfLines={1}>{contact.name}</Text>
+            <Text style={styles.contextSubtitle} numberOfLines={1}>
+              {contact.email}{blocked ? " · Đã chặn" : ""}
             </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Thông tin cuộc trò chuyện"
-            onPress={onOpenInfo}
-            style={styles.chatHeaderIconButton}
-          >
-            <Text style={styles.chatInfoIcon}>!</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <>
-          <Text style={styles.contextTitle}>Tin nhắn</Text>
-          <Text style={styles.contextSubtitle}>
-            Tìm người dùng bằng email và quản lý các cuộc trò chuyện trên máy.
-          </Text>
-        </>
-      )}
+          </View>
+        </Pressable>
+        <IconButton icon="refresh-cw" label="Làm mới tin nhắn" onPress={onRefresh} busy={refreshing} />
+        <IconButton icon="info" label="Thông tin cuộc trò chuyện" onPress={onOpenInfo} />
+      </View>
     </View>
   );
 }

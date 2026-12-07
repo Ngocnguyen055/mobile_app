@@ -1,4 +1,4 @@
-# Student Planner
+# DayMate
 
 Ứng dụng Android quản lý lịch cá nhân, dự án, công việc, thảo luận và tin nhắn cho nhóm sinh viên. Repository này là phần **Mobile** độc lập; mã DS01 P2P/WebRTC đã được chuyển sang repository riêng và không còn là dependency của ứng dụng.
 
@@ -16,14 +16,24 @@ Chat hiện dùng mô hình **store-and-forward qua REST API**. Người nhận 
 
 - Đăng ký, đăng nhập và phiên JWT.
 - Dự án độc lập hoặc dự án phân cấp với Giám đốc, Trưởng phòng, Nhân viên.
+- Mời người dùng đã đăng ký bằng tên hoặc email. Người nhận chọn chấp nhận hoặc từ chối trong **Dự án → Lời mời dự án**.
 - Quản lý thành viên, dự án con, lưu trữ/khôi phục và nguồn lực/ngân sách.
 - Task có thời gian bắt đầu/kết thúc, phân công, trạng thái, deadline và tiến độ từng người.
-- Lịch ngày/tuần/tháng theo định dạng Việt Nam; sự kiện cá nhân và lịch dự án.
+- Chủ dự án, Giám đốc và Trưởng phòng có thể đặt quan hệ FS, SS, FF, SF giữa các task trong phạm vi quản lý.
+- Mỗi dự án có tổng quan tiến độ và lối vào công việc, lịch và trao đổi. Dự án có task trực tiếp dùng bảng trạng thái hoặc danh sách theo người.
+- **Việc của tôi** gom công việc được giao từ các dự án đang có quyền xem, có bộ lọc trạng thái và tìm theo tên việc hoặc dự án.
+- Lịch ngày/tuần/tháng/năm theo định dạng Việt Nam, gồm sự kiện cá nhân và công việc từ các dự án. **Lịch của tôi** hiển thị công việc theo khoảng thực hiện và đánh dấu những việc được giao bị trùng giờ.
+- Kết nối Google Calendar để tự đồng bộ, xem sự kiện từ Google và sửa sự kiện đủ quyền ngay trong DayMate.
+- Trong **Dự án → Lịch → Thêm mục**, người có quyền quản lý công việc có thể lập sự kiện hoặc mốc deadline cho nhóm. Mốc xuất hiện trên lịch của thành viên có quyền truy cập. Lời nhắc xuất hiện trong hộp thông báo của DayMate. Thông báo hệ thống chạy trên thiết bị sau khi thành viên tải lịch và cấp quyền thông báo.
+- Trong **Cá nhân → Lời nhắc mặc định**, thành viên chọn thời điểm nhắc cá nhân cho công việc được giao. Nếu thời điểm báo trước đã qua nhưng còn trước hạn, DayMate đặt nhắc vào đúng hạn.
 - Nhắc trước 1 tuần, 1 ngày, 1 giờ và các mốc ngắn hơn có trong giao diện.
 - Bảng thảo luận có bài viết, bình luận và tệp nhỏ.
-- Chat 1:1 bằng tìm kiếm email; chat nhóm đồng bộ theo thành viên dự án.
+- Tab **Tin nhắn** có trò chuyện trực tiếp và thư mục kênh dự án. Màn chat dự án có ngăn đổi kênh, bản nháp riêng từng kênh, tìm trong lịch sử đã đồng bộ, tin nhắn ghim và tệp đã gửi.
+- Kênh dự án có phòng gọi nhóm, bật/tắt mic và camera, chia sẻ màn hình Android và gửi tệp trong chat. Xem [Cấu hình cuộc gọi nhóm](#cuộc-gọi-nhóm-trên-android).
+- Người có quyền tạo việc có thể mở tùy chọn của tin nhắn dự án để chuẩn bị một công việc từ nội dung trao đổi.
 - Tin text, ảnh/tệp nhỏ, chặn người dùng, xóa hội thoại phía mình và trạng thái queued/delivered/read.
-- Hộp thư thông báo trong ứng dụng.
+- Hộp thông báo với bộ lọc chưa đọc và lối tắt đến cài đặt lời nhắc.
+- Trong **Cá nhân → Cài đặt**, bạn có thể chỉnh lời nhắc, kết nối Google Calendar, chọn màn mở đầu và kiểu xem mặc định của Lịch. Mục **Trợ giúp** giải thích các thao tác thường dùng trong dự án.
 
 ## Yêu cầu môi trường
 
@@ -86,6 +96,10 @@ Replica set cần cho các transaction cập nhật membership/task/project atom
 
 ## Tạo dữ liệu mẫu
 
+Để dùng tài khoản của mình, mở DayMate, chọn **Đăng ký**, nhập họ tên, email và mật khẩu. Tài khoản được lưu trên MongoDB của API mà ứng dụng đang kết nối. Người dùng đăng ký trên hai thiết bị dùng cùng API có thể tìm và mời nhau. Email dùng làm tên đăng nhập. Bản này chưa có xác minh email hoặc đặt lại mật khẩu qua email.
+
+Dữ liệu mẫu là tùy chọn cho buổi demo. Bỏ qua mục này nếu muốn thử quy trình với tài khoản tự đăng ký.
+
 Sau khi MongoDB truy cập được:
 
 ```powershell
@@ -99,6 +113,19 @@ Tài khoản mẫu dùng chung mật khẩu `StudentDemo123!`:
 - `chi@example.test`
 
 Script seed có thể chạy lại; nó không tạo lặp user và dữ liệu mẫu chính.
+
+### Dữ liệu mẫu để trình diễn DayMate
+
+Khi API development đang chạy và kết nối MongoDB, chạy `npm.cmd run seed:demo`. Bộ mẫu tạo dự án phân cấp **Trạm Đổi Sách** với ba nhánh và dự án độc lập **Tạp chí Góc Sân**. Có công việc đã xong, đang làm, quá hạn và chờ ràng buộc FS, cùng lịch nhóm, bài thảo luận, bình luận, số liệu nguồn lực, kênh có tin ghim, tệp đính kèm và tin nhắn riêng. Các dự án thuộc bốn tài khoản dành riêng cho demo.
+
+| Tài khoản demo | Dùng để trình diễn |
+| --- | --- |
+| `an.demo@example.test` | Giám đốc Trạm Đổi Sách, chủ Tạp chí Góc Sân |
+| `binh.demo@example.test` | Trưởng phòng Mobile và một lời mời vào Tạp chí Góc Sân |
+| `chi.demo@example.test` | Trưởng phòng Dữ liệu & Backend |
+| `dung.demo@example.test` | Trưởng phòng Vận hành, nhận việc ở các nhánh khác |
+
+Mật khẩu chung của bốn tài khoản demo là `DayMateDemo123!`. Chạy bộ mẫu trên môi trường development. Các mục đã tạo được nhận diện khi chạy lại, và thời gian công việc mới được đặt tương đối so với ngày tạo mẫu.
 
 ## Chạy ứng dụng
 
@@ -125,6 +152,17 @@ npm.cmd run dev:mobile
 ```
 
 Sau đó nhấn `a` để mở app trên emulator. Nếu vừa đổi dependency/plugin native, phải chạy lại `npm.cmd run android`.
+
+Nếu Expo báo `could not read ok from ADB Server`, khởi động lại ADB bằng đúng Android SDK dùng trong Android Studio rồi thử nhấn `a` lại. Trên PowerShell, khi `ANDROID_HOME` đã được cấu hình:
+
+```powershell
+$adb = Join-Path $env:ANDROID_HOME 'platform-tools\adb.exe'
+& $adb kill-server
+& $adb start-server
+& $adb devices -l
+```
+
+Với Medium Phone đang chạy, kết quả `devices -l` phải có dòng `emulator-5554` ở trạng thái `device`. Nếu lệnh `kill-server` cũng bị treo thì dừng các tiến trình `adb.exe` của SDK đó trong Task Manager rồi chạy lại `start-server`.
 
 Nếu chỉ cần tạo APK debug mà không cài lên emulator:
 
@@ -168,18 +206,36 @@ Không tự tạo `source.properties` để bỏ qua lỗi: compiler và các th
 
 ## Luồng kiểm thử nhanh
 
+Xem [luồng sử dụng dự án độc lập và phân cấp](docs/hierarchical-projects.md#luồng-sử-dụng-trên-android) để biết vai trò, lời mời, phân công, ràng buộc, lịch, chat và lưu trữ.
+
 1. Đăng nhập `binh@example.test` và kiểm tra lịch mở ngay sau login.
 2. Tạo/sửa/xóa sự kiện cá nhân, chọn ngày giờ bằng picker và đặt nhắc.
-3. Tạo dự án độc lập, thêm thành viên bằng email, tạo task và phân công.
-4. Tạo dự án phân cấp bằng An; thêm Bình/Chi vào tổng, tạo dự án con và chọn Trưởng phòng.
+3. Tạo dự án độc lập và gửi lời mời theo tên hoặc email. Dùng tài khoản được mời để vào **Dự án → Lời mời dự án** và chấp nhận, sau đó tạo và giao việc từ tài khoản chủ dự án.
+4. Dùng An tạo dự án phân cấp, mời Bình và Chi vào tổng. Sau khi họ tham gia, tạo dự án con và chọn Trưởng phòng. Tài khoản được chọn chấp nhận lời mời vào dự án con trước khi nhận vai trò.
 5. Đăng nhập Trưởng phòng/Nhân viên để kiểm tra nút và API đều giới hạn đúng quyền.
 6. Đăng bài thảo luận, bình luận và tải tệp nhỏ.
 7. Mở Tin nhắn, tìm email của user khác, gửi tin khi user kia chưa mở app.
 8. Đăng nhập user nhận trên emulator/thiết bị thứ hai; tin phải được sync và đổi trạng thái giao/đọc.
 9. Tắt API, gửi một tin text; mở lại API và kiểm tra outbox tự gửi lại.
-10. Chat nhóm dự án, sau đó xóa một thành viên và xác nhận họ không nhận tin nhóm mới.
+10. Vào **Tin nhắn → Kênh dự án**. Chạm tên kênh để chuyển giữa **Chung** và một kênh khác. Chủ dự án hoặc người có quyền điều phối mở **•••** cạnh tin nhắn và chọn **Ghim cho cả kênh**. Thành viên mở tab **Ghim** để xem. Dùng **Tìm** cho nội dung hoặc tên tệp, và **Tệp** để mở tài liệu đã chia sẻ. Sau đó xóa một thành viên và kiểm tra quyền truy cập kênh.
 
 Chi tiết ở [docs/demo-script.md](docs/demo-script.md) và [docs/test-plan.md](docs/test-plan.md).
+
+Trong tab **Lịch**, chọn bộ lọc **Dự án** hoặc **Tất cả**. Ngày có dấu `!` chứa công việc trùng giờ. Chạm nhãn **Trùng giờ** trên thẻ để xem tên công việc, dự án và khoảng giờ chồng nhau.
+
+### Quan hệ phụ thuộc giữa task
+
+Trong form **Tạo task** hoặc **Sửa công việc**, mở **Phụ thuộc vào**, chọn công việc làm mốc từ cùng dự án rồi chọn loại quan hệ. Chữ đầu là mốc của công việc làm mốc, chữ sau là mốc của công việc đang giao. `F` là kết thúc và `S` là bắt đầu. Có thể đặt nhiều quan hệ cho cùng một task. Độ lệch mặc định là `0` phút. Số dương đặt mốc sớm nhất muộn hơn, số âm cho phép mốc đến sớm hơn.
+
+API kiểm tra lịch dự kiến khi tạo task, sửa mốc thời gian hoặc đổi quan hệ. Nếu lịch xung đột, thông báo cho biết task và mốc sớm nhất để chỉnh. Muốn xóa một task đang được tham chiếu, trước tiên gỡ liên kết trong các task phụ thuộc.
+
+Thẻ công việc hiển thị nhãn ràng buộc, tên task liên quan và thao tác đang phải chờ. Chạm nút bị mờ để xem lý do. Khi cập nhật trạng thái, API dùng mốc bắt đầu hoặc hoàn thành thực tế của task liên quan. Độ lệch dương tính từ mốc thực tế; độ lệch âm cho phép bắt đầu hoặc hoàn thành sớm theo mốc dự kiến. Với task cũ thiếu mốc thực tế, thời điểm cập nhật gần nhất được dùng để tính thời gian chờ sau khi đã đạt trạng thái tương ứng.
+
+### Màn làm việc theo dự án
+
+1. Mở **Dự án** và chọn một dự án. **Tổng quan** hiển thị tiến độ và các việc cần chú ý. Chạm một ô **Sắp đến hạn**, **Quá hạn** hoặc **Chờ ràng buộc** để vào bảng với bộ lọc tương ứng.
+2. Trong **Công việc**, chuyển giữa **Bảng trạng thái** và **Theo người**. Vuốt ngang hoặc chạm tên trạng thái để đổi cột. Mở **Chi tiết** trên thẻ để xem ràng buộc hoặc cập nhật trạng thái theo quyền.
+3. Trong **Trao đổi**, người có quyền tạo việc có thể bấm **••• → Tạo công việc** trên một tin nhắn. Form đã điền nội dung từ tin. Kiểm tra người phụ trách và thời hạn rồi xác nhận để tạo.
 
 ## Kiểm tra mã nguồn
 
@@ -242,9 +298,64 @@ Tài liệu chính:
 
 ## Triển khai API tùy chọn
 
-Ứng dụng không bắt buộc deploy khi phát triển local. Nếu cài APK cho máy ở mạng khác, API phải có URL HTTPS truy cập được và MongoDB phải nằm ở nơi API truy cập được. Mẫu cấu hình ở `deploy/internet.env.example` và `deploy/Caddyfile.example`.
+Khi demo cùng Wi-Fi, chạy API trên máy tính, đặt `EXPO_PUBLIC_API_URL` thành địa chỉ LAN của máy đó rồi khởi động lại Metro. Điện thoại phải truy cập được API qua Wi-Fi. Có thể tạo tài khoản ngay trong bản local.
+
+Nếu giảng viên cần cài APK và dùng khi tắt máy tính của bạn, triển khai API trên máy chủ luôn chạy, trỏ tới MongoDB Atlas hoặc replica set và phục vụ qua HTTPS. Đặt `EXPO_PUBLIC_API_URL` bằng URL này khi đóng gói bản Android. Tạo APK có chữ ký với JavaScript nhúng sẵn để gửi cài trực tiếp. Play Store là một tùy chọn phát hành. Mẫu triển khai ở `deploy/internet.env.example` và `deploy/Caddyfile.example`. [Tài liệu tạo APK của Expo](https://docs.expo.dev/build-reference/apk/)
 
 Không đưa `MONGO_URL` hoặc `JWT_SECRET` vào biến `EXPO_PUBLIC_*`; mọi biến Expo public đều nằm trong bundle ứng dụng.
+
+## Cuộc gọi nhóm trên Android
+
+1. Tạo một dự án LiveKit Cloud hoặc chạy máy chủ LiveKit. Điền ba biến dưới đây trong `.env` của API và khởi động lại API. Địa chỉ ở môi trường production phải dùng `wss://`.
+
+   ```dotenv
+   LIVEKIT_URL=wss://meet.example.org
+   LIVEKIT_API_KEY=
+   LIVEKIT_API_SECRET=
+   ```
+
+2. Cập nhật bản Android có module cuộc gọi.
+
+   ```powershell
+   npm.cmd run prebuild -w @student-planner/mobile -- --no-install
+   npm.cmd run android
+   ```
+
+3. Hai tài khoản đã tham gia cùng kênh mở **Dự án → Trao đổi**, chọn cùng kênh rồi bấm biểu tượng camera ở đầu kênh. Mỗi người tự vào phòng. Mic và camera ở trạng thái tắt khi vào. Bấm **Chia sẻ màn hình** và xác nhận hộp thoại hệ thống để trình bày. Bấm **Dừng chia sẻ** hoặc **Rời cuộc gọi** khi xong.
+4. Khi đang gọi, bấm biểu tượng chat trên đầu phòng để mở ô soạn tin của kênh. Bấm kẹp giấy để gửi tệp mà vẫn ở trong phòng. Tệp được lưu cùng tin nhắn trong kênh. Mỗi lần gửi tối đa ba tệp, mỗi tệp tối đa 5 MiB.
+
+API cấp mã vào phòng có thời hạn cho thành viên của kênh. Phòng nhóm hiện mở theo kênh và thành viên tự tham gia. [Tài liệu chia sẻ màn hình của LiveKit](https://docs.livekit.io/transport/media/screenshare/)
+
+Để thử trên Android emulator với LiveKit trên cùng máy, chạy `livekit-server --dev --bind 127.0.0.1 --node-ip 10.0.2.2`. Sau đó đặt `LIVEKIT_URL=ws://10.0.2.2:7880`, `LIVEKIT_API_KEY=devkey` và `LIVEKIT_API_SECRET=secret` cho API development. Bản dùng qua Internet cần URL `wss://` và khóa riêng của máy chủ cuộc gọi. [Hướng dẫn chạy LiveKit cục bộ](https://docs.livekit.io/transport/self-hosting/local/)
+
+## Kết nối Google Calendar
+
+Mỗi người dùng có thể bật đồng bộ trong **Cá nhân → Cài đặt → Google Calendar**. Khi API đang chạy, máy chủ kiểm tra thay đổi trên Google khoảng hai phút một lần. Tạo, sửa hoặc xóa sự kiện cá nhân trong DayMate sẽ đưa lượt xử lý lên sớm. App cũng yêu cầu kiểm tra ngay khi bạn mở màn **Lịch** hoặc quay lại DayMate ở màn này. Màn **Lịch** tự tải lại khi lượt đồng bộ hoàn tất. Nút **Đồng bộ ngay** vẫn dùng được để yêu cầu thủ công.
+
+- Sự kiện cá nhân do DayMate tạo được đưa lên lịch phụ **DayMate** trên Google. Đổi tên, đổi giờ hoặc xóa mục đã liên kết trong cửa sổ đồng bộ sẽ phản ánh về app. Nếu cùng sửa một mục trước lượt đồng bộ, thay đổi trong DayMate được ưu tiên.
+- Công việc được giao được xuất từ DayMate. DayMate quản lý trạng thái, mốc thời gian và các phụ thuộc của task.
+- Sau khi cấp quyền xem lịch Google cá nhân, các mục từ lịch chính Google xuất hiện ở **Lịch → Tất cả** hoặc **Cá nhân**. Mục tạo trực tiếp trong lịch phụ **DayMate** trên Google cũng xuất hiện. Các mục này có nhãn **Google Calendar** và nút **Mở trên Google**. Khoảng hiển thị bao phủ 90 ngày trước và 365 ngày sau ngày hiện tại, gồm các lần lặp trong khoảng này.
+- Bạn có thể đổi tiêu đề, thời gian hoặc xóa sự kiện Google do mình tổ chức từ DayMate. Với lịch Google chính, bật tùy chọn **Cho phép sửa lịch Google chính** và cấp quyền trên Google trước. Nếu sự kiện đã được sửa trong lúc biểu mẫu đang mở, DayMate yêu cầu tải lịch và mở lại mục đó.
+- Nhiệm vụ tạo trong Google Calendar nằm trong **Google Tasks**. Sau khi cấp quyền bằng nút **Cho phép xem Google Tasks**, nhiệm vụ có ngày sẽ xuất hiện ở **Lịch → Tất cả** hoặc **Cá nhân**, kèm trạng thái hoàn thành. Google Tasks API cung cấp ngày nên DayMate hiển thị theo ngày. Bạn chỉnh sửa nhiệm vụ trên Google.
+- Khi ngắt kết nối, các mục đã xuất vẫn có thể xem trong Google Calendar.
+
+1. Trong [Google Cloud Console](https://console.cloud.google.com/), bật **Google Calendar API**. Cấu hình Google Auth Platform, thêm tài khoản Google thử nghiệm và tạo OAuth Client ID loại **Web application**.
+2. Thêm **Authorized redirect URI** trùng với giá trị `GOOGLE_CALENDAR_REDIRECT_URI`. Dùng URL HTTPS của API cho thiết bị thực. Khi thử trên máy ảo cục bộ, có thể đăng ký `http://localhost:4000/integrations/google-calendar/callback` và chạy `adb reverse tcp:4000 tcp:4000` để trình duyệt Android gọi API trên máy tính.
+3. Điền bốn biến sau vào `.env` của backend. Tạo khóa mã hóa bằng `node -p "require('node:crypto').randomBytes(32).toString('base64')"` và lưu khóa bên máy chủ.
+
+   ```dotenv
+   GOOGLE_CALENDAR_CLIENT_ID=
+   GOOGLE_CALENDAR_CLIENT_SECRET=
+   GOOGLE_CALENDAR_REDIRECT_URI=https://api.example.org/integrations/google-calendar/callback
+   GOOGLE_CALENDAR_TOKEN_KEY=
+   ```
+
+4. Trong **Google Auth Platform → Data Access**, thêm `openid`, `https://www.googleapis.com/auth/calendar.app.created` và `https://www.googleapis.com/auth/calendar.events.owned.readonly`. Thêm `https://www.googleapis.com/auth/calendar.events.owned` nếu bật tính năng chỉnh sửa lịch chính từ DayMate. Khởi động lại API.
+5. Trong ứng dụng, mở **Cá nhân → Cài đặt → Google Calendar**, cấp quyền và chọn **Quay lại DayMate**. Tài khoản đã kết nối trước có thể bấm **Cho phép xem lịch Google chính** để cấp quyền xem.
+6. Để kiểm thử tự động, tạo một sự kiện cá nhân trong DayMate rồi đợi sự kiện xuất hiện ở lịch phụ **DayMate** trên Google. Đổi giờ sự kiện hoặc tạo một sự kiện trên lịch Google chính, rồi quay lại màn **Lịch** của DayMate và chờ lượt tự đồng bộ. Sự kiện nhập từ Google có nhãn **Google Calendar**.
+7. Để xem nhiệm vụ, bật **Google Tasks API** cho cùng dự án Google Cloud, thêm `https://www.googleapis.com/auth/tasks.readonly` trong **Google Auth Platform → Data Access**, rồi cấp quyền **Cho phép xem Google Tasks** trong DayMate.
+
+Quyền `calendar.app.created` cho phép sửa lịch phụ do DayMate tạo. DayMate dùng `calendar.events.owned.readonly` để xem và chỉ yêu cầu `calendar.events.owned` khi người dùng bật quyền sửa lịch chính. Quyền `openid` giúp nhận biết cùng tài khoản Google khi cấp lại quyền. Với OAuth kiểu **External** ở trạng thái **Testing**, Google cấp refresh token có hạn bảy ngày. [Tài liệu OAuth](https://developers.google.com/identity/protocols/oauth2/web-server) · [Thời hạn refresh token](https://developers.google.com/identity/protocols/oauth2#expiration)
 
 ## Giới hạn hiện tại
 
@@ -256,7 +367,7 @@ Không đưa `MONGO_URL` hoặc `JWT_SECRET` vào biến `EXPO_PUBLIC_*`; mọi 
 
 ## Hướng phát triển
 
-- Tích hợp Google Calendar bằng OAuth thật, đồng bộ có khóa chống trùng và xử lý xung đột. Hiện repository **không chứa SDK, credential hoặc mã đồng bộ Google Calendar**.
+- Hỗ trợ thêm lịch Microsoft Outlook.
 - Push notification/background sync cho chat và thông báo dự án.
 - Object storage cho quy mô lớn thay GridFS khi dung lượng Atlas hoặc lưu lượng tăng cao.
 - Mã hóa đầu cuối, thu hồi/chỉnh sửa tin nhắn, tìm kiếm toàn văn và phân trang lịch sử.

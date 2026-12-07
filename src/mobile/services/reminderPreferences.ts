@@ -8,22 +8,22 @@ const preferenceKeys = {
 
 export type ReminderPreferences = Record<keyof typeof preferenceKeys, ReminderOffset>;
 
-export const defaultReminderPreferences: ReminderPreferences = { task: 0, event: 0 };
+export const defaultReminderPreferences: ReminderPreferences = { task: 3600000, event: 0 };
 
-function parseLegacyOffset(saved: string | null): ReminderOffset {
+function parseLegacyOffset(saved: string | null): ReminderOffset | undefined {
   if (saved) {
     try {
       const offsets: unknown = JSON.parse(saved);
       if (Array.isArray(offsets)) {
         return offsets.find((offset): offset is ReminderOffset =>
           REMINDER_OFFSETS.some((allowed) => allowed === offset),
-        ) ?? 0;
+        );
       }
     } catch {
       // A malformed legacy preference falls back to the default.
     }
   }
-  return 0;
+  return undefined;
 }
 
 async function loadOffset(kind: keyof ReminderPreferences) {
@@ -36,7 +36,7 @@ export async function loadReminderPreferences(): Promise<ReminderPreferences> {
   if (task !== undefined && event !== undefined) return { task, event };
 
   const legacy = parseLegacyOffset(await SecureStore.getItemAsync("reminder-offsets"));
-  return { task: task ?? legacy, event: event ?? legacy };
+  return { task: task ?? legacy ?? defaultReminderPreferences.task, event: event ?? legacy ?? defaultReminderPreferences.event };
 }
 
 export function saveReminderPreference(kind: keyof ReminderPreferences, offset: ReminderOffset) {

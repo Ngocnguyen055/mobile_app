@@ -8,7 +8,17 @@ export const REMINDER_OFFSETS: readonly ReminderOffset[] = [
   604800000, 86400000, 3600000, 1800000, 300000, 0,
 ];
 const reminderOffsets = new Set<number>(REMINDER_OFFSETS);
-const EVENT_REMINDER_CONTENT_VERSION = 2;
+const EVENT_REMINDER_CONTENT_VERSION = 3;
+const TASK_REMINDER_CONTENT_VERSION = 2;
+
+const isArchived = (project: Task["project"] | CalendarEvent["project"]) =>
+  typeof project === "object" && !!project?.archived;
+function futureReminderOffsets(reference: number, offsets: readonly number[], now = Date.now()) {
+  if (!Number.isFinite(reference) || reference <= now) return [];
+  const future = offsets.filter((offset) => reference - offset > now);
+  return !future.length && offsets.length ? [0] : future;
+}
+
 const notificationIds = (value?: string) => {
   if (!value) return [];
   try {
@@ -31,13 +41,15 @@ const formatViDateTime = (value: string) =>
     timeZone: "Asia/Ho_Chi_Minh",
   }).format(new Date(value));
 
-export async function syncReminder(task: Task, offsets: ReminderOffset[]) {
+export async function syncReminder(task: Pick<Task, "_id" | "title" | "status" | "dueAt" | "project">, offsets: ReminderOffset[]) {
   const conn = await db();
   const signature = JSON.stringify([
     task.title,
     task.status,
     task.dueAt,
     [...offsets].sort(),
+    isArchived(task.project),
+    TASK_REMINDER_CONTENT_VERSION,
   ]);
   const old = await conn.getFirstAsync<{
     notification_ids: string;
@@ -47,17 +59,17 @@ export async function syncReminder(task: Task, offsets: ReminderOffset[]) {
     task._id,
   );
   if (old?.signature === signature) return;
-  for (const id of old ? (JSON.parse(old.notification_ids) as string[]) : [])
+  for (const id of notificationIds(old?.notification_ids))
     await Notifications.cancelScheduledNotificationAsync(id);
   const ids: string[] = [];
-  if (task.status !== "done" && task.dueAt) {
-    for (const offset of offsets) {
-      const when = new Date(task.dueAt).getTime() - offset;
-      if (when <= Date.now()) continue;
+  if (task.status !== "done" && task.dueAt && !isArchived(task.project)) {
+    const deadline = Date.parse(task.dueAt);
+    for (const offset of futureReminderOffsets(deadline, offsets)) {
+      const when = deadline - offset;
       const id = await Notifications.scheduleNotificationAsync({
         content: {
-          title: `Sắp đến hạn: ${task.title}`,
-          body: `Deadline ${formatViDateTime(task.dueAt)}`,
+          title: (offset === 0 ? "Đến hạn: " : "Sắp đến hạn: ") + task.title,
+          body: "Hạn chót " + formatViDateTime(task.dueAt),
           data: { taskId: task._id },
         },
         trigger: {
@@ -82,9 +94,7 @@ export async function cancelReminder(taskId: string) {
       _id: taskId,
       title: "",
       status: "done",
-      description: "",
       project: "",
-      version: 1,
     },
     [],
   );
@@ -104,12 +114,17 @@ export async function reconcileReminders(
   for (const task of tasks) {
     const assignee =
       typeof task.assignee === "string" ? task.assignee : task.assignee?._id;
-    if (assignee === userId) await syncReminder(task, offsets);
+    if (assignee === userId && task.status !== "done" && task.dueAt && !isArchived(task.project)) await syncReminder(task, offsets);
     else await cancelReminder(task._id);
   }
 }
 
 export async function syncEventReminder(event: CalendarEvent) {
+  if (event.source === "google" || isArchived(event.project)) {
+    await cancelEventReminder(event._id);
+    return;
+  }
+  const deadline = event.kind === "project_deadline";
   const conn = await db();
   const offsets = [...new Set(event.reminderOffsets || [])]
     .filter((offset): offset is ReminderOffset => reminderOffsets.has(offset))
@@ -120,6 +135,7 @@ export async function syncEventReminder(event: CalendarEvent) {
     event.endsAt,
     event.note,
     event.allDay,
+    event.kind,
     offsets,
     EVENT_REMINDER_CONTENT_VERSION,
   ]);
@@ -138,27 +154,26 @@ export async function syncEventReminder(event: CalendarEvent) {
 
   const ids: string[] = [];
   const startsAt = new Date(event.startsAt).getTime();
-  if (Number.isFinite(startsAt)) {
-    for (const offset of offsets) {
-      const when = startsAt - offset;
-      if (when <= Date.now()) continue;
-      const id = await Notifications.scheduleNotificationAsync({
-        content: {
-          title:
-            offset === 0 ? event.title : `Sắp diễn ra: ${event.title}`,
-          body: event.allDay
+  for (const offset of futureReminderOffsets(startsAt, offsets)) {
+    const when = startsAt - offset;
+    const id = await Notifications.scheduleNotificationAsync({
+      content: {
+        title:
+          deadline ? (offset === 0 ? "Deadline dự án: " : "Sắp đến hạn dự án: ") + event.title
+            : offset === 0 ? event.title : `Sắp diễn ra: ${event.title}`,
+        body: deadline ? "Hạn chót " + formatViDateTime(event.startsAt)
+          : event.allDay
             ? `Sự kiện ngày ${formatViDateTime(event.startsAt).slice(0, 10)}`
             : `Bắt đầu lúc ${formatViDateTime(event.startsAt)}`,
-          data: { eventId: event._id },
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DATE,
-          date: new Date(when),
-          channelId: REMINDER_CHANNEL_ID,
-        },
-      });
-      ids.push(id);
-    }
+        data: { eventId: event._id },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: new Date(when),
+        channelId: REMINDER_CHANNEL_ID,
+      },
+    });
+    ids.push(id);
   }
   await conn.runAsync(
     "INSERT OR REPLACE INTO event_reminders(event_id,notification_ids,signature) VALUES(?,?,?)",
@@ -185,11 +200,12 @@ export async function reconcileEventReminders(events: CalendarEvent[]) {
   const known = await conn.getAllAsync<{ event_id: string }>(
     "SELECT event_id FROM event_reminders",
   );
-  const currentIds = new Set(events.map((event) => event._id));
+  const localEvents = events.filter((event) => event.source !== "google" && !isArchived(event.project));
+  const currentIds = new Set(localEvents.map((event) => event._id));
   for (const row of known) {
     if (!currentIds.has(row.event_id)) await cancelEventReminder(row.event_id);
   }
-  for (const event of events) await syncEventReminder(event);
+  for (const event of localEvents) await syncEventReminder(event);
 }
 
 export async function clearAllReminders() {

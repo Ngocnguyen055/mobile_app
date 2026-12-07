@@ -1,6 +1,6 @@
 import type { Discussion, DiscussionComment, DocumentRow } from "../../types/api.ts";
-import type { ChatUploadFile } from "./chat.ts";
 import { API_URL, api, json } from "./client.ts";
+import { uploadAttachments, type UploadFile } from "./upload.ts";
 
 const base = (projectId: string) => `/projects/${projectId}/discussions`;
 export const getDiscussions = (projectId: string) => api<Discussion[]>(base(projectId));
@@ -18,22 +18,14 @@ export function saveDiscussion(
     title: string;
     body: string
   },
-  files: ChatUploadFile[],
+  files: UploadFile[],
 ) {
   if (editing) return api<Discussion>(
     `${base(projectId)}/${editing._id}`,
     json("PATCH", { ...input, revision: editing.revision }),
   );
   if (!files.length) return api<Discussion>(base(projectId), json("POST", input));
-  const form = new FormData();
-  form.append("title", input.title);
-  form.append("body", input.body);
-  for (const file of files) form.append("files", {
-    uri: file.uri,
-    name: file.name,
-    type: file.mimeType || "application/octet-stream",
-  } as unknown as Blob);
-  return api<Discussion>(base(projectId), { method: "POST", body: form });
+  return uploadAttachments<Discussion>(base(projectId), input, files);
 }
 
 export const removeDiscussion = (projectId: string, postId: string) =>

@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import EmptyState from "../components/ui/EmptyState.tsx";
+import Icon, { type IconName } from "../components/ui/Icon.tsx";
+import IconButton from "../components/ui/IconButton.tsx";
+import SegmentedControl from "../components/ui/SegmentedControl.tsx";
+import { colors } from "../styles/theme.ts";
 import TaskStatusBadge from "../components/tasks/TaskStatusBadge.tsx";
 import { getNotifications, readAllNotifications, readNotification } from "../services/api.ts";
 import { styles as s } from "../styles/notifications.ts";
@@ -15,18 +20,19 @@ type NotificationTone =
   | "default";
 
 function notificationVisual(type: string): {
-  icon: string;
+  icon: IconName;
   tone: NotificationTone;
 } {
-  if (type === "project_member_added") return { icon: "👤", tone: "member" };
-  if (type === "manager_appointed") return { icon: "⭐", tone: "member" };
-  if (type === "task_deadline") return { icon: "⏰", tone: "deadline" };
-  if (type === "task_updated") return { icon: "📝", tone: "task" };
-  if (type === "task_assigned") return { icon: "📋", tone: "task" };
+  if (type === "project_member_added") return { icon: "user-plus", tone: "member" };
+  if (type === "manager_appointed") return { icon: "star", tone: "member" };
+  if (type === "task_deadline" || type === "project_deadline") return { icon: "clock", tone: "deadline" };
+  if (type === "task_updated") return { icon: "edit-3", tone: "task" };
+  if (type === "task_assigned") return { icon: "check-square", tone: "task" };
+  if (type === "task_rescheduled") return { icon: "calendar", tone: "task" };
   if (type.includes("discussion") || type.includes("comment"))
-    return { icon: "💬", tone: "discussion" };
-  if (type.startsWith("project_")) return { icon: "📁", tone: "project" };
-  return { icon: "🔔", tone: "default" };
+    return { icon: "message-square", tone: "discussion" };
+  if (type.startsWith("project_")) return { icon: "folder", tone: "project" };
+  return { icon: "bell", tone: "default" };
 }
 
 const notificationIconStyle = {
@@ -81,21 +87,44 @@ const projectContextTextStyle = {
   default: s.projectTypeDefaultText,
 };
 
+const notificationFilters = [["all", "Tất cả"], ["unread", "Chưa đọc"]] as const;
+export type NotificationFilter = (typeof notificationFilters)[number][0];
+
 export default function NotificationsScreen({
   onOpen,
   onError,
   onUnreadChange,
+  filter,
+  onFilterChange,
 }: {
   onOpen: (notification: InboxNotification) => Promise<unknown>;
   onError: (error: string) => void;
   onUnreadChange: (hasUnread: boolean) => void;
+  filter: NotificationFilter;
+  onFilterChange: (filter: NotificationFilter) => void;
 }) {
   const [items, setItems] = useState<InboxNotification[]>([]);
-  const [busy, setBusy] = useState(false);
-  const load = async () => {
-    const nextItems = await getNotifications();
+  const [busy, setBusy] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const update = (nextItems: InboxNotification[]) => {
     setItems(nextItems);
     onUnreadChange(nextItems.some((item) => !item.readAt));
+  };
+  const load = async () => {
+    update(await getNotifications());
+    setLoaded(true);
+  };
+  const markRead = async (item: InboxNotification) => {
+    if (!item.readAt) {
+      await readNotification(item._id);
+      update(items.map((row) => row._id === item._id ? { ...row, readAt: new Date().toISOString() } : row));
+    }
+    if (item.project) await onOpen(item);
+  };
+  const markAllRead = async () => {
+    await readAllNotifications();
+    const readAt = new Date().toISOString();
+    update(items.map((item) => item.readAt ? item : { ...item, readAt }));
   };
   const run = async (action: () => Promise<unknown>) => {
     if (busy) return;
@@ -109,48 +138,35 @@ export default function NotificationsScreen({
     }
   };
   useEffect(() => {
-    void run(load);
+    void load().catch((error: unknown) => {
+      onError(error instanceof Error ? error.message : String(error));
+    }).finally(() => setBusy(false));
   }, []);
+  const unreadItems = items.filter((item) => !item.readAt);
+  const visibleItems = filter === "unread" ? unreadItems : items;
   return (
     <>
-      <View style={s.titleRow}>
-        <View style={s.titleIcon}>
-          <Text style={s.titleIconText}>🔔</Text>
-        </View>
-        <View style={s.titleCopy}>
-          <Text style={s.heading}>Thông báo</Text>
-          <Text style={s.muted}>Cập nhật mới từ các dự án bạn tham gia.</Text>
-        </View>
-      </View>
-      <View style={s.row}>
-        <Pressable
-          style={s.button}
+      <SegmentedControl label="Lọc thông báo" options={notificationFilters} value={filter} onChange={onFilterChange} />
+      <View style={s.toolbar}>
+        <Text style={s.count} accessibilityLiveRegion="polite">
+          {loaded ? `${unreadItems.length} thông báo chưa đọc` : busy ? "Đang tải thông báo…" : "Chưa tải được thông báo"}
+        </Text>
+        {unreadItems.length > 0 && <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Đánh dấu tất cả đã đọc"
+          accessibilityState={{ disabled: busy }}
           disabled={busy}
-          onPress={() => void run(load)}
+          onPress={() => void run(markAllRead)}
+          style={({ pressed }) => [s.markAction, (pressed || busy) && s.pressed]}
         >
-          <Text style={s.buttonText}>Làm mới</Text>
-        </Pressable>
-        <Pressable
-          style={s.button}
-          disabled={busy}
-          onPress={() =>
-            void run(async () => {
-              await readAllNotifications();
-              await load();
-            })
-          }
-        >
-          <Text style={s.buttonText}>Đánh dấu đã đọc tất cả</Text>
-        </Pressable>
+          <Text style={s.markActionLabel}>Đánh dấu đã đọc</Text>
+        </Pressable>}
+        <IconButton icon="refresh-cw" label="Làm mới thông báo" onPress={() => void run(load)} busy={busy} />
       </View>
-      {!items.length && (
-        <View style={s.empty}>
-          <Text style={s.emptyIcon}>✓</Text>
-          <Text style={s.strong}>Bạn đã xem hết!</Text>
-          <Text style={s.muted}>Chưa có thông báo mới.</Text>
-        </View>
-      )}
-      {items.map((item) => {
+      {!loaded && busy && <ActivityIndicator accessibilityLabel="Đang tải thông báo" color={colors.primary} />}
+      {loaded && !items.length && <EmptyState icon="bell" title="Chưa có thông báo" />}
+      {!!items.length && !visibleItems.length && <EmptyState icon="check-circle" title="Bạn đã đọc hết thông báo" />}
+      {!!visibleItems.length && <View style={s.list}>{visibleItems.map((item, index) => {
         const visual = notificationVisual(item.type);
         const projectContext = notificationProjectContext(item.project);
         const taskStatus = item.type === "task_updated"
@@ -160,18 +176,13 @@ export default function NotificationsScreen({
           <Pressable
             accessibilityRole="button"
             key={item._id}
-            style={[s.card, !item.readAt && s.unread]}
+            accessibilityLabel={(item.readAt ? "" : "Chưa đọc. ") + notificationDisplayTitle(item, projectContext)}
+            style={({ pressed }) => [s.card, index > 0 && s.divider, !item.readAt && s.unread, pressed && s.pressed]}
             disabled={busy}
-            onPress={() =>
-              void run(async () => {
-                if (!item.readAt) await readNotification(item._id);
-                await load();
-                if (item.project) await onOpen(item);
-              })
-            }
+            onPress={() => void run(() => markRead(item))}
           >
             <View style={[s.itemIcon, notificationIconStyle[visual.tone]]}>
-              <Text style={s.itemIconText}>{visual.icon}</Text>
+              <Icon name={visual.icon} size={19} color={visual.tone === "deadline" ? colors.warning : visual.tone === "member" ? colors.success : colors.primaryDark} />
             </View>
             <View style={s.notificationContent}>
               <View style={s.notificationTitle}>
@@ -210,13 +221,13 @@ export default function NotificationsScreen({
                   {projectContext.parentName
                     ? ` · Thuộc ${projectContext.parentName}`
                     : ""}
-                  {` · ${formatViDateTime(item.createdAt)}`}
                 </Text>
               </View>
+              <Text style={s.meta}>{formatViDateTime(item.createdAt)}</Text>
             </View>
           </Pressable>
         );
-      })}
+      })}</View>}
     </>
   );
 }

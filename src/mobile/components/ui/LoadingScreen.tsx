@@ -1,20 +1,19 @@
 import React from "react";
-import { SafeAreaView, StatusBar, Text, View } from "react-native";
+import { ActivityIndicator, StatusBar, Text, View } from "react-native";
 
 import { styles } from "../../styles/app.ts";
 import { colors } from "../../styles/theme.ts";
+import Icon from "./Icon.tsx";
 
 export default function LoadingScreen() {
   return (
-    <SafeAreaView style={styles.page}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
-      <View style={styles.loading}>
-        <View style={styles.loadingLogo}>
-          <Text style={styles.loadingLogoText}>✓</Text>
-        </View>
-        <Text style={styles.loadingTitle}>Student Planner</Text>
-        <Text style={styles.muted}>Đang chuẩn bị không gian của bạn…</Text>
+    <View style={styles.loading}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.workspace} />
+      <View style={styles.loadingLogo}>
+        <Icon name="sunrise" size={32} color={colors.workspace} />
       </View>
-    </SafeAreaView>
+      <Text style={styles.loadingTitle}>DayMate</Text>
+      <ActivityIndicator color={colors.highlight} accessibilityLabel="Đang tải DayMate" />
+    </View>
   );
 }

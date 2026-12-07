@@ -24,9 +24,9 @@ export const styles = StyleSheet.create({
   },
   addMemberPanel: {
     borderWidth: 1,
-    borderColor: "#D9DCFF",
+    borderColor: colors.primaryBorder,
     borderRadius: 16,
-    backgroundColor: "#FAFAFF",
+    backgroundColor: colors.surface,
     padding: 11,
     gap: 9,
   },
@@ -236,7 +236,7 @@ export const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(24,32,52,0.48)",
+    backgroundColor: colors.overlay,
     paddingTop: 45,
   },
   modal: {

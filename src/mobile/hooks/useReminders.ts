@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 
 import { REMINDER_CHANNEL_ID, type ReminderOffset } from "../services/local.ts";
@@ -12,7 +12,7 @@ import {
 
 type UseRemindersOptions = {
   userId?: string;
-  onRefresh: (taskOffset: ReminderOffset) => Promise<void>;
+  onRefresh: (taskOffset: ReminderOffset, isCurrent: () => boolean) => Promise<void>;
   onError: (message: string) => void;
 };
 
@@ -22,9 +22,10 @@ export function useReminders({
   onError,
 }: UseRemindersOptions) {
   const [preferences, setPreferences] = useState<ReminderPreferences | null>(null);
-  const [notificationsReady, setNotificationsReady] = useState(false);
+  const [notificationsReady, setNotificationsReady] = useState<boolean | null>(null);
   const refreshRef = useRef(onRefresh);
   const pendingRefresh = useRef(Promise.resolve());
+  const refreshGeneration = useRef(0);
   const pendingSave = useRef(Promise.resolve());
   refreshRef.current = onRefresh;
   const preferencesReady = preferences !== null;
@@ -41,50 +42,54 @@ export function useReminders({
   useEffect(() => {
     if (!userId) return;
     let active = true;
-    void (async () => {
+    const checkPermission = async (request: boolean) => {
       try {
-        if (Platform.OS === "android")
+        if (request && Platform.OS === "android")
           await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
             name: "Nhắc lịch và deadline",
             importance: Notifications.AndroidImportance.HIGH,
           });
         const current = await Notifications.getPermissionsAsync();
-        const permission = current.granted
-          ? current
-          : await Notifications.requestPermissionsAsync();
+        const permission = request && !current.granted
+          ? await Notifications.requestPermissionsAsync()
+          : current;
         if (!active) return;
-        if (!permission.granted) {
-          setNotificationsReady(false);
-          onError(
-            "Bạn chưa cấp quyền thông báo. Lịch vẫn được lưu nhưng nhắc hẹn sẽ chưa hoạt động.",
-          );
-          return;
-        }
-        setNotificationsReady(true);
+        setNotificationsReady(permission.granted);
       } catch (caught) {
         if (!active) return;
         setNotificationsReady(false);
         onError(`Không thể chuẩn bị nhắc hẹn: ${String(caught)}`);
       }
-    })();
+    };
+    const initialCheck = checkPermission(true);
+    const listener = AppState.addEventListener("change", (status) => {
+      if (status === "active") {
+        void initialCheck.then(() => {
+          if (active) return checkPermission(false);
+        });
+      }
+    });
     return () => {
       active = false;
+      listener.remove();
     };
   }, [userId]);
 
   useEffect(() => {
     if (!userId || !preferencesReady || !notificationsReady) return;
     let active = true;
+    const generation = refreshGeneration.current;
+    const isCurrent = () => active && generation === refreshGeneration.current;
     let queued = false;
     const refresh = () => {
-      if (queued) return;
+      if (queued || generation !== refreshGeneration.current) return;
       queued = true;
       pendingRefresh.current = pendingRefresh.current
         .then(async () => {
-          if (active) await refreshRef.current(taskOffset);
+          if (isCurrent()) await refreshRef.current(taskOffset, isCurrent);
         })
         .catch((caught) => {
-          if (active) onError(`Nhắc nhở: ${String(caught)}`);
+          if (isCurrent()) onError(`Nhắc nhở: ${String(caught)}`);
         })
         .finally(() => {
           queued = false;
@@ -114,13 +119,15 @@ export function useReminders({
   };
 
   const resetReminders = () => {
-    setNotificationsReady(false);
+    refreshGeneration.current += 1;
+    setNotificationsReady(null);
   };
 
   return {
     taskOffset,
     eventOffset,
     preferencesReady,
+    notificationsReady,
     setReminderPreference,
     resetReminders,
   };

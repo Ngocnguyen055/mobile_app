@@ -6,7 +6,7 @@ import {
   View,
 } from "react-native";
 import { idOf, roleLabels } from "../../domain/projectPolicy.ts";
-import { archiveProject, updateProject } from "../../services/api.ts";
+import { archiveProject, trashProject, updateProject } from "../../services/api.ts";
 import { styles as s } from "../../styles/projectManagement.ts";
 import type { Project } from "../../types/api.ts";
 import MemberDropdown from "../ui/MemberDropdown.tsx";
@@ -22,6 +22,7 @@ type Props = {
   onChanged: () => Promise<unknown>;
   onOpenProject: (projectId: string) => void;
   onError: (error: string) => void;
+  onDeleted?: () => void;
 };
 
 export default function ProjectManagementPanel({
@@ -31,6 +32,7 @@ export default function ProjectManagementPanel({
   onChanged,
   onOpenProject,
   onError,
+  onDeleted,
 }: Props) {
   const controller = useProjectManagement({ project, currentUserId, onChanged, onError });
   const {
@@ -52,7 +54,7 @@ export default function ProjectManagementPanel({
 
   if (section === "members") return <ProjectMembersPanel project={project} currentUserId={currentUserId} controller={controller} />;
   const managerCandidate = rootMembers.find(
-    (member) => member._id === manager && member.role !== "DIRECTOR",
+    (member) => member._id === manager,
   );
   return (
     <>
@@ -103,10 +105,10 @@ export default function ProjectManagementPanel({
             <Text style={s.heading}>Bổ nhiệm / thay Trưởng phòng</Text>
             <Text style={s.muted}>
               Thay người quản lý cũng hủy vai trò Trưởng phòng của người cũ.
-              Người mới phải thuộc dự án tổng.
+              Chọn một người đã tham gia dự án con hoặc Giám đốc kiêm nhiệm.
             </Text>
             <MemberDropdown
-              users={rootMembers.filter((m) => m.role !== "DIRECTOR")}
+              users={controller.members}
               value={manager}
               onChange={setManager}
               disabled={busy}
@@ -164,6 +166,22 @@ export default function ProjectManagementPanel({
               )
             }
           />
+        </View>
+      )}
+      {project.owner === currentUserId && onDeleted && (
+        <View style={s.card}>
+          <Text style={s.strong}>Thùng rác</Text>
+          <Text style={s.muted}>Bạn có thể khôi phục dự án trong Thùng rác ở danh sách dự án.</Text>
+          <Action title="Xóa dự án" danger disabled={busy} onPress={() => Alert.alert(
+            "Đưa dự án vào Thùng rác?",
+            project.kind === "hierarchical" && !project.parentProject
+              ? "Dự án tổng và các dự án con sẽ được ẩn đến khi bạn khôi phục dự án tổng."
+              : project.name,
+            [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => void run(async () => {
+              await trashProject(project);
+              onDeleted();
+            }, undefined, false) }],
+          )} />
         </View>
       )}
       <ManagerAppointmentModal controller={controller} />

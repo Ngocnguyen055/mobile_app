@@ -9,9 +9,11 @@ import type {
   Task,
 } from "../services/api.ts";
 import CalendarPanel from "../components/calendar/CalendarPanel.tsx";
+import GroupComposer from "../components/chat/GroupComposer.tsx";
 import DiscussionPanel from "../components/discussion/DiscussionPanel.tsx";
 import ProjectManagementPanel from "../components/projects/ProjectManagementPanel.tsx";
 import ProjectChatTab from "../components/projects/ProjectChatTab.tsx";
+import ProjectOverview from "../components/projects/ProjectOverview.tsx";
 import ProjectHierarchyHub from "../components/projects/ProjectHierarchyHub.tsx";
 import ProjectProgressTab from "../components/projects/ProjectProgressTab.tsx";
 import ProjectResourcesTab from "../components/projects/ProjectResourcesTab.tsx";
@@ -21,6 +23,9 @@ import type { useTasks } from "../hooks/useTasks.ts";
 import type { ReminderOffset } from "../services/local.ts";
 import { groupTasksByAssignee } from "../utils/taskGroups.ts";
 import type { ProjectTab } from "../types/index.ts";
+import { canCreateTask } from "../domain/projectPolicy.ts";
+import type { ChatMessage } from "../domain/chat.ts";
+import { workDraftFromMessage } from "../utils/projectWork.ts";
 
 type TaskController = ReturnType<typeof useTasks>;
 type ChatController = ReturnType<typeof useChat>;
@@ -35,13 +40,18 @@ type Props = {
   documents: DocumentRow[];
   progress: Progress | null;
   resourceValues: string[];
-  pendingProjectEvent: CalendarEvent | null;
+  resourceConflict: boolean;
+  resourceDirty: boolean;
+  savingResources: boolean;
+  onResetResourceDraft: () => void;
+  pendingCalendarEvent: CalendarEvent | null;
   defaultEventReminderOffsets: ReminderOffset[];
   error: string;
   tasksController: TaskController;
   chatController: ChatController;
   runAction: (action: () => Promise<unknown>) => void;
   onClearPendingEvent: () => void;
+  onSelectCalendarEvent: (event: CalendarEvent) => void;
   onRequestTaskDeletion: (task: Task) => void;
   onSaveCalendarEvent: React.ComponentProps<
     typeof CalendarPanel
@@ -50,9 +60,11 @@ type Props = {
     typeof CalendarPanel
   >["onDeleteEvent"];
   onProjectChanged: () => Promise<void>;
+  onProjectDeleted: () => void;
   onDownloadDocument: (document: DocumentRow) => Promise<void>;
   onOpenProject: (projectId: string) => Promise<unknown>;
   onSelectProjectTab: (tab: ProjectTab) => void;
+  onBackFromChat: () => void;
   onResourceValueChange: (index: number, value: string) => void;
   onSaveResources: () => Promise<void>;
   onError: (message: string) => void;
@@ -68,20 +80,27 @@ export default function ProjectDetailScreen({
   documents,
   progress,
   resourceValues,
-  pendingProjectEvent,
+  resourceConflict,
+  resourceDirty,
+  savingResources,
+  onResetResourceDraft,
+  pendingCalendarEvent,
   defaultEventReminderOffsets,
   error,
   tasksController,
   chatController,
   runAction,
   onClearPendingEvent,
+  onSelectCalendarEvent,
   onRequestTaskDeletion,
   onSaveCalendarEvent,
   onDeleteCalendarEvent,
   onProjectChanged,
+  onProjectDeleted,
   onDownloadDocument,
   onOpenProject,
   onSelectProjectTab,
+  onBackFromChat,
   onResourceValueChange,
   onSaveResources,
   onError,
@@ -122,6 +141,25 @@ export default function ProjectDetailScreen({
     );
   }
 
+  if (tab === "overview") {
+    return (
+      <ProjectOverview
+        project={project}
+        tasks={tasksController.tasks}
+        events={events}
+        members={members}
+        onOpenDeadline={(event) => {
+          onSelectProjectTab("calendar");
+          onSelectCalendarEvent(event);
+        }}
+        onOpenBoard={tasksController.openTaskBoard}
+        onCreateTask={() => tasksController.beginNewTask()}
+        onOpenTask={(task) => runAction(() => tasksController.openTaskInList(task))}
+        onSelectTab={onSelectProjectTab}
+      />
+    );
+  }
+
   if (tab === "tasks") {
     return (
       <ProjectTasksTab
@@ -132,9 +170,13 @@ export default function ProjectDetailScreen({
         currentUserId={currentUserId}
         expandedGroups={tasksController.expandedTaskGroups}
         focusedTaskId={tasksController.focusedTaskId}
+        taskView={tasksController.taskView}
+        workFilter={tasksController.workFilter}
         editor={{
           visible: tasksController.taskEditorVisible,
           saving: tasksController.taskSaving,
+          scheduleChanged: tasksController.taskScheduleChanged,
+          schedulePreview: tasksController.schedulePreview,
           error,
           editTask: tasksController.editTask,
           title: tasksController.taskTitle,
@@ -142,8 +184,11 @@ export default function ProjectDetailScreen({
           startsAt: tasksController.taskStartsAt,
           dueAt: tasksController.taskDue,
           assigneeId: tasksController.taskAssignee,
+          dependencies: tasksController.taskDependencies,
         }}
         onBeginTask={tasksController.beginNewTask}
+        onViewChange={tasksController.setTaskView}
+        onFilterChange={tasksController.setWorkFilter}
         onToggleGroup={(group) =>
           tasksController.setExpandedTaskGroups((current) => ({
             ...current,
@@ -157,14 +202,17 @@ export default function ProjectDetailScreen({
           runAction(() => tasksController.changeStatus(task, status))
         }
         onEditTask={tasksController.selectTask}
+        onOpenRelatedTask={(task) => runAction(() => tasksController.openTaskInList(task))}
         onDeleteTask={onRequestTaskDeletion}
         onTaskTitleChange={tasksController.setTaskTitle}
         onTaskDescriptionChange={tasksController.setTaskDescription}
         onTaskStartsAtChange={tasksController.setTaskStartsAt}
         onTaskDueAtChange={tasksController.setTaskDue}
         onTaskAssigneeChange={tasksController.setTaskAssignee}
+        onTaskDependenciesChange={tasksController.setTaskDependencies}
         onCloseEditor={tasksController.closeTaskEditor}
-        onSaveTask={() => runAction(tasksController.saveTask)}
+        onDismissSchedulePreview={tasksController.dismissSchedulePreview}
+        onSaveTask={(action) => runAction(() => tasksController.saveTask(action))}
       />
     );
   }
@@ -176,11 +224,14 @@ export default function ProjectDetailScreen({
         events={events}
         projects={projects}
         project={project}
-        initialEvent={pendingProjectEvent}
+        initialEvent={pendingCalendarEvent}
         defaultReminderOffsets={defaultEventReminderOffsets}
         onSaveEvent={onSaveCalendarEvent}
         onDeleteEvent={onDeleteCalendarEvent}
         onOpenTask={tasksController.selectTask}
+        onCreateTask={!hierarchyRoot && canCreateTask(project)
+          ? (day) => tasksController.beginNewTask(undefined, day)
+          : undefined}
         onDeleteTask={onRequestTaskDeletion}
         onInitialEventHandled={onClearPendingEvent}
         onError={onError}
@@ -213,8 +264,13 @@ export default function ProjectDetailScreen({
   }
 
   if (tab === "chat") {
+    const createFromMessage = (message: ChatMessage, channelName: string) =>
+      tasksController.beginNewTask(workDraftFromMessage(message, channelName));
     return (
       <ProjectChatTab
+        key={project._id}
+        projectId={project._id}
+        projectName={project.name}
         groups={chatController.groups}
         group={chatController.group}
         members={members}
@@ -222,18 +278,29 @@ export default function ProjectDetailScreen({
         messages={chatController.messages}
         readOnly={project.archived}
         canManageGroups={project.permissions.manageProject}
+        canModerate={project.permissions.moderate}
+        onCreateTaskFromMessage={!hierarchyRoot && canCreateTask(project) ? createFromMessage : undefined}
         conversationOpen={chatController.groupConversationOpen}
+        onBack={onBackFromChat}
+        composer={chatController.group && !project.archived && !chatController.group.archived && (
+          <GroupComposer
+            group={chatController.group}
+            body={chatController.messageBody}
+            uploading={chatController.groupUploading}
+            onBodyChange={chatController.setMessageBody}
+            onSend={() => runAction(chatController.sendChat)}
+            onAttach={() => runAction(chatController.pickAndSendGroupAttachments)}
+          />
+        )}
         onRefreshGroup={() => runAction(chatController.ensureGroup)}
-        onCloseGroup={chatController.closeProjectGroupConversation}
         onSelectGroup={(group) =>
           runAction(() => chatController.selectProjectGroup(group))
         }
-        onCreateGroup={(name) =>
-          runAction(() => chatController.createProjectGroup(name))
-        }
+        onCreateGroup={async (name) => { await chatController.createProjectGroup(name); }}
         onDeleteGroup={(group) =>
           runAction(() => chatController.deleteProjectGroup(group))
         }
+        onRecallMessage={chatController.confirmRecallMessage}
         onDownloadAttachment={(attachment) =>
           runAction(() => chatController.downloadChatAttachment(attachment))
         }
@@ -261,6 +328,10 @@ export default function ProjectDetailScreen({
       <ProjectResourcesTab
         project={project}
         values={resourceValues}
+        conflict={resourceConflict}
+        dirty={resourceDirty}
+        saving={savingResources}
+        onReset={onResetResourceDraft}
         onValueChange={onResourceValueChange}
         onSave={() => runAction(onSaveResources)}
       />
@@ -276,6 +347,7 @@ export default function ProjectDetailScreen({
       onChanged={onProjectChanged}
       onOpenProject={(projectId) => runAction(() => onOpenProject(projectId))}
       onError={onError}
+      onDeleted={onProjectDeleted}
     />
   );
 }

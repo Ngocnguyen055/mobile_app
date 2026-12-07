@@ -14,13 +14,26 @@ export function directMessagesForContact(
     .filter((row) =>
       isDirectMessageBetween(row.message, currentUserId, contactUserId),
     )
-    .sort(
-      (left, right) =>
-        left.message.timestamp - right.message.timestamp ||
-        left.message.messageId.localeCompare(right.message.messageId) ||
-        left.message.senderId.localeCompare(right.message.senderId) ||
-        left.message.receiverId.localeCompare(right.message.receiverId),
-    );
+    .sort(compareMessageOrder);
+}
+
+function compareMessageOrder(left: StoredMessage, right: StoredMessage) {
+  return left.message.timestamp - right.message.timestamp ||
+    left.message.messageId.localeCompare(right.message.messageId) ||
+    left.message.senderId.localeCompare(right.message.senderId) ||
+    left.message.receiverId.localeCompare(right.message.receiverId);
+}
+
+export function latestDirectMessagesByContact(rows: StoredMessage[], currentUserId: string) {
+  const latest = new Map<string, StoredMessage>();
+  for (const row of rows) {
+    const { message } = row;
+    const contactId = message.senderId === currentUserId ? message.receiverId : message.senderId;
+    if (contactId === currentUserId || !isDirectMessageBetween(message, currentUserId, contactId)) continue;
+    const previous = latest.get(contactId);
+    if (!previous || compareMessageOrder(previous, row) < 0) latest.set(contactId, row);
+  }
+  return latest;
 }
 
 const outgoingStatusLabels: Record<MessageStatus, string> = {

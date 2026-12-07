@@ -1,4 +1,12 @@
 import { describe, expect, it } from "vitest";
+import type { CalendarEvent, Task } from "../src/mobile/types/api.ts";
+import {
+  calendarAgenda,
+  calendarTaskEntries,
+  calendarTaskOverlaps,
+  hasCalendarTaskOverlap,
+  taskOccursBetween,
+} from "../src/mobile/utils/calendarAgenda.ts";
 import {
   WEEKDAY_LABELS,
   buildMonthGrid,
@@ -120,5 +128,97 @@ describe("Vietnamese calendar helpers", () => {
       "2026-11-01",
       "2026-12-01",
     ]);
+  });
+});
+
+describe("personal task calendar", () => {
+  const instant = (value: string) => parseViDateTime(value).toISOString();
+  const task = (_id: string, startsAt: string, dueAt: string, extra: Partial<Task> = {}): Task => ({
+    _id,
+    project: { _id, name: `Dự án ${_id}` },
+    title: `Task ${_id}`,
+    description: "",
+    startsAt: instant(startsAt),
+    dueAt: instant(dueAt),
+    status: "todo",
+    version: 1,
+    ...extra,
+  });
+
+  it("merges all-day events, tasks and deadline milestones in local time", () => {
+    const day = parseViDateTime("03/12/2026 12:00");
+    const taskRows = calendarTaskEntries([task("task", "03/12/2026 10:00", "03/12/2026 13:00")]);
+    const event = (_id: string, start: string, end: string): CalendarEvent => ({
+      _id, title: _id, startsAt: instant(start), endsAt: instant(end),
+      note: "", allDay: false, reminderOffsets: [],
+    });
+    const allDay = { ...event("all-day", "03/12/2026 00:00", "04/12/2026 00:00"), allDay: true };
+    const meeting = event("meeting", "03/12/2026 09:00", "03/12/2026 10:00");
+    const startsAt = instant("03/12/2026 17:00");
+    const milestone = {
+      ...meeting, _id: "deadline", kind: "project_deadline" as const, startsAt,
+      endsAt: new Date(Date.parse(startsAt) + 1).toISOString(),
+    };
+    const events = [milestone, meeting, allDay];
+
+    expect(calendarAgenda(taskRows, events, day).map(({ id }) => id)).toEqual(["all-day", "meeting", "task", "deadline"]);
+    expect(calendarAgenda(taskRows, events, parseViDateTime("04/12/2026 12:00"))).toEqual([]);
+  });
+
+  it("shows the full planned span across months and keeps a deadline at local midnight visible", () => {
+    const [entry] = calendarTaskEntries([task("A", "30/12/2026 09:00", "02/01/2027 00:00")]);
+    expect(taskOccursBetween(entry, "2026-12-29")).toBe(false);
+    expect(taskOccursBetween(entry, "2026-12-31")).toBe(true);
+    expect(taskOccursBetween(entry, "2027-01-01")).toBe(true);
+    expect(taskOccursBetween(entry, "2027-01-02")).toBe(true);
+    expect(taskOccursBetween(entry, "2027-01-03")).toBe(false);
+    expect(taskOccursBetween(entry, "2026-01-01", "2026-12-31")).toBe(true);
+    expect(taskOccursBetween(entry, "2027-01-01", "2027-01-31")).toBe(true);
+  });
+
+  it("shows legacy tasks with one valid date on that day only", () => {
+    const base = task("A", "03/12/2026 09:00", "04/12/2026 11:00");
+    const entries = calendarTaskEntries([
+      { ...base, _id: "due-only", startsAt: null },
+      { ...base, _id: "start-only", dueAt: null },
+      { ...base, _id: "undated", dueAt: null, startsAt: "invalid" },
+    ]);
+    expect(entries.map(({ task, startDay, endDay }) => [task._id, startDay, endDay])).toEqual([
+      ["start-only", "2026-12-03", "2026-12-03"],
+      ["due-only", "2026-12-04", "2026-12-04"],
+    ]);
+  });
+
+  it("shows actual overlaps between projects and skips adjacent, completed, archived and undated work", () => {
+    const first = task("A", "03/12/2026 09:00", "03/12/2026 11:00");
+    const second = task("B", "03/12/2026 10:00", "03/12/2026 12:00");
+    const adjacent = task("C", "03/12/2026 12:00", "03/12/2026 13:00");
+    const entries = calendarTaskEntries([
+      second,
+      adjacent,
+      { ...second, _id: "done", status: "done" },
+      { ...second, _id: "archived", project: { _id: "archived", name: "Dự án lưu trữ", archived: true } },
+      { ...second, _id: "no-start", startsAt: null },
+      first,
+    ]);
+    const day = parseViDateTime("03/12/2026 19:00");
+    expect(hasCalendarTaskOverlap(entries, day)).toBe(true);
+    expect(calendarTaskOverlaps(entries, day)).toEqual([{
+      first, second, start: Date.parse(second.startsAt!), end: Date.parse(first.dueAt!),
+    }]);
+    expect(hasCalendarTaskOverlap(calendarTaskEntries([second, adjacent]), day)).toBe(false);
+  });
+
+  it("clips an overnight conflict to the selected Vietnamese day", () => {
+    const first = task("A", "03/12/2026 20:00", "04/12/2026 03:00");
+    const second = task("B", "03/12/2026 23:00", "04/12/2026 01:00");
+    const entries = calendarTaskEntries([first, second]);
+    expect(calendarTaskOverlaps(entries, parseViDateTime("03/12/2026 12:00"))).toEqual([{
+      first, second, start: +parseViDateTime("03/12/2026 23:00"), end: +parseViDateTime("04/12/2026 00:00"),
+    }]);
+    expect(calendarTaskOverlaps(entries, parseViDateTime("04/12/2026 12:00"))).toEqual([{
+      first, second, start: +parseViDateTime("04/12/2026 00:00"), end: +parseViDateTime("04/12/2026 01:00"),
+    }]);
+    expect(hasCalendarTaskOverlap(entries, parseViDateTime("05/12/2026 12:00"))).toBe(false);
   });
 });

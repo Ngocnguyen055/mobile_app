@@ -1,19 +1,27 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import Icon from "../components/ui/Icon.tsx";
 import { styles } from "../styles/auth.ts";
 import { colors } from "../styles/theme.ts";
 import type { AuthMode } from "../types/index.ts";
+
+type AuthField = "name" | "email" | "password" | "confirmation";
+type FieldErrors = Partial<Record<AuthField, string>>;
+
+const loginFields: readonly AuthField[] = ["email", "password"];
+const registerFields: readonly AuthField[] = ["name", ...loginFields, "confirmation"];
 
 type Credentials = {
   name?: string;
@@ -34,7 +42,7 @@ function authErrorMessage(message: string) {
     return "Email hoặc mật khẩu chưa đúng. Vui lòng thử lại.";
   if (message === "email already used")
     return "Email này đã được đăng ký. Bạn có thể chuyển sang đăng nhập.";
-  if (message.includes("Failed to fetch"))
+  if (/failed to fetch|network request failed/i.test(message))
     return "Không thể kết nối máy chủ. Hãy kiểm tra mạng và thử lại.";
   return message;
 }
@@ -50,12 +58,19 @@ export default function AuthScreen({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [localError, setLocalError] = useState("");
+  const [focused, setFocused] = useState<AuthField | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const nameInput = useRef<TextInput>(null);
+  const emailInput = useRef<TextInput>(null);
+  const passwordInput = useRef<TextInput>(null);
+  const confirmationInput = useRef<TextInput>(null);
   const isRegister = mode === "register";
 
   const changeMode = (next: AuthMode) => {
-    setLocalError("");
+    setFieldErrors({});
+    setFocused(null);
     setPassword("");
     setConfirmPassword("");
     setShowPassword(false);
@@ -63,48 +78,78 @@ export default function AuthScreen({
     onModeChange(next);
   };
 
+  const fieldValues = { name, email, password, confirmation: confirmPassword };
+  const fieldRefs = { name: nameInput, email: emailInput, password: passwordInput, confirmation: confirmationInput };
+
+  const validate = (field: AuthField, value: string) => {
+    switch (field) {
+      case "name": return value.trim() ? "" : "Vui lòng nhập họ và tên.";
+      case "email": return /^\S+@\S+\.\S+$/.test(value.trim()) ? "" : "Nhập email đúng định dạng.";
+      case "password": return value.length >= 8 ? "" : "Mật khẩu cần ít nhất 8 ký tự.";
+      case "confirmation": return value && value === password ? "" : "Nhập lại đúng mật khẩu ở trên.";
+    }
+  };
+
+  const blurField = (field: AuthField) => {
+    setFocused((current) => current === field ? null : current);
+    if (fieldValues[field] || fieldErrors[field]) {
+      setFieldErrors((current) => ({ ...current, [field]: validate(field, fieldValues[field]) }));
+    }
+  };
+
+  const editField = (field: AuthField, value: string, update: (value: string) => void) => {
+    update(value);
+    if (error) onClearError();
+    if (fieldErrors[field] || (field === "password" && fieldErrors.confirmation)) {
+      setFieldErrors((current) => {
+        const next = { ...current, [field]: current[field] ? validate(field, value) : undefined };
+        if (field === "password" && current.confirmation && value === confirmPassword) next.confirmation = "";
+        return next;
+      });
+    }
+  };
+
   const submit = async () => {
-    const normalizedEmail = email.trim().toLowerCase();
-    if (isRegister && !name.trim()) {
-      setLocalError("Vui lòng nhập họ và tên.");
-      return;
+    if (submitting.current) return;
+    const fields = isRegister ? registerFields : loginFields;
+    const errors: FieldErrors = {};
+    for (const field of fields) {
+      const issue = validate(field, fieldValues[field]);
+      if (issue) errors[field] = issue;
     }
-    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
-      setLocalError("Email chưa đúng định dạng.");
-      return;
-    }
-    if (password.length < 8) {
-      setLocalError("Mật khẩu cần có ít nhất 8 ký tự.");
-      return;
-    }
-    if (isRegister && password !== confirmPassword) {
-      setLocalError("Mật khẩu xác nhận chưa khớp.");
+    setFieldErrors(errors);
+    onClearError();
+    const invalid = fields.find((field) => errors[field]);
+    if (invalid) {
+      fieldRefs[invalid].current?.focus();
       return;
     }
 
-    setLocalError("");
-    onClearError();
+    submitting.current = true;
     setBusy(true);
     try {
       await onSubmit({
         name: isRegister ? name.trim() : undefined,
-        email: normalizedEmail,
+        email: email.trim().toLowerCase(),
         password,
       });
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
 
-  const displayedError = localError || authErrorMessage(error);
+  const displayedError = authErrorMessage(error);
+  const fieldStyles = (field: AuthField) => [styles.inputWrap, focused === field && styles.inputFocused, fieldErrors[field] && styles.inputInvalid];
+  const fieldMessage = (field: AuthField) =>
+    !!fieldErrors[field] && (
+      <Text accessibilityLiveRegion="polite" style={styles.fieldError}>{fieldErrors[field]}</Text>
+    );
 
   return (
     <SafeAreaView style={styles.page}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
-      <View pointerEvents="none" style={styles.decorations}>
-        <View style={styles.orbTop} />
-        <View style={styles.orbSide} />
-      </View>
+      <View pointerEvents="none" style={styles.topInsetBackdrop} />
+      <StatusBar barStyle="light-content" backgroundColor={colors.workspace} />
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.flex}
@@ -114,178 +159,197 @@ export default function AuthScreen({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.brandRow}>
-            <View style={styles.logo}>
-              <Text style={styles.logoMark}>✓</Text>
+          <View style={styles.hero}>
+            <Image accessible={false} source={require("../assets/project-cover-hierarchical.webp")} style={styles.heroPhoto} />
+            <View style={styles.heroInner}>
+              <View style={styles.brandRow}>
+                <View style={styles.logo}>
+                  <Icon name="sunrise" size={23} color={colors.workspace} />
+                </View>
+                <Text style={styles.brandName}>DayMate</Text>
+              </View>
+              <Text style={styles.heroTitle}>Lịch và dự án</Text>
+              <Text style={styles.heroSubtitle}>Lên lịch, theo dõi công việc và trao đổi với nhóm.</Text>
             </View>
-            <View>
-              <Text style={styles.brandName}>Student Planner</Text>
-              <Text style={styles.brandTagline}>
-                Học tập chủ động, mỗi ngày.
+          </View>
+
+          <View style={styles.formArea}>
+            <View style={styles.formCard}>
+              <Text accessibilityRole="header" style={styles.title}>
+                {isRegister ? "Tạo tài khoản" : "Đăng nhập"}
               </Text>
-            </View>
-          </View>
+              {isRegister && (
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.label}>Họ và tên</Text>
+                  <View style={fieldStyles("name")}>
+                    <Icon name="user" size={18} color={colors.primaryDark} />
+                    <TextInput
+                      accessibilityLabel="Họ và tên"
+                      ref={nameInput}
+                      accessibilityHint={fieldErrors.name || undefined}
+                      autoCapitalize="words"
+                      autoComplete="name"
+                      editable={!busy}
+                      onChangeText={(value) => editField("name", value, setName)}
+                      onBlur={() => blurField("name")}
+                      onFocus={() => setFocused("name")}
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() => emailInput.current?.focus()}
+                      placeholder="Nguyễn Văn A"
+                      placeholderTextColor={colors.textSoft}
+                      style={styles.input}
+                      value={name}
+                    />
+                  </View>
+                  {fieldMessage("name")}
+                </View>
+              )}
 
-          <View style={styles.intro}>
-            <Text accessibilityRole="header" style={styles.title}>
-              {isRegister ? "Tạo tài khoản mới" : "Chào mừng trở lại!"}
-            </Text>
-            <Text style={styles.subtitle}>
-              {isRegister
-                ? "Bắt đầu quản lý lịch học và dự án của bạn trong vài giây."
-                : "Đăng nhập để tiếp tục kế hoạch học tập hôm nay."}
-            </Text>
-          </View>
-
-          <View style={styles.formCard}>
-            {isRegister && (
               <View style={styles.fieldGroup}>
-                <Text style={styles.label}>Họ và tên</Text>
-                <View style={styles.inputWrap}>
-                  <Text style={styles.fieldIcon}>◎</Text>
+                <Text style={styles.label}>Email</Text>
+                <View style={fieldStyles("email")}>
+                  <Icon name="mail" size={18} color={colors.primaryDark} />
                   <TextInput
-                    accessibilityLabel="Họ và tên"
-                    autoCapitalize="words"
-                    autoComplete="name"
+                    accessibilityLabel="Email"
+                    accessibilityHint={fieldErrors.email || undefined}
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    autoCorrect={false}
                     editable={!busy}
-                    onChangeText={setName}
-                    placeholder="Nguyễn Văn A"
-                    placeholderTextColor="#9AA1B4"
+                    keyboardType="email-address"
+                    onChangeText={(value) => editField("email", value, setEmail)}
+                    onBlur={() => blurField("email")}
+                    onFocus={() => setFocused("email")}
+                    ref={emailInput}
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => passwordInput.current?.focus()}
+                    placeholder="ban@email.com"
+                    placeholderTextColor={colors.textSoft}
                     style={styles.input}
-                    value={name}
+                    value={email}
                   />
                 </View>
+                {fieldMessage("email")}
               </View>
-            )}
 
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Email</Text>
-              <View style={styles.inputWrap}>
-                <Text style={styles.fieldIcon}>@</Text>
-                <TextInput
-                  accessibilityLabel="Email"
-                  autoCapitalize="none"
-                  autoComplete="email"
-                  autoCorrect={false}
-                  editable={!busy}
-                  keyboardType="email-address"
-                  onChangeText={setEmail}
-                  onSubmitEditing={() => undefined}
-                  placeholder="ban@email.com"
-                  placeholderTextColor="#9AA1B4"
-                  style={styles.input}
-                  value={email}
-                />
-              </View>
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Mật khẩu</Text>
-              <View style={styles.inputWrap}>
-                <Text style={styles.fieldIcon}>◇</Text>
-                <TextInput
-                  accessibilityLabel="Mật khẩu"
-                  autoCapitalize="none"
-                  autoComplete={
-                    isRegister ? "new-password" : "current-password"
-                  }
-                  editable={!busy}
-                  onChangeText={setPassword}
-                  onSubmitEditing={() => {
-                    if (!isRegister) void submit();
-                  }}
-                  placeholder="Tối thiểu 8 ký tự"
-                  placeholderTextColor="#9AA1B4"
-                  secureTextEntry={!showPassword}
-                  style={styles.input}
-                  value={password}
-                />
-                <Pressable
-                  accessibilityLabel={
-                    showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"
-                  }
-                  hitSlop={8}
-                  onPress={() => setShowPassword((value) => !value)}
-                  style={styles.revealButton}
-                >
-                  <Text style={styles.revealText}>
-                    {showPassword ? "Ẩn" : "Hiện"}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-
-            {isRegister && (
               <View style={styles.fieldGroup}>
-                <Text style={styles.label}>Xác nhận mật khẩu</Text>
-                <View style={styles.inputWrap}>
-                  <Text style={styles.fieldIcon}>◇</Text>
+                <Text style={styles.label}>Mật khẩu</Text>
+                <View style={fieldStyles("password")}>
+                  <Icon name="lock" size={18} color={colors.primaryDark} />
                   <TextInput
-                    accessibilityLabel="Xác nhận mật khẩu"
+                    accessibilityLabel="Mật khẩu"
+                    accessibilityHint={fieldErrors.password || undefined}
                     autoCapitalize="none"
-                    autoComplete="new-password"
+                    autoComplete={
+                      isRegister ? "new-password" : "current-password"
+                    }
                     editable={!busy}
-                    onChangeText={setConfirmPassword}
-                    onSubmitEditing={() => void submit()}
-                    placeholder="Nhập lại mật khẩu"
-                    placeholderTextColor="#9AA1B4"
-                    returnKeyType="done"
+                    onChangeText={(value) => editField("password", value, setPassword)}
+                    onBlur={() => blurField("password")}
+                    onFocus={() => setFocused("password")}
+                    ref={passwordInput}
+                    returnKeyType={isRegister ? "next" : "go"}
+                    submitBehavior="submit"
+                    onSubmitEditing={() => {
+                      if (isRegister) confirmationInput.current?.focus();
+                      else void submit();
+                    }}
+                    placeholder="Tối thiểu 8 ký tự"
+                    placeholderTextColor={colors.textSoft}
                     secureTextEntry={!showPassword}
                     style={styles.input}
-                    value={confirmPassword}
+                    value={password}
                   />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"
+                    }
+                    onPress={() => setShowPassword((value) => !value)}
+                    style={styles.revealButton}
+                  >
+                    <Icon name={showPassword ? "eye-off" : "eye"} size={18} color={colors.primaryDark} />
+                  </Pressable>
                 </View>
+                {fieldMessage("password")}
               </View>
-            )}
 
-            {!!displayedError && (
-              <View accessibilityRole="alert" style={styles.errorBox}>
-                <Text style={styles.errorIcon}>!</Text>
-                <Text style={styles.errorText}>{displayedError}</Text>
-              </View>
-            )}
-
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={() => void submit()}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                pressed && styles.buttonPressed,
-                busy && styles.disabled,
-              ]}
-            >
-              {busy ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <>
-                  <Text style={styles.primaryButtonText}>
-                    {isRegister ? "Tạo tài khoản" : "Đăng nhập"}
-                  </Text>
-                  <Text style={styles.buttonArrow}>→</Text>
-                </>
+              {isRegister && (
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.label}>Xác nhận mật khẩu</Text>
+                  <View style={fieldStyles("confirmation")}>
+                    <Icon name="lock" size={18} color={colors.primaryDark} />
+                    <TextInput
+                      accessibilityLabel="Xác nhận mật khẩu"
+                      accessibilityHint={fieldErrors.confirmation || undefined}
+                      autoCapitalize="none"
+                      autoComplete="new-password"
+                      editable={!busy}
+                      onChangeText={(value) => editField("confirmation", value, setConfirmPassword)}
+                      onBlur={() => blurField("confirmation")}
+                      onFocus={() => setFocused("confirmation")}
+                      ref={confirmationInput}
+                      onSubmitEditing={() => void submit()}
+                      placeholder="Nhập lại mật khẩu"
+                      placeholderTextColor={colors.textSoft}
+                      returnKeyType="done"
+                      secureTextEntry={!showPassword}
+                      style={styles.input}
+                      value={confirmPassword}
+                    />
+                  </View>
+                  {fieldMessage("confirmation")}
+                </View>
               )}
-            </Pressable>
-          </View>
 
-          <View style={styles.switchRow}>
-            <Text style={styles.switchPrompt}>
-              {isRegister ? "Bạn đã có tài khoản?" : "Bạn chưa có tài khoản?"}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={() => changeMode(isRegister ? "login" : "register")}
-            >
-              <Text style={styles.switchAction}>
-                {isRegister ? "Đăng nhập" : "Đăng ký ngay"}
+              {!!displayedError && (
+                <View accessibilityRole="alert" style={styles.errorBox}>
+                  <Text style={styles.errorIcon}>!</Text>
+                  <Text style={styles.errorText}>{displayedError}</Text>
+                </View>
+              )}
+
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void submit()}
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  pressed && styles.buttonPressed,
+                  busy && styles.disabled,
+                ]}
+              >
+                {busy ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Text style={styles.primaryButtonText}>
+                      {isRegister ? "Tạo tài khoản" : "Đăng nhập"}
+                    </Text>
+                    <Icon name="arrow-right" size={18} color={colors.onWorkspace} />
+                  </>
+                )}
+              </Pressable>
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={styles.switchPrompt}>
+                {isRegister ? "Bạn đã có tài khoản?" : "Bạn chưa có tài khoản?"}
               </Text>
-            </Pressable>
-          </View>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => changeMode(isRegister ? "login" : "register")}
+                style={styles.switchButton}
+              >
+                <Text style={styles.switchAction}>
+                  {isRegister ? "Đăng nhập" : "Đăng ký ngay"}
+                </Text>
+              </Pressable>
+            </View>
 
-          <View style={styles.benefitRow}>
-            <Text style={styles.benefit}>✓ Lịch học rõ ràng</Text>
-            <Text style={styles.benefit}>✓ Dự án liền mạch</Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

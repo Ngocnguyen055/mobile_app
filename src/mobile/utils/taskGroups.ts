@@ -173,3 +173,9 @@ export function filterTaskMembers(
     normalizeSearch(`${member.name} ${member.email || ""}`).includes(keyword),
   );
 }
+
+export function filterTasksByTitle(tasks: Task[], query: string) {
+  const keyword = normalizeSearch(query);
+  if (!keyword) return tasks;
+  return tasks.filter((task) => normalizeSearch(task.title).includes(keyword));
+}

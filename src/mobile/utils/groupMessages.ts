@@ -67,5 +67,5 @@ export function messagePreview(
       : `${userName(members, message.senderId)}: `;
   if (message.attachments?.length)
     return `${prefix}📎 ${message.attachments[0].name}`;
-  return `${prefix}${message.body || "Tin nhắn mới"}`;
+  return `${prefix}${message.recalledAt ? "Tin nhắn đã thu hồi" : message.body || "Tin nhắn mới"}`;
 }

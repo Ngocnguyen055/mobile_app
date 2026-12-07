@@ -8,6 +8,9 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { colors } from "../../styles/theme.ts";
+import SegmentedControl from "../ui/SegmentedControl.tsx";
 import { styles } from "../../styles/calendar.ts";
 import {
   formatViDate,
@@ -25,6 +28,8 @@ function parsedDateOrUndefined(value: string) {
   }
 }
 
+const itemKinds = [["event", "Sự kiện"], ["project_deadline", "Mốc deadline"]] as const;
+
 type Props = {
   editor: ReturnType<typeof useCalendarEventEditor>;
   selectedDay: Date
@@ -32,6 +37,11 @@ type Props = {
 export default function EventEditorModal({ editor, selectedDay }: Props) {
   const {
     editing,
+    inProject,
+    kind,
+    setKind,
+    note,
+    setNote,
     editorVisible,
     title,
     setTitle,
@@ -48,6 +58,9 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
     submit,
     closeEditor,
   } = editor;
+  const deadline = kind === "project_deadline";
+  const fromGoogle = editing?.source === "google";
+  const itemName = deadline ? "mốc deadline" : "sự kiện";
   return (<Modal
     animationType="slide"
     hardwareAccelerated
@@ -65,12 +78,11 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
         <View style={styles.modalHeader}>
           <View style={styles.modalHeading}>
             <Text accessibilityRole="header" style={styles.editorTitle}>
-              {editing ? "Sửa sự kiện" : "Thêm sự kiện"}
+              {(editing ? "Sửa " : "Thêm ") + itemName}
             </Text>
             <Text style={styles.modalSubtitle}>
-              {editing
-                ? "Cập nhật nội dung và thời gian"
-                : `Ngày ${formatViDate(selectedDay)}`}
+              {fromGoogle ? "Lưu thay đổi vào Google Calendar" : editing
+                ? "Cập nhật nội dung và thời gian" : `Ngày ${formatViDate(selectedDay)}`}
             </Text>
           </View>
           <Pressable
@@ -102,13 +114,18 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.fieldLabel}>Nội dung sự kiện</Text>
+          {inProject && (
+            <SegmentedControl label="Loại mục trong lịch" options={itemKinds} value={kind} onChange={(value) => { if (!saving) setKind(value); }} />
+          )}
+          <Text style={styles.fieldLabel}>{deadline ? "Tên mốc deadline" : "Nội dung sự kiện"}</Text>
           <TextInput
-            accessibilityLabel="Nội dung sự kiện"
+            accessibilityLabel={deadline ? "Tên mốc deadline" : "Nội dung sự kiện"}
             value={title}
             onChangeText={setTitle}
-            placeholder="Nhập nội dung sự kiện"
-            placeholderTextColor="#64748b"
+            placeholder={deadline ? "Ví dụ: Nộp bản báo cáo" : "Nhập nội dung sự kiện"}
+            maxLength={120}
+            editable={!saving}
+            placeholderTextColor={colors.textSoft}
             style={styles.input}
             keyboardType="default"
             autoCapitalize="sentences"
@@ -116,48 +133,72 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
             spellCheck
           />
           <NativeDateTimeField
-            label="Bắt đầu"
+            label={deadline ? "Hạn chót" : "Bắt đầu"}
             value={startsAt}
             onChange={setStartsAt}
-            dateOnly={allDay}
+            dateOnly={!deadline && allDay}
           />
-          <NativeDateTimeField
-            label="Kết thúc"
-            value={endsAt}
-            onChange={setEndsAt}
-            dateOnly={allDay}
-            minimumDate={parsedDateOrUndefined(startsAt)}
-          />
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: allDay }}
-            onPress={() => setAllDay((value) => !value)}
-            style={[
-              styles.chip,
-              styles.singleChip,
-              allDay && styles.activeChip,
-            ]}
-          >
-            <Text
-              style={[styles.chipText, allDay && styles.activeChipText]}
-            >
-              {allDay ? "☑" : "☐"} Cả ngày
-            </Text>
-          </Pressable>
-          {allDay && (
-            <Text style={styles.muted}>
-              Giờ được lưu thành 00:00; ngày kết thúc là ngày kế tiếp.
-            </Text>
+          {!deadline && (
+            <>
+              <NativeDateTimeField
+                label="Kết thúc"
+                value={endsAt}
+                onChange={setEndsAt}
+                dateOnly={allDay}
+                minimumDate={parsedDateOrUndefined(startsAt)}
+              />
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: allDay }}
+                onPress={() => setAllDay((value) => !value)}
+                style={[
+                  styles.chip,
+                  styles.singleChip,
+                  allDay && styles.activeChip,
+                ]}
+              >
+                <Text
+                  style={[styles.chipText, allDay && styles.activeChipText]}
+                >
+                  {allDay ? "☑" : "☐"} Cả ngày
+                </Text>
+              </Pressable>
+              {allDay && (
+                <Text style={styles.muted}>
+                  Giờ được lưu thành 00:00; ngày kết thúc là ngày kế tiếp.
+                </Text>
+              )}
+            </>
           )}
 
-          <ReminderSelect
-            value={eventOffsets[0] ?? 0}
-            onChange={(value) => setEventOffsets([value])}
-            disabled={saving}
-          />
+          {!fromGoogle && (
+            <>
+              <Text style={styles.fieldLabel}>Ghi chú</Text>
+              <TextInput
+                accessibilityLabel="Ghi chú"
+                placeholder="Thêm nội dung nếu cần"
+                placeholderTextColor={colors.textSoft}
+                value={note}
+                onChangeText={setNote}
+                style={[styles.input, styles.eventNoteInput]}
+                maxLength={2000}
+                multiline
+                textAlignVertical="top"
+                editable={!saving}
+              />
+              <ReminderSelect
+                allowOff
+                value={eventOffsets[0] ?? null}
+                label={deadline ? "Nhắc deadline cho nhóm" : "Thời điểm thông báo"}
+                zeroLabel={deadline ? "Khi đến hạn" : undefined}
+                onChange={(value) => setEventOffsets(value === null ? [] : [value])}
+                disabled={saving}
+              />
+            </>
+          )}
         </ScrollView>
 
-        <View style={styles.modalFooter}>
+        <SafeAreaView edges={["bottom"]} style={styles.modalFooter}>
           <Pressable
             accessibilityRole="button"
             disabled={saving}
@@ -186,10 +227,10 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
                 ? "Đang lưu…"
                 : editing
                   ? "Lưu thay đổi"
-                  : "Tạo sự kiện"}
+                  : "Tạo " + itemName}
             </Text>
           </Pressable>
-        </View>
+        </SafeAreaView>
       </View>
     </KeyboardAvoidingView>
   </Modal>

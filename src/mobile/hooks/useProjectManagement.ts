@@ -5,7 +5,6 @@ import {
   orderedProjectMembers,
 } from "../domain/projectPolicy.ts";
 import {
-  addProjectMember,
   appointProjectManager,
   getProject,
   removeProjectMember,
@@ -33,9 +32,6 @@ export function useProjectManagement({
   onError,
 }: ProjectManagementOptions) {
   const [root, setRoot] = useState<Project | null>(null);
-  const [email, setEmail] = useState("");
-  const [memberError, setMemberError] = useState("");
-  const [selectedMember, setSelectedMember] = useState("");
   const [manager, setManager] = useState("");
   const [appoint, setAppoint] = useState<User | null>(null);
   const [managerAppointment, setManagerAppointment] =
@@ -43,6 +39,8 @@ export function useProjectManagement({
   const [appointmentError, setAppointmentError] = useState("");
   const [remove, setRemove] = useState<User | null>(null);
   const [replacements, setReplacements] = useState<Record<string, string>>({});
+  const [replacementCandidates, setReplacementCandidates] = useState<Record<string, User[]>>({});
+  const [replacementError, setReplacementError] = useState("");
   const [reassign, setReassign] = useState("");
   const [busy, setBusy] = useState(false);
   const [projectName, setProjectName] = useState(project.name);
@@ -60,6 +58,25 @@ export function useProjectManagement({
     ? managedProjectsForMember(project, remove._id)
     : [];
   useEffect(() => {
+    setReplacements({});
+    setReplacementCandidates({});
+    setReplacementError("");
+    if (!remove || !requiredReplacements.length) return;
+    let current = true;
+    void Promise.all(requiredReplacements.map(async (scope) => {
+      const detail = scope._id === project._id ? project : await getProject(scope._id);
+      const eligible = orderedProjectMembers(detail, currentUserId).filter(
+        (member) => member._id !== remove._id,
+      );
+      return [scope._id, eligible] as const;
+    })).then((entries) => {
+      if (current) setReplacementCandidates(Object.fromEntries(entries));
+    }).catch(() => {
+      if (current) setReplacementError("Chưa tải được thành viên dự án con. Hãy mở lại để thử lại.");
+    });
+    return () => { current = false; };
+  }, [project._id, project.version, remove?._id, currentUserId]);
+  useEffect(() => {
     setProjectName(project.name);
     setDescription(project.description || "");
     if (project.parentProject)
@@ -67,17 +84,18 @@ export function useProjectManagement({
         .then(setRoot)
         .catch((e) => onError(String(e)));
     else setRoot(project);
-    setManager(members.find((m) => m.role === "MANAGER")?._id || "");
+    setManager(idOf(project.manager));
   }, [project._id, project.version]);
   const run = async (
     action: () => Promise<unknown>,
     handleError?: (message: string) => void,
+    refresh = true,
   ) => {
     if (busy) return;
     setBusy(true);
     try {
       await action();
-      await onChanged();
+      if (refresh) await onChanged();
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       if (handleError) handleError(message);
@@ -142,32 +160,9 @@ export function useProjectManagement({
     setReplacements({});
     setReassign("");
   };
-  const availableRootMembers = rootMembers.filter(
-    (member) => !members.some((current) => current._id === member._id),
-  );
-  const addMember = async () => {
-    await addProjectMember(project._id, project.parentProject
-      ? { userId: selectedMember, version: project.version }
-      : { email: email.trim(), version: project.version });
-    setEmail("");
-    setSelectedMember("");
-  };
-  const addMemberDisabled =
-    busy || (project.parentProject ? !selectedMember : !email.trim());
-  const submitMember = () => {
-    setMemberError("");
-    void run(addMember, setMemberError);
-  };
-
   return {
     root,
     setRoot,
-    email,
-    setEmail,
-    memberError,
-    setMemberError,
-    selectedMember,
-    setSelectedMember,
     manager,
     setManager,
     appoint,
@@ -176,6 +171,8 @@ export function useProjectManagement({
     setRemove,
     replacements,
     setReplacements,
+    replacementCandidates,
+    replacementError,
     reassign,
     setReassign,
     busy,
@@ -198,9 +195,5 @@ export function useProjectManagement({
     confirmManagerAppointment,
     closeManagerAppointment,
     removeMember,
-    availableRootMembers,
-    addMember,
-    addMemberDisabled,
-    submitMember,
   };
 }

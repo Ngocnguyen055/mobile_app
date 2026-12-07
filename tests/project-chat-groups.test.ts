@@ -7,7 +7,7 @@ import mongoose, { type ClientSession } from "mongoose";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ChatGroupRecord, Project } from "../src/api/models.ts";
+import { ChatChannelPin, ChatGroupRecord, Project } from "../src/api/models.ts";
 import * as accessModule from "../src/api/projectAccess.ts";
 import { installProjectRoutes } from "../src/api/projectRoutes.ts";
 
@@ -211,6 +211,10 @@ describe("project chat group management routes", () => {
   });
 
   it("lets the project owner soft-delete an additional group", async () => {
+    const deletePins = vi.spyOn(ChatChannelPin, "deleteMany").mockResolvedValue({
+      acknowledged: true,
+      deletedCount: 1,
+    });
     const remove = vi
       .spyOn(ChatGroupRecord, "findOneAndUpdate")
       .mockResolvedValue(
@@ -229,6 +233,7 @@ describe("project chat group management routes", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(deletePins).toHaveBeenCalledWith({ groupId: extraGroupId }, { session });
     expect(remove).toHaveBeenCalledWith(
       {
         groupId: extraGroupId,

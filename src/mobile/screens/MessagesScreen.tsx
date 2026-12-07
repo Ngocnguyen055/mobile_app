@@ -1,15 +1,21 @@
-import React, { memo } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import React, { memo, useMemo } from "react";
+import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 
 import type { StoredMessage } from "../domain/chat.ts";
 import { type ChatContact } from "../services/api.ts";
-import { formatViDateTime } from "../utils/calendar.ts";
+import { formatViDate, formatViDateTime, formatViTime, sameDay } from "../utils/calendar.ts";
 import {
   directMessageStatusLabel,
   directMessagesForContact,
+  latestDirectMessagesByContact,
 } from "../domain/directChatPolicy.ts";
 import { styles } from "../styles/app.ts";
 import CachedChatImage from "../components/chat/CachedChatImage.tsx";
+import Button from "../components/ui/Button.tsx";
+import EmptyState from "../components/ui/EmptyState.tsx";
+import Icon from "../components/ui/Icon.tsx";
+import IconButton from "../components/ui/IconButton.tsx";
+import { colors } from "../styles/theme.ts";
 
 type MessagesScreenProps = {
   currentUserId: string;
@@ -18,7 +24,7 @@ type MessagesScreenProps = {
   contactsReady: boolean;
   search: string;
   searchResults: ChatContact[];
-  searching: boolean;
+  searchStatus: "idle" | "loading" | "results" | "error";
   blockedUserIds: string[];
   selectedContact: ChatContact | null;
   messages: StoredMessage[];
@@ -29,6 +35,7 @@ type MessagesScreenProps = {
   onRefreshContacts: () => void;
   onOpenContact: (contact: ChatContact) => void;
   onShowContactActions: (contact: ChatContact) => void;
+  onRecallMessage: (messageId: string) => void;
   onDownloadAttachment: (
     attachment: NonNullable<StoredMessage["message"]["attachments"]>[number],
   ) => void;
@@ -41,7 +48,7 @@ function MessagesScreen({
   contactsReady,
   search,
   searchResults,
-  searching,
+  searchStatus,
   blockedUserIds,
   selectedContact,
   messages,
@@ -52,54 +59,61 @@ function MessagesScreen({
   onRefreshContacts,
   onOpenContact,
   onShowContactActions,
+  onRecallMessage,
   onDownloadAttachment,
 }: MessagesScreenProps) {
+  const query = search.trim();
+  const searching = searchStatus === "loading";
+  const submitSearch = () => {
+    if (!searching && query.length >= 3) onSearch();
+  };
+
+  const latestByContact = useMemo(
+    () => selectedContact ? null : latestDirectMessagesByContact(messages, currentUserId),
+    [messages, currentUserId, selectedContact],
+  );
+
   if (!selectedContact) {
     const conversations = [...contacts].sort((left, right) => {
-      const leftTime =
-        directMessagesForContact(messages, currentUserId, left.id).at(-1)
-          ?.message.timestamp || 0;
-      const rightTime =
-        directMessagesForContact(messages, currentUserId, right.id).at(-1)
-          ?.message.timestamp || 0;
+      const leftTime = latestByContact?.get(left.id)?.message.timestamp ?? 0;
+      const rightTime = latestByContact?.get(right.id)?.message.timestamp ?? 0;
       return rightTime - leftTime || left.name.localeCompare(right.name, "vi");
     });
 
     return (
       <>
         <View style={styles.chatSearchRow}>
-          <TextInput
-            accessibilityLabel="Tìm người chat bằng email"
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            placeholder="Tìm bằng email..."
-            placeholderTextColor="#64748b"
-            returnKeyType="search"
-            style={styles.chatSearchInput}
-            value={search}
-            onChangeText={onSearchChange}
-            onSubmitEditing={onSearch}
-          />
-          <Pressable
-            accessibilityRole="button"
-            disabled={searching || search.trim().length < 3}
-            onPress={onSearch}
-            style={[
-              styles.chatSearchButton,
-              (searching || search.trim().length < 3) && styles.disabled,
-            ]}
-          >
-            <Text style={styles.buttonText}>{searching ? "…" : "Tìm"}</Text>
-          </Pressable>
+          <View style={[styles.projectSearchBox, styles.chatSearchField]}>
+            <Icon name="search" size={18} color={colors.primaryDark} />
+            <TextInput
+              accessibilityLabel="Tìm người dùng bằng email"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              placeholder="Tìm bằng email"
+              placeholderTextColor={colors.textSoft}
+              returnKeyType="search"
+              style={styles.projectSearchInput}
+              value={search}
+              onChangeText={onSearchChange}
+              onSubmitEditing={submitSearch}
+            />
+            {!!search && <IconButton icon="x" label="Xóa email tìm kiếm" onPress={() => onSearchChange("")} />}
+          </View>
+          <Button label={searching ? "Đang tìm…" : "Tìm"} onPress={submitSearch} disabled={searching || query.length < 3} />
         </View>
-        {!!search.trim() && !searching && !searchResults.length && (
-          <Text style={styles.chatSearchHint}>
-            Không có kết quả đang hiển thị.
-          </Text>
+        {query.length > 0 && query.length < 3 && (
+          <Text style={styles.muted}>Nhập ít nhất 3 ký tự trong email.</Text>
         )}
-        {!!searchResults.length && (
+        {searchStatus === "error" && (
+          <EmptyState icon="alert-circle" title="Chưa tìm được người dùng" description="Kiểm tra kết nối rồi thử lại." action={{ label: "Thử lại", onPress: submitSearch }} />
+        )}
+        {searchStatus === "results" && !searchResults.length && (
+          <Text style={styles.subtitle} accessibilityLiveRegion="polite">Không tìm thấy email phù hợp. Hãy thử một địa chỉ khác.</Text>
+        )}
+        {searchStatus === "results" && searchResults.length > 0 && (
           <View style={styles.searchResults}>
+            <Text accessibilityRole="header" style={styles.heading}>Kết quả tìm kiếm</Text>
             {searchResults.map((contact) => (
               <Pressable
                 accessibilityRole="button"
@@ -117,96 +131,68 @@ function MessagesScreen({
                   <Text style={styles.strong}>{contact.name}</Text>
                   <Text style={styles.muted}>{contact.email}</Text>
                 </View>
-                <Text style={styles.openConversationIcon}>›</Text>
+                <Icon name="chevron-right" size={18} />
               </Pressable>
             ))}
           </View>
         )}
 
         <View style={styles.chatListHeading}>
-          <Text style={styles.heading}>Cuộc trò chuyện</Text>
-          <Pressable
-            accessibilityRole="button"
-            disabled={contactsLoading}
-            onPress={onRefreshContacts}
-            style={styles.refreshChatButton}
-          >
-            <Text style={styles.refreshChatText}>
-              {contactsLoading ? "Đang tải…" : "Làm mới"}
-            </Text>
-          </Pressable>
+          <Text accessibilityRole="header" style={styles.heading}>Cuộc trò chuyện</Text>
+          <IconButton icon="refresh-cw" label="Làm mới cuộc trò chuyện" onPress={onRefreshContacts} busy={contactsLoading} />
         </View>
         {conversations.map((contact) => {
-          const history = directMessagesForContact(
-            messages,
-            currentUserId,
-            contact.id,
-          );
-          const latest = history.at(-1);
+          const latest = latestByContact?.get(contact.id);
           const blocked = blockedUserIds.includes(contact.id);
           const preview = latest
             ? latest.message.type === "attachment"
-              ? `📎 ${latest.message.attachments?.[0]?.name || "Tệp đính kèm"}`
-              : `${latest.message.senderId === currentUserId ? "Bạn: " : ""}${latest.message.body}`
+              ? `Tệp · ${latest.message.attachments?.[0]?.name || "Tệp đính kèm"}`
+              : `${latest.message.senderId === currentUserId ? "Bạn: " : ""}${latest.message.recalledAt ? "Tin nhắn đã thu hồi" : latest.message.body}`
             : blocked
               ? "Đã chặn"
-              : "Chưa có tin nhắn";
+              : contact.email;
           return (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Mở chat với ${contact.name}`}
-              key={contact.id}
-              style={styles.contactCard}
-              onPress={() => onOpenContact(contact)}
-              onLongPress={() => onShowContactActions(contact)}
-              delayLongPress={450}
-            >
-              <View style={styles.contactAvatar}>
-                <Text style={styles.contactAvatarText}>
-                  {contact.name.trim().charAt(0).toUpperCase()}
-                </Text>
-              </View>
-              <View style={styles.contactText}>
-                <View style={styles.contactTitleRow}>
-                  <Text style={styles.strong}>{contact.name}</Text>
-                  {blocked && <Text style={styles.muted}>Đã chặn</Text>}
+            <View key={contact.id} style={styles.conversationCard}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Mở chat với ${contact.name}`}
+                style={({ pressed }) => [styles.conversationOpen, pressed && styles.pressed]}
+                onPress={() => onOpenContact(contact)}
+                onLongPress={() => onShowContactActions(contact)}
+                delayLongPress={450}
+              >
+                <View style={styles.contactAvatar}>
+                  <Text style={styles.contactAvatarText}>
+                    {contact.name.trim().charAt(0).toUpperCase()}
+                  </Text>
                 </View>
-                <Text style={styles.muted}>{contact.email}</Text>
-                <Text numberOfLines={1} style={styles.contactPreview}>
-                  {preview}
-                </Text>
-              </View>
-            </Pressable>
+                <View style={styles.contactText}>
+                  <View style={styles.contactTitleRow}>
+                    <Text numberOfLines={1} style={[styles.strong, styles.contactText]}>{contact.name}</Text>
+                    {latest && <Text style={styles.muted}>
+                      {sameDay(new Date(latest.message.timestamp), new Date())
+                        ? formatViTime(latest.message.timestamp)
+                        : formatViDate(latest.message.timestamp)}
+                    </Text>}
+                  </View>
+                  <Text numberOfLines={1} style={styles.contactPreview}>
+                    {blocked && latest ? "Đã chặn · " : ""}{preview}
+                  </Text>
+                </View>
+              </Pressable>
+              <IconButton icon="more-horizontal" label={"Tùy chọn cuộc trò chuyện với " + contact.name} onPress={() => onShowContactActions(contact)} />
+            </View>
           );
         })}
         {contactsLoading && !conversations.length && (
-          <View style={styles.emptyCard}>
-            <Text style={styles.strong}>Đang tải cuộc trò chuyện…</Text>
-            <Text style={styles.muted}>
-              Ứng dụng đang đọc lịch sử chat trên thiết bị.
-            </Text>
-          </View>
+          <ActivityIndicator color={colors.primary} accessibilityLabel="Đang tải cuộc trò chuyện" />
         )}
-        {!contactsLoading && !contactsReady && !conversations.length && (
-          <View style={styles.emptyCard}>
-            <Text style={styles.strong}>Chưa tải được cuộc trò chuyện</Text>
-            <Text style={styles.muted}>
-              Lịch sử vẫn được giữ trên thiết bị. Nhấn Làm mới để thử lại.
-            </Text>
-          </View>
-        )}
-        {!contactsLoading && contactsReady && !conversations.length && (
-          <View style={styles.emptyCard}>
-            <Text style={styles.strong}>Chưa có cuộc trò chuyện</Text>
-            <Text style={styles.muted}>
-              Tìm người dùng bằng email ở phía trên để bắt đầu chat.
-            </Text>
-          </View>
-        )}
-        {!!conversations.length && (
-          <Text style={styles.longPressHint}>
-            Nhấn giữ một cuộc trò chuyện để xóa hoặc chặn người dùng.
-          </Text>
+        {!contactsLoading && !conversations.length && (
+          <EmptyState
+            icon={contactsReady ? "message-circle" : "alert-circle"}
+            title={contactsReady ? "Chưa có cuộc trò chuyện" : "Chưa tải được cuộc trò chuyện"}
+            description={contactsReady ? "Tìm đồng đội bằng email để bắt đầu nhắn tin." : "Nhấn làm mới để thử lại."}
+          />
         )}
       </>
     );
@@ -232,11 +218,7 @@ function MessagesScreen({
         <Text style={styles.muted}>Đang tải lịch sử trên thiết bị…</Text>
       )}
       {!opening && !visibleMessages.length && (
-        <View style={styles.emptyCard}>
-          <Text style={styles.muted}>
-            Chưa có tin nhắn với {selectedContact.name}.
-          </Text>
-        </View>
+        <EmptyState icon="message-circle" title={"Chưa có tin nhắn với " + selectedContact.name} />
       )}
       {visibleMessages.map((row) => {
         const outgoing = row.message.senderId === currentUserId;
@@ -256,6 +238,13 @@ function MessagesScreen({
                 row.status === "failed" && styles.messageFailed,
               ]}
             >
+              {outgoing && !row.message.recalledAt && !["pending", "failed"].includes(row.status) && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Thu hồi tin nhắn"
+                  hitSlop={8} style={{ alignSelf: "flex-end", padding: 3 }} onPress={() => onRecallMessage(row.message.messageId)}>
+                  <Icon name="more-horizontal" size={19} />
+                </Pressable>
+              )}
+              {!!row.message.recalledAt && <Text style={styles.muted}>Tin nhắn đã thu hồi</Text>}
               {(row.message.attachments || []).map((attachment) =>
                 attachment.mime.startsWith("image/") ? (
                   <Pressable
@@ -282,7 +271,7 @@ function MessagesScreen({
                     onPress={() => onDownloadAttachment(attachment)}
                     style={styles.fileAttachment}
                   >
-                    <Text style={styles.fileAttachmentIcon}>📎</Text>
+                    <Icon name="file-text" size={19} />
                     <View style={styles.contactText}>
                       <Text numberOfLines={2} style={styles.attachmentName}>
                         {attachment.name}

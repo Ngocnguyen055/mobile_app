@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ScrollView } from "react-native";
 import * as Notifications from "expo-notifications";
 import {
@@ -19,6 +19,7 @@ import { useProjectCoordinator } from "./hooks/useProjectCoordinator.ts";
 import { useAppLifecycle } from "./hooks/useAppLifecycle.ts";
 import { useAppActions } from "./hooks/useAppActions.ts";
 import LoadingScreen from "./components/ui/LoadingScreen.tsx";
+import { defaultAppPreferences, loadAppPreferences, saveAppPreference, type AppPreferences } from "./services/appPreferences.ts";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -32,15 +33,19 @@ Notifications.setNotificationHandler({
 export default function App() {
   const [error, setError] = useState("");
   const [mainView, setCurrentView] = useState<MainView>("calendar");
+  const [appPreferences, setAppPreferences] = useState(defaultAppPreferences);
+  const preferenceSave = useRef(Promise.resolve());
   const lastProjectsView = useRef<"projects" | "project">("projects");
   const setMainView = (view: MainView) => {
     if (view === "projects" || view === "project") lastProjectsView.current = view;
     setCurrentView(view);
   };
   const { user, loading, authMode, setAuthMode, auth, clearAuth } = useAuth({
-    onAuthenticated: () => {
+    onAuthenticated: async () => {
+      const preferences = await loadAppPreferences().catch(() => defaultAppPreferences);
+      setAppPreferences(preferences);
       lastProjectsView.current = "projects";
-      setMainView("calendar");
+      setMainView(preferences.startView);
     },
   });
 
@@ -51,7 +56,6 @@ export default function App() {
     onOpenProject: (projectId) => loadProject(projectId),
   });
   const workspaceController = useProjectWorkspace({
-    onReloadProject: (projectId) => loadProject(projectId, false),
     currentUserId: user?._id,
   });
   const { project, projectRef } = workspaceController;
@@ -64,11 +68,12 @@ export default function App() {
   const reminderController = useReminders({
     userId: user?._id,
     onError: setError,
-    onRefresh: async (taskOffset) => {
+    onRefresh: async (taskOffset, isCurrent) => {
       if (!user) return;
       const feed = await loadCalendar();
+      if (!isCurrent()) return;
       await reconcileReminders(feed.tasks, user._id, [taskOffset]);
-      await reconcileEventReminders(feed.events);
+      if (isCurrent()) await reconcileEventReminders(feed.events);
     },
   });
   const contentScroll = useRef<ScrollView | null>(null);
@@ -91,6 +96,10 @@ export default function App() {
     tasksController,
     chatController,
     onOpenProjectView: () => setMainView("project"),
+    onOpenPersonalCalendar: () => {
+      calendarController.setCalendarScope("all");
+      setMainView("calendar");
+    },
     onSelectProjectTab: setTab,
   });
   const {
@@ -126,6 +135,33 @@ export default function App() {
     onError: setError,
   });
 
+  const userId = user?._id;
+  const latestUserId = useRef(userId);
+  latestUserId.current = userId;
+  const openReminder = useRef<(response: Notifications.NotificationResponse) => void>(() => undefined);
+  openReminder.current = (response) => {
+    if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    const { taskId, eventId } = response.notification.request.content.data;
+    if (typeof taskId !== "string" && typeof eventId !== "string") return;
+    Notifications.clearLastNotificationResponse();
+    void run(async () => {
+      const feed = await loadCalendar();
+      if (latestUserId.current !== userId) return;
+      const task = feed.tasks.find((item) => item._id === taskId);
+      const event = feed.events.find((item) => item._id === eventId);
+      if (task) await tasksController.openTaskFromCalendar(task);
+      else if (event) await openEventFromCalendar(event);
+      else throw new Error("Mục được nhắc không còn trong lịch của bạn.");
+    });
+  };
+  useEffect(() => {
+    if (!userId) return;
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => openReminder.current(response));
+    const response = Notifications.getLastNotificationResponse();
+    if (response) openReminder.current(response);
+    return () => subscription.remove();
+  }, [userId]);
+
   if (loading || (user && !reminderController.preferencesReady))
     return <LoadingScreen />;
   if (!user)
@@ -141,9 +177,20 @@ export default function App() {
       />
     );
 
+  const changeAppPreference = <Key extends keyof AppPreferences>(key: Key, value: AppPreferences[Key]) => {
+    const save = preferenceSave.current.catch(() => undefined).then(async () => {
+      await saveAppPreference(key, value);
+      setAppPreferences((current) => ({ ...current, [key]: value }));
+    });
+    preferenceSave.current = save;
+    return save;
+  };
+
   return (
     <AppRouter
       user={user}
+      appPreferences={appPreferences}
+      onAppPreferenceChange={changeAppPreference}
       mainView={mainView}
       tab={tab}
       drawerVisible={drawerVisible}

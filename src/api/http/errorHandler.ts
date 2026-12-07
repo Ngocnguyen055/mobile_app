@@ -11,7 +11,7 @@ import {
 
 export const errorHandler = (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (error instanceof HttpError)
-    return res.status(error.status).json({ error: error.message });
+    return res.status(error.status).json({ error: error.message, ...(error.code && { code: error.code }) });
   if (error instanceof z.ZodError)
     return res.status(400).json({ error: error.flatten() });
   if (error instanceof Error && error.name === "MulterError")

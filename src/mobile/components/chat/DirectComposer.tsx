@@ -1,9 +1,11 @@
 import React, { memo } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, TextInput, View } from "react-native";
 
 import type { ChatContact } from "../../services/api.ts";
 import { canSendDirect } from "../../domain/directChatPolicy.ts";
 import { styles } from "../../styles/app.ts";
+import Icon from "../ui/Icon.tsx";
+import { colors } from "../../styles/theme.ts";
 
 type DirectComposerProps = {
   contact: ChatContact;
@@ -38,9 +40,9 @@ function DirectComposer({
         onPress={onAttach}
         style={[styles.chatAttachmentButton, !canAttach && styles.disabled]}
       >
-        <Text style={styles.chatAttachmentButtonText}>
-          {uploading ? "…" : "+"}
-        </Text>
+        {uploading
+          ? <ActivityIndicator color={colors.primaryDark} />
+          : <Icon name="paperclip" color={colors.primaryDark} size={19} />}
       </Pressable>
       <TextInput
         accessibilityLabel={`Tin nhắn gửi ${contact.name}`}
@@ -52,7 +54,7 @@ function DirectComposer({
             ? "Bạn đã chặn người dùng này"
             : "Nhắn tin"
         }
-        placeholderTextColor="#64748b"
+        placeholderTextColor={colors.textSoft}
         maxLength={4000}
         editable={!sending && !blocked}
         returnKeyType="send"
@@ -65,9 +67,9 @@ function DirectComposer({
         accessibilityLabel="Gửi tin nhắn riêng"
         disabled={!canSend}
         onPress={onSend}
-        style={[styles.chatSendButton, !canSend && styles.disabled]}
+        style={({ pressed }) => [styles.chatSendButton, !canSend && styles.disabled, pressed && styles.pressed]}
       >
-        <Text style={styles.buttonText}>{sending ? "Đang gửi…" : "Gửi"}</Text>
+        {sending ? <ActivityIndicator color={colors.onWorkspace} /> : <Icon name="send" color={colors.onWorkspace} size={18} />}
       </Pressable>
     </View>
   );

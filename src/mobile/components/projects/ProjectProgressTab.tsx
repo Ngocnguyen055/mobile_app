@@ -7,6 +7,7 @@ import {
   effectiveTaskStatus,
   taskStatusLabels,
 } from "../../domain/projectPolicy.ts";
+import { workStyles as w } from "../../styles/projectWork.ts";
 import { styles } from "../../styles/app.ts";
 import { orderTaskPeople } from "../../utils/taskGroups.ts";
 
@@ -40,24 +41,31 @@ function ProjectProgressTab({
     currentUserId,
   );
 
+  const total = progress?.total ?? 0;
+  const done = progress?.done ?? 0;
+  const percent = total ? Math.round(done / total * 100) : 0;
+
   return (
     <>
-      <Text style={styles.heading}>Tiến độ dự án</Text>
-      <Text>
-        {progress?.done || 0}/{progress?.total || 0} task hoàn thành
-      </Text>
-      <View style={styles.bar}>
-        <View
-          style={[
-            styles.fill,
-            {
-              width: `${progress?.total ? (100 * progress.done) / progress.total : 0}%`,
-            },
-          ]}
-        />
+      <View style={w.overviewHero}>
+        <Text accessibilityRole="header" style={w.heroLabel}>Tiến độ dự án</Text>
+        <Text style={w.heroValue}>{percent}%</Text>
+        <View accessible accessibilityRole="progressbar" accessibilityLabel="Tỷ lệ hoàn thành"
+          accessibilityValue={{ min: 0, max: 100, now: percent }} style={w.heroTrack}>
+          <View style={[w.heroFill, { width: `${percent}%` }]} />
+        </View>
+        <Text style={w.heroDescription}>{done} / {total} công việc hoàn thành</Text>
       </View>
-      <Text>Sắp quá hạn trong 24 giờ: {progress?.dueSoon || 0}</Text>
-      <Text>Đã quá hạn: {progress?.overdue || 0}</Text>
+      <View style={w.metricGrid}>
+        <View style={w.metric}>
+          <Text style={[w.metricNumber, w.dueMetric]}>{progress?.dueSoon ?? 0}</Text>
+          <Text style={w.metricLabel}>Đến hạn trong 24 giờ</Text>
+        </View>
+        <View style={w.metric}>
+          <Text style={[w.metricNumber, w.overdueMetric]}>{progress?.overdue ?? 0}</Text>
+          <Text style={w.metricLabel}>Đã quá hạn</Text>
+        </View>
+      </View>
       {progress?.byProject?.map((item) => (
         <Pressable
           key={item.projectId}
@@ -70,6 +78,7 @@ function ProjectProgressTab({
           </Text>
         </Pressable>
       ))}
+      {!!people.length && <Text accessibilityRole="header" style={styles.heading}>Tiến độ theo thành viên</Text>}
       {people.map((person) => (
         <View style={styles.card} key={person.userId}>
           <View style={styles.progressPersonHeader}>
@@ -100,7 +109,8 @@ function ProjectProgressTab({
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Xem task của ${person.name || person.userId || "chưa phân công"}`}
+              accessibilityState={{ expanded: !!expandedPeople[person.userId] }}
+              accessibilityLabel={`Xem công việc của ${person.name || person.userId || "chưa phân công"}`}
               onPress={() => onTogglePerson(person.userId)}
               style={styles.expandButton}
             >

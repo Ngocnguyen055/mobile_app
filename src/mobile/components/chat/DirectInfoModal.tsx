@@ -1,5 +1,8 @@
+import Icon from "../ui/Icon.tsx";
+import IconButton from "../ui/IconButton.tsx";
 import React, { memo } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import type {
   ChatAttachment,
@@ -64,21 +67,14 @@ function DirectInfoModal({
           onPress={onClose}
           style={styles.chatInfoBackdrop}
         />
-        <View style={styles.chatInfoSheet}>
+        <SafeAreaView edges={["bottom"]} style={styles.chatInfoSheet}>
           <View style={styles.chatInfoHandle} />
           <View style={styles.chatInfoHeader}>
             <View style={styles.contactText}>
               <Text style={styles.contextTitle}>{contact.name}</Text>
               <Text style={styles.contextSubtitle}>{contact.email}</Text>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Đóng"
-              onPress={onClose}
-              style={styles.chatHeaderIconButton}
-            >
-              <Text style={styles.chatCloseIcon}>×</Text>
-            </Pressable>
+            <IconButton icon="x" label="Đóng thông tin" onPress={onClose} />
           </View>
           <ScrollView
             contentContainerStyle={styles.chatInfoContent}
@@ -127,7 +123,7 @@ function DirectInfoModal({
                 onPress={() => onDownload(attachment)}
                 style={styles.chatInfoFile}
               >
-                <Text style={styles.fileAttachmentIcon}>📎</Text>
+                <Icon name="file-text" size={19} />
                 <View style={styles.contactText}>
                   <Text numberOfLines={2} style={styles.attachmentName}>
                     {attachment.name}
@@ -154,7 +150,7 @@ function DirectInfoModal({
               </Pressable>
             </View>
           </ScrollView>
-        </View>
+        </SafeAreaView>
       </View>
     </Modal>
   );

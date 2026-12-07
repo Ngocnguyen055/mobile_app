@@ -10,6 +10,7 @@ const TASK_PREVIEW_LIMIT = 3;
 
 type TaskGroupProps = {
   group: TaskAssigneeGroup;
+  tasksById: ReadonlyMap<string, Task>;
   project: Project;
   currentUserId: string;
   expanded: boolean;
@@ -25,6 +26,7 @@ type TaskGroupProps = {
 
 function TaskGroup({
   group,
+  tasksById,
   project,
   currentUserId,
   expanded,
@@ -120,6 +122,7 @@ function TaskGroup({
             <TaskCard
               key={task._id}
               task={task}
+              tasksById={tasksById}
               project={project}
               currentUserId={currentUserId}
               focused={focusedTaskId === task._id}

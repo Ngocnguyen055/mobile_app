@@ -1,0 +1,52 @@
+import Icon from "../ui/Icon.tsx";
+import { Pressable, Text, View } from "react-native";
+import type { ChatAttachment } from "../../domain/chat.ts";
+import { styles } from "../../styles/app.ts";
+import CachedChatImage from "./CachedChatImage.tsx";
+
+export default function ChannelMessageAttachments({
+  attachments,
+  currentUserId,
+  onDownload,
+}: {
+  attachments?: ChatAttachment[];
+  currentUserId: string;
+  onDownload: (attachment: ChatAttachment) => void;
+}) {
+  return (
+    <>
+      {attachments?.map((attachment) => {
+        const image = attachment.mime.startsWith("image/");
+        return (
+          <Pressable
+            key={attachment.id}
+            accessibilityRole="button"
+            accessibilityLabel={`${image ? "Mở ảnh" : "Mở tệp"} ${attachment.name}`}
+            onPress={() => onDownload(attachment)}
+            style={image ? undefined : styles.fileAttachment}
+          >
+            {image ? (
+              <>
+                <CachedChatImage
+                  attachment={attachment}
+                  currentUserId={currentUserId}
+                  resizeMode="cover"
+                  style={styles.chatImage}
+                />
+                <Text numberOfLines={1} style={styles.attachmentName}>{attachment.name}</Text>
+              </>
+            ) : (
+              <>
+                <Icon name="file-text" size={19} />
+                <View style={styles.contactText}>
+                  <Text numberOfLines={2} style={styles.attachmentName}>{attachment.name}</Text>
+                  <Text style={styles.messageMeta}>{Math.ceil(attachment.size / 1024)} KiB</Text>
+                </View>
+              </>
+            )}
+          </Pressable>
+        );
+      })}
+    </>
+  );
+}

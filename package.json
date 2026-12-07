@@ -16,16 +16,18 @@
     "test:hierarchy-api": "tsx scripts/verify-hierarchy.ts",
     "lint": "eslint src tests scripts --ext .ts,.tsx",
     "seed": "tsx scripts/seed.ts",
+    "seed:demo": "tsx scripts/seed-demo-workspace.ts",
     "migrate:projects": "tsx scripts/migrate-projects.ts",
     "android": "npm run android -w @student-planner/mobile",
     "ios": "npm run ios -w @student-planner/mobile"
   },
   "devDependencies": {
-    "@types/react": "~19.1.10",
     "@types/node": "^22.15.0",
+    "@types/react": "~19.1.10",
     "@typescript-eslint/eslint-plugin": "^8.35.0",
     "@typescript-eslint/parser": "^8.35.0",
     "eslint": "^9.30.0",
+    "react": "19.1.0",
     "tsx": "^4.20.0",
     "typescript": "^5.8.3",
     "vitest": "^3.2.4"

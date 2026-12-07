@@ -11,8 +11,9 @@ import {
   installNotificationRoutes,
   notificationRecipients,
   runDeadlineNotifications,
+  runProjectDeadlineNotifications,
 } from "../src/api/notifications.ts";
-import { Discussion, Notification, Project, Task } from "../src/api/models.ts";
+import { Discussion, Event, Notification, Project, Task } from "../src/api/models.ts";
 import {
   accessibleProjectIds,
   projectAccess,
@@ -21,6 +22,7 @@ import {
 vi.mock("../src/api/models.ts", () => ({
   Project: { findById: vi.fn() },
   Task: { find: vi.fn() },
+  Event: { find: vi.fn() },
   taskStatuses: ["todo", "doing", "done"],
   Discussion: { find: vi.fn() },
   Notification: {
@@ -251,6 +253,44 @@ describe("durable project notifications", () => {
       { session: undefined },
     );
   });
+  it("writes a deadline reminder only when scheduled and only for active project members", async () => {
+    const now = new Date("2026-12-07T06:00:00Z");
+    const deadline = new Date(+now + 3_600_000);
+    const milestone = {
+      _id: n,
+      project: p,
+      title: "Nộp báo cáo",
+      startsAt: deadline,
+      reminderOffsets: [3_600_000],
+    };
+    vi.mocked(Event.find).mockReturnValue({
+      select: () => ({ lean: async () => [
+        milestone,
+        { ...milestone, reminderOffsets: [0] },
+        { ...milestone, reminderOffsets: [] },
+      ] }),
+    } as never);
+    const projectQuery = {
+      select: () => projectQuery,
+      session: () => projectQuery,
+      lean: async () => ({ members: [a, b], archived: false }),
+    };
+    vi.mocked(Project.findById).mockReturnValue(projectQuery as never);
+    vi.mocked(projectAccess).mockImplementation(async (_projectId, memberId) =>
+      ({ archived: memberId === b }) as never,
+    );
+
+    await runProjectDeadlineNotifications(now);
+
+    expect(Notification.bulkWrite).toHaveBeenCalledExactlyOnceWith([
+      { updateOne: expect.objectContaining({
+        filter: { user: new Types.ObjectId(a), dedupeKey: "project-deadline:" + n + ":" + deadline.toISOString() + ":advance" },
+        update: { $setOnInsert: expect.objectContaining({ type: "project_deadline", entityId: n }) },
+        upsert: true,
+      }) },
+    ], { session: undefined });
+  });
+
   it("marks only owned notification rows in currently accessible projects", async () => {
     vi.mocked(accessibleProjectIds).mockResolvedValue([p]);
     vi.mocked(Notification.findOneAndUpdate).mockReturnValue({

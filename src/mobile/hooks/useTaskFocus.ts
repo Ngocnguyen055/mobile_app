@@ -78,6 +78,7 @@ export function useTaskFocus(contentScroll: MutableRefObject<ScrollView | null>)
   const focusTask = (taskId: string, groupKey: string) => {
     setFocusedTaskId(taskId);
     pendingTaskFocus.current = { taskId, groupKey };
+    scheduleFocusedTaskScroll();
   };
   const resetFocusLayout = () => {
     taskGroupOffsets.current = {};

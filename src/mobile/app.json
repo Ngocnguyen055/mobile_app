@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Student Planner",
+    "name": "DayMate",
     "slug": "student-planner",
     "scheme": "studentplanner",
     "version": "1.0.0",
@@ -9,11 +9,13 @@
     "android": {
       "package": "edu.student.plannerds01",
       "usesCleartextTraffic": true,
-      "permissions": ["POST_NOTIFICATIONS"]
+      "permissions": ["POST_NOTIFICATIONS", "CAMERA", "RECORD_AUDIO", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PROJECTION"]
     },
     "plugins": [
       "expo-dev-client",
-      "expo-notifications"
+      "expo-notifications",
+      ["@livekit/react-native-expo-plugin", { "android": { "audioType": "communication", "enableScreenShareService": true } }],
+      "@config-plugins/react-native-webrtc"
     ]
   }
 }

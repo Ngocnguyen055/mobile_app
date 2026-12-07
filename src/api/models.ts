@@ -1,5 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 import { randomUUID } from "node:crypto";
+import { taskDependencyTypes } from "../shared/taskDependencyProgress.ts";
 
 const userSchema = new Schema(
   {
@@ -27,6 +28,7 @@ const projectSchema = new Schema(
     },
     manager: { type: Schema.Types.ObjectId, ref: "User", default: null },
     archived: { type: Boolean, default: false },
+    deletedAt: { type: Date, default: null },
     version: { type: Number, default: 1 },
     plannedHours: { type: Number, default: 0 },
     actualHours: { type: Number, default: 0 },
@@ -39,6 +41,7 @@ const projectSchema = new Schema(
   { timestamps: true },
 );
 projectSchema.index({ parentProject: 1, archived: 1 });
+projectSchema.index({ owner: 1, deletedAt: 1 });
 projectSchema.index({ members: 1 });
 projectSchema.index({ chatGroupId: 1 }, { unique: true, sparse: true });
 const projectMemberSchema = new Schema(
@@ -55,6 +58,16 @@ const projectMemberSchema = new Schema(
 );
 projectMemberSchema.index({ project: 1, user: 1 }, { unique: true });
 projectMemberSchema.index({ user: 1, project: 1 });
+const projectInvitationSchema = new Schema({
+  project: { type: Schema.Types.ObjectId, ref: "Project", required: true },
+  recipient: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  invitedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  role: { type: String, enum: ["member", "manager"], default: "member" },
+  expiresAt: { type: Date, required: true },
+}, { timestamps: true, collection: "project_invitations" });
+projectInvitationSchema.index({ project: 1, recipient: 1 }, { unique: true });
+projectInvitationSchema.index({ recipient: 1, expiresAt: 1 });
+projectInvitationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 const chatGroupSchema = new Schema(
   {
     groupId: { type: String, required: true, default: randomUUID },
@@ -70,6 +83,15 @@ chatGroupSchema.index({ project: 1, deletedAt: 1, createdAt: 1 });
 export const taskStatuses = ["todo", "doing", "done"] as const;
 export type TaskStatus = (typeof taskStatuses)[number];
 
+const taskDependencySchema = new Schema(
+  {
+    predecessorId: { type: Schema.Types.ObjectId, ref: "Task", required: true },
+    type: { type: String, enum: taskDependencyTypes, required: true },
+    lagMinutes: { type: Number, default: 0, validate: Number.isSafeInteger },
+  },
+  { _id: false },
+);
+
 const taskSchema = new Schema(
   {
     project: { type: Schema.Types.ObjectId, ref: "Project", required: true },
@@ -78,6 +100,9 @@ const taskSchema = new Schema(
     assignee: { type: Schema.Types.ObjectId, ref: "User" },
     startsAt: Date,
     dueAt: Date,
+    startedAt: Date,
+    completedAt: Date,
+    dependencies: { type: [taskDependencySchema], default: [] },
     status: { type: String, enum: taskStatuses, default: "todo" },
     version: { type: Number, default: 1 },
   },
@@ -87,6 +112,32 @@ taskSchema.pre("validate", function () {
   if (this.startsAt && this.dueAt && +this.startsAt >= +this.dueAt)
     this.invalidate("startsAt", "task start must be before due date");
 });
+const scheduleWindowSchema = new Schema({ startsAt: Date, dueAt: Date }, { _id: false });
+const scheduleRevisionTaskSchema = new Schema({
+  taskId: { type: Schema.Types.ObjectId, required: true },
+  title: { type: String, required: true },
+  before: { type: scheduleWindowSchema, required: true },
+  after: { type: scheduleWindowSchema, required: true },
+  mode: { type: String, required: true, enum: ["root", "manual", "automatic"] },
+}, { _id: false });
+const scheduleRevisionLinkSchema = new Schema({
+  predecessorId: { type: Schema.Types.ObjectId, required: true },
+  title: { type: String, required: true },
+  type: { type: String, enum: taskDependencyTypes, required: true },
+  lagMinutes: { type: Number, required: true },
+}, { _id: false });
+const scheduleRevisionSchema = new Schema({
+  project: { type: Schema.Types.ObjectId, ref: "Project", required: true },
+  actor: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  taskTitle: { type: String, required: true },
+  finishBefore: Date,
+  finishAfter: Date,
+  changes: { type: [scheduleRevisionTaskSchema], required: true },
+  linksAdded: [scheduleRevisionLinkSchema],
+  linksRemoved: [scheduleRevisionLinkSchema],
+  conflictCount: { type: Number, required: true },
+}, { timestamps: { createdAt: true, updatedAt: false } });
+scheduleRevisionSchema.index({ project: 1, _id: -1 });
 const eventSchema = new Schema(
   {
     project: { type: Schema.Types.ObjectId, ref: "Project", default: null },
@@ -95,6 +146,7 @@ const eventSchema = new Schema(
     endsAt: { type: Date, required: true },
     note: { type: String, default: "" },
     allDay: { type: Boolean, default: false },
+    kind: { type: String, enum: ["event", "project_deadline"] },
     reminderOffsets: {
       type: [
         {
@@ -109,7 +161,9 @@ const eventSchema = new Schema(
   { timestamps: true },
 );
 taskSchema.index({ assignee: 1, dueAt: 1 });
+taskSchema.index({ project: 1, "dependencies.predecessorId": 1 });
 eventSchema.index({ project: 1, startsAt: 1, endsAt: 1 });
+eventSchema.index({ kind: 1, startsAt: 1 });
 eventSchema.index({ createdBy: 1, startsAt: 1, endsAt: 1 });
 const discussionSchema = new Schema(
   {
@@ -237,6 +291,7 @@ const chatMessageSchema = new Schema(
     deliveredAt: { type: Date, default: null },
     readAt: { type: Date, default: null },
     hiddenFor: [{ type: Schema.Types.ObjectId, ref: "User" }],
+    recalledAt: { type: Date, default: null },
   },
   { timestamps: true, collection: "chat_messages" },
 );
@@ -244,6 +299,20 @@ chatMessageSchema.index({ messageId: 1, receiver: 1 }, { unique: true });
 chatMessageSchema.index({ sender: 1, updatedAt: 1, _id: 1 });
 chatMessageSchema.index({ receiver: 1, updatedAt: 1, _id: 1 });
 chatMessageSchema.index({ groupId: 1, updatedAt: 1, _id: 1 });
+chatMessageSchema.index({ attachments: 1, recalledAt: 1 });
+
+const chatPinSchema = new Schema(
+  {
+    groupId: { type: String, required: true },
+    messageId: { type: String, required: true },
+    sender: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    record: { type: Schema.Types.ObjectId, ref: "ChatMessageRecord", required: true },
+    pinnedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  },
+  { timestamps: true, collection: "chat_channel_pins" },
+);
+chatPinSchema.index({ groupId: 1, messageId: 1, sender: 1 }, { unique: true });
+chatPinSchema.index({ groupId: 1, createdAt: -1 });
 export const User = mongoose.model("User", userSchema);
 export const Project = mongoose.model("Project", projectSchema);
 export const ProjectMember = mongoose.model(
@@ -252,7 +321,10 @@ export const ProjectMember = mongoose.model(
 );
 export const ChatGroupRecord = mongoose.model("ChatGroup", chatGroupSchema);
 export const Task = mongoose.model("Task", taskSchema);
+export const ScheduleRevision = mongoose.model("ScheduleRevision", scheduleRevisionSchema);
 export const Event = mongoose.model("Event", eventSchema);
+export const ProjectInvitation = mongoose.model("ProjectInvitation", projectInvitationSchema);
+export const ChatChannelPin = mongoose.model("ChatChannelPin", chatPinSchema);
 export const Discussion = mongoose.model("Discussion", discussionSchema);
 export const Document = mongoose.model("Document", documentSchema);
 export const Comment = mongoose.model("Comment", commentSchema);

@@ -1,6 +1,9 @@
 import React from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
+import Icon from "./Icon.tsx";
+import IconButton from "./IconButton.tsx";
+import { colors } from "../../styles/theme.ts";
 import { styles } from "../../styles/app.ts";
 
 type ErrorBannerProps = {
@@ -13,10 +16,9 @@ export default function ErrorBanner({ message, onDismiss }: ErrorBannerProps) {
 
   return (
     <View style={styles.errorBox}>
-      <Text style={styles.error}>{message}</Text>
-      <Pressable accessibilityRole="button" onPress={onDismiss}>
-        <Text style={styles.errorClose}>Đóng</Text>
-      </Pressable>
+      <Icon name="alert-circle" size={18} color={colors.dangerDark} />
+      <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{message}</Text>
+      <IconButton icon="x" label="Đóng thông báo lỗi" onPress={onDismiss} />
     </View>
   );
 }

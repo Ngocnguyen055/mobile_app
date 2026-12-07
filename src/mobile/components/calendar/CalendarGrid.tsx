@@ -4,31 +4,39 @@ import {
   View
 } from "react-native";
 import { styles } from "../../styles/calendar.ts";
-import type { CalendarEvent, Task } from "../../types/api.ts";
+import type { CalendarEvent } from "../../types/api.ts";
 import {
   WEEKDAY_LABELS,
   buildMonthGrid,
   buildWeekDays,
   buildYearMonths,
   dateKey,
-  sameDay,
+  formatViDate,
   type CalendarMode,
 } from "../../utils/calendar.ts";
 
-import { occursBetween, occursOn } from "../../utils/calendarAgenda.ts";
+import {
+  hasCalendarTaskOverlap,
+  occursBetween,
+  occursOn,
+  taskOccursBetween,
+  type CalendarTaskEntry,
+} from "../../utils/calendarAgenda.ts";
 type Props = {
   mode: CalendarMode;
   selectedDay: Date;
-  visibleTasks: Task[];
+  taskEntries: CalendarTaskEntry[];
   visibleEvents: CalendarEvent[];
+  showTaskOverlaps: boolean;
   setSelectedDay: (day: Date) => void;
   setMode: (mode: CalendarMode) => void
 };
 export default function CalendarGrid({
   mode,
   selectedDay,
-  visibleTasks,
+  taskEntries,
   visibleEvents,
+  showTaskOverlaps,
   setSelectedDay,
   setMode,
 }: Props) {
@@ -41,6 +49,9 @@ export default function CalendarGrid({
           ? buildWeekDays(selectedDay)
           : [selectedDay];
   const yearMonths = buildYearMonths(selectedDay);
+  const selectedKey = dateKey(selectedDay);
+  const todayKey = dateKey(new Date());
+  const now = Date.now();
 
   return (<>
     {(mode === "week" || mode === "month") && (
@@ -59,21 +70,19 @@ export default function CalendarGrid({
       <View style={styles.yearGrid}>
         {yearMonths.map((month, index) => {
           const monthKey = dateKey(month).slice(0, 7);
-          const taskItems = visibleTasks.filter(
-            (task) =>
-              task.dueAt &&
-              dateKey(new Date(task.dueAt)).startsWith(monthKey),
+          const taskItems = taskEntries.filter((entry) =>
+            taskOccursBetween(entry, `${monthKey}-01`, `${monthKey}-31`),
           );
           const eventItems = visibleEvents.filter((event) =>
             occursBetween(event, `${monthKey}-01`, `${monthKey}-31`),
           );
-          const currentMonth =
-            dateKey(new Date()).slice(0, 7) === monthKey;
+          const deadlines = eventItems.filter((event) => event.kind === "project_deadline").length;
+          const currentMonth = todayKey.slice(0, 7) === monthKey;
           return (
             <Pressable
               key={monthKey}
               accessibilityRole="button"
-              accessibilityLabel={`Tháng ${index + 1}, ${taskItems.length} deadline, ${eventItems.length} sự kiện`}
+              accessibilityLabel={`Tháng ${index + 1}, ${taskItems.length} công việc, ${eventItems.length - deadlines} sự kiện, ${deadlines} mốc deadline`}
               onPress={() => {
                 setSelectedDay(month);
                 setMode("month");
@@ -93,9 +102,10 @@ export default function CalendarGrid({
               </Text>
               <View style={styles.dotRow}>
                 {!!taskItems.length && <Text style={styles.dot}>●</Text>}
-                {!!eventItems.length && (
-                  <Text style={[styles.dot, styles.eventDot]}>●</Text>
+                {eventItems.length > deadlines && (
+                  <Text style={[styles.dot, styles.eventDot]}>◆</Text>
                 )}
+                {deadlines > 0 && <Text style={[styles.dot, styles.deadlineDot]}>▲</Text>}
               </View>
             </Pressable>
           );
@@ -106,45 +116,51 @@ export default function CalendarGrid({
         {cells.map((day, index) => {
           if (!day)
             return <View key={`empty-${index}`} style={styles.emptyDay} />;
-          const taskItems = visibleTasks.filter(
-            (task) => task.dueAt && sameDay(new Date(task.dueAt), day),
-          );
+          const dayKey = dateKey(day);
+          const isSelected = dayKey === selectedKey;
+          const taskItems = taskEntries.filter((entry) => taskOccursBetween(entry, dayKey));
           const eventItems = visibleEvents.filter((event) =>
             occursOn(event, day),
           );
-          const overdue = taskItems.some(
-            (task) =>
-              task.status !== "done" &&
-              task.dueAt &&
-              new Date(task.dueAt).getTime() < Date.now(),
+          const deadlines = eventItems.filter((event) => event.kind === "project_deadline").length;
+          const overdue = taskItems.some(({ task, dueAt, endDay }) =>
+            task.status !== "done" && dueAt !== null && dueAt < now && endDay === dayKey,
           );
+          const overlap = showTaskOverlaps && taskItems.length > 1 && hasCalendarTaskOverlap(taskItems, day);
           return (
             <Pressable
-              key={`${dateKey(day)}-${index}`}
+              key={dayKey}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              accessibilityLabel={`${formatViDate(day)}, ${taskItems.length} công việc, ${eventItems.length - deadlines} sự kiện, ${deadlines} mốc deadline${overlap ? ", có việc trùng giờ" : ""}`}
               onPress={() => setSelectedDay(day)}
               style={[
                 styles.dayCell,
                 mode === "day" && styles.singleDayCell,
-                sameDay(day, selectedDay) && styles.selectedDay,
-                sameDay(day, new Date()) && styles.todayCell,
+                isSelected && styles.selectedDay,
               ]}
             >
-              <Text
-                style={[
-                  styles.dayNumber,
-                  sameDay(day, selectedDay) && styles.selectedDayText,
-                ]}
-              >
-                {Number(dateKey(day).slice(-2))}
-              </Text>
+              <View style={[
+                styles.dayMarker,
+                dayKey === todayKey && !isSelected && styles.todayCell,
+                isSelected && styles.selectedDayMarker,
+              ]}>
+                <Text style={[styles.dayNumber, isSelected && styles.selectedDayText]}>
+                  {Number(dayKey.slice(-2))}
+                </Text>
+              </View>
               <View style={styles.dotRow}>
                 {!!taskItems.length && (
                   <Text style={[styles.dot, overdue && styles.overdueDot]}>
                     ●
                   </Text>
                 )}
-                {!!eventItems.length && (
-                  <Text style={[styles.dot, styles.eventDot]}>●</Text>
+                {eventItems.length > deadlines && (
+                  <Text style={[styles.dot, styles.eventDot]}>◆</Text>
+                )}
+                {deadlines > 0 && <Text style={[styles.dot, styles.deadlineDot]}>▲</Text>}
+                {overlap && (
+                  <Text style={[styles.dot, styles.overlapDot]}>!</Text>
                 )}
               </View>
             </Pressable>

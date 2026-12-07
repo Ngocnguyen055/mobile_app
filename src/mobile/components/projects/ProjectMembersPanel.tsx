@@ -1,7 +1,6 @@
 import {
   Pressable,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import {
@@ -11,7 +10,7 @@ import {
 } from "../../domain/projectPolicy.ts";
 import { styles as s } from "../../styles/projectManagement.ts";
 import type { Project } from "../../types/api.ts";
-import MemberDropdown from "../ui/MemberDropdown.tsx";
+import InviteProjectMembers from "./InviteProjectMembers.tsx";
 
 import type { useProjectManagement } from "../../hooks/useProjectManagement.ts";
 import MemberManagementModals from "./MemberManagementModals.tsx";
@@ -22,13 +21,6 @@ type Props = {
 };
 export default function ProjectMembersPanel({ project, currentUserId, controller }: Props) {
   const {
-    root,
-    email,
-    setEmail,
-    memberError,
-    setMemberError,
-    selectedMember,
-    setSelectedMember,
     setAppoint,
     setRemove,
     setReplacements,
@@ -37,9 +29,6 @@ export default function ProjectMembersPanel({ project, currentUserId, controller
     members,
     children,
     writable,
-    availableRootMembers,
-    addMemberDisabled,
-    submitMember,
   } = controller;
 
   return (
@@ -55,88 +44,7 @@ export default function ProjectMembersPanel({ project, currentUserId, controller
           <Text style={s.memberCountText}>{members.length}</Text>
         </View>
       </View>
-      {project.permissions.manageMembers && writable && (
-        <View style={s.addMemberPanel}>
-          <View style={s.addMemberHeader}>
-            <View style={s.addMemberIcon}>
-              <Text style={s.addMemberIconText}>＋</Text>
-            </View>
-            <View style={s.addMemberCopy}>
-              <Text style={s.addMemberTitle}>Thêm thành viên</Text>
-              <Text style={s.addMemberHint}>
-                {project.parentProject
-                  ? "Chọn người thuộc dự án tổng"
-                  : "Nhập email tài khoản đã đăng ký"}
-              </Text>
-            </View>
-          </View>
-          {project.parentProject ? (
-            <View style={s.addMemberRow}>
-              <View style={s.addMemberPicker}>
-                <MemberDropdown
-                  users={availableRootMembers}
-                  value={selectedMember}
-                  onChange={(id) => {
-                    setSelectedMember(id);
-                    setMemberError("");
-                  }}
-                  disabled={busy}
-                  loading={!root}
-                  label="Chọn thành viên"
-                />
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Thêm thành viên đã chọn"
-                disabled={addMemberDisabled}
-                onPress={submitMember}
-                style={[s.compactAddButton, addMemberDisabled && s.disabled]}
-              >
-                <Text style={s.compactAddButtonText}>＋</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={s.addMemberRow}>
-              <TextInput
-                style={[s.input, s.addMemberInput]}
-                value={email}
-                onChangeText={(value) => {
-                  setEmail(value);
-                  setMemberError("");
-                }}
-                placeholder="email@example.com"
-                placeholderTextColor="#8B93A7"
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                returnKeyType="done"
-                onSubmitEditing={() => {
-                  if (!addMemberDisabled) submitMember();
-                }}
-              />
-              <Pressable
-                accessibilityRole="button"
-                disabled={addMemberDisabled}
-                onPress={submitMember}
-                style={[
-                  s.compactAddButton,
-                  s.compactAddButtonWide,
-                  addMemberDisabled && s.disabled,
-                ]}
-              >
-                <Text style={s.compactAddButtonText}>
-                  {busy ? "…" : "Thêm"}
-                </Text>
-              </Pressable>
-            </View>
-          )}
-          {!!memberError && (
-            <View style={s.memberErrorBox}>
-              <Text style={s.memberErrorText}>{memberError}</Text>
-            </View>
-          )}
-        </View>
-      )}
+      {project.permissions.manageMembers && writable && <InviteProjectMembers project={project} />}
       <View style={s.memberList}>
         {members.map((member) => {
           const displayRole = memberDisplayRole(project, member);
@@ -219,7 +127,7 @@ export default function ProjectMembersPanel({ project, currentUserId, controller
           );
         })}
       </View>
-      <MemberManagementModals project={project} controller={controller} />
+      <MemberManagementModals controller={controller} />
     </>
   );
 }

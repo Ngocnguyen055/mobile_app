@@ -121,6 +121,19 @@ export function formatViDateTime(input: DateInput) {
   return `${formatViDate(input)} ${pad(hour)}:${pad(minute)}`;
 }
 
+export function formatViTime(input: DateInput) {
+  const { hour, minute } = vietnamParts(input);
+  return `${pad(hour)}:${pad(minute)}`;
+}
+
+export function calendarDayBounds(input: DateInput) {
+  const { year, month, day } = vietnamParts(input);
+  return {
+    start: +vietnamDate(year, month, day),
+    end: +vietnamDate(year, month, day + 1),
+  };
+}
+
 export function formatViMonth(input: DateInput) {
   const { year, month } = vietnamParts(input);
   return `Tháng ${month}, ${year}`;

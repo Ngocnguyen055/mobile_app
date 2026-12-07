@@ -92,18 +92,20 @@ export async function appoint(
   session: ClientSession,
 ) {
   requirePermission(access, "appointManager");
-  if (userId === idOf(access.root.owner))
-    throw new HttpError(400, "director cannot be appointed manager");
+  const directorId = idOf(access.root.owner);
   if (!projectMemberIds(access.root).includes(userId))
     throw new HttpError(400, "manager must belong to root project");
-  if (access.project.manager) {
+  if (!projectMemberIds(access.project).includes(userId))
+    throw new HttpError(400, "Người được bổ nhiệm cần chấp nhận lời mời vào dự án con trước.");
+  if (idOf(access.project.manager) === userId) return;
+  if (access.project.manager && idOf(access.project.manager) !== directorId) {
     await ProjectMember.updateOne(
       { project: access.project._id, user: access.project.manager },
       { $set: { role: "EMPLOYEE" } },
       { session },
     );
   }
-  await setMember(access.project, userId, "MANAGER", session);
+  await setMember(access.project, userId, userId === directorId ? "DIRECTOR" : "MANAGER", session);
   access.project.manager = new mongoose.Types.ObjectId(userId);
   await Project.updateOne(
     { _id: access.project._id },

@@ -14,7 +14,7 @@ type AuthCredentials = {
 };
 
 type UseAuthOptions = {
-  onAuthenticated: () => void;
+  onAuthenticated: () => Promise<void>;
 };
 
 export function useAuth({ onAuthenticated }: UseAuthOptions) {
@@ -27,8 +27,8 @@ export function useAuth({ onAuthenticated }: UseAuthOptions) {
       try {
         if (await restoreToken()) {
           const me = await getCurrentUser();
+          await onAuthenticated();
           setUser(me);
-          onAuthenticated();
         }
       } catch {
         await setToken("");
@@ -47,7 +47,7 @@ export function useAuth({ onAuthenticated }: UseAuthOptions) {
     const register = mode === "register";
     const data = await authenticate(mode, register ? { name, email, password } : { email, password });
     await setToken(data.token);
-    onAuthenticated();
+    await onAuthenticated();
     setUser({ ...data.user, _id: data.user.id || data.user._id });
   };
 

@@ -1,0 +1,67 @@
+import { Pressable, Text, TextInput, View } from "react-native";
+import EmptyState from "../ui/EmptyState.tsx";
+import Icon from "../ui/Icon.tsx";
+import IconButton from "../ui/IconButton.tsx";
+import { colors } from "../../styles/theme.ts";
+import { styles } from "../../styles/app.ts";
+import type { Project } from "../../types/api.ts";
+import { filterProjects } from "../../utils/projectList.ts";
+
+export default function ProjectChatDirectory({
+  projects,
+  query,
+  onQueryChange,
+  onOpenProject,
+}: {
+  projects: Project[];
+  query: string;
+  onQueryChange: (value: string) => void;
+  onOpenProject: (projectId: string) => void;
+}) {
+  const sorted = filterProjects(projects, query).sort((a, b) =>
+    Number(a.archived) - Number(b.archived) || a.name.localeCompare(b.name, "vi"),
+  );
+  return (
+    <>
+      <Text accessibilityRole="header" style={styles.heading}>Không gian dự án</Text>
+      {!!projects.length && (
+        <View style={[styles.projectSearchBox, styles.directorySearch]}>
+          <Icon name="search" size={18} color={colors.primaryDark} />
+          <TextInput
+            accessibilityLabel="Tìm kênh theo tên dự án"
+            autoCorrect={false}
+            placeholder="Tìm theo tên dự án"
+            placeholderTextColor={colors.textSoft}
+            returnKeyType="search"
+            value={query}
+            onChangeText={onQueryChange}
+            style={styles.projectSearchInput}
+          />
+          {!!query && <IconButton icon="x" label="Xóa từ khóa tìm kênh" onPress={() => onQueryChange("")} />}
+        </View>
+      )}
+      {!projects.length && <EmptyState icon="hash" title="Bạn chưa tham gia dự án nào" />}
+      {!!projects.length && !sorted.length && (
+        <EmptyState icon="search" title="Không tìm thấy dự án" action={{ label: "Xóa từ khóa", onPress: () => onQueryChange("") }} />
+      )}
+      {sorted.map((project) => (
+        <Pressable
+          key={project._id}
+          accessibilityRole="button"
+          accessibilityLabel={`Mở kênh chat dự án ${project.name}`}
+          onPress={() => onOpenProject(project._id)}
+          style={({ pressed }) => [styles.contactCard, pressed && styles.pressed]}
+        >
+          <View style={styles.contactAvatar}>
+            <Icon name="hash" color={colors.primaryDark} />
+          </View>
+          <View style={styles.contactText}>
+            <Text style={styles.strong}>{project.name}</Text>
+            <Text style={styles.muted}>{project.archived ? "Đã lưu trữ · Chỉ xem" : project.myRole === "OWNER" ? "Dự án của bạn" : "Dự án bạn tham gia"}</Text>
+          </View>
+          <Icon name="chevron-right" size={18} />
+        </Pressable>
+      ))}
+    </>
+  );
+}

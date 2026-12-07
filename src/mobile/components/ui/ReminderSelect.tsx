@@ -13,25 +13,22 @@ export const REMINDER_OPTIONS: readonly [ReminderOffset, string][] = [
 ];
 
 type Props = {
-  value: ReminderOffset;
-  onChange: (value: ReminderOffset) => void;
   disabled?: boolean;
   label?: string;
   zeroLabel?: string;
-};
+} & (
+  { allowOff?: false; value: ReminderOffset; onChange: (value: ReminderOffset) => void } |
+  { allowOff: true; value: ReminderOffset | null; onChange: (value: ReminderOffset | null) => void }
+);
 
-export default function ReminderSelect({
-  value,
-  onChange,
-  disabled = false,
-  label = "Thời điểm thông báo",
-  zeroLabel = "Khi sự kiện bắt đầu",
-}: Props) {
+export default function ReminderSelect(props: Props) {
+  const { value, disabled = false, label = "Thời điểm thông báo", zeroLabel = "Khi sự kiện bắt đầu" } = props;
   const [expanded, setExpanded] = useState(false);
-  const options = REMINDER_OPTIONS.map(
+  const options: Array<readonly [ReminderOffset | null, string]> = REMINDER_OPTIONS.map(
     ([offset, optionLabel]) =>
       [offset, offset === 0 ? zeroLabel : optionLabel] as const,
   );
+  if (props.allowOff) options.push([null, "Không nhắc"]);
   const selectedLabel =
     options.find(([offset]) => offset === value)?.[1] || zeroLabel;
 
@@ -59,10 +56,11 @@ export default function ReminderSelect({
             return (
               <Pressable
                 accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                key={offset}
+                accessibilityState={{ checked: selected }}
+                key={offset ?? "off"}
                 onPress={() => {
-                  onChange(offset);
+                  if (props.allowOff) props.onChange(offset);
+                  else if (offset !== null) props.onChange(offset);
                   setExpanded(false);
                 }}
                 style={[

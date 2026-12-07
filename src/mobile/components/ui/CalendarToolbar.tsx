@@ -1,48 +1,28 @@
 import React, { memo } from "react";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
 
 import {
   CALENDAR_SCOPE_OPTIONS,
   type CalendarScope,
 } from "../../domain/calendarPolicy.ts";
 import { styles } from "../../styles/app.ts";
+import IconButton from "./IconButton.tsx";
+import SegmentedControl from "./SegmentedControl.tsx";
 
 type CalendarToolbarProps = {
   scope: CalendarScope;
   onScopeChange: (scope: CalendarScope) => void;
+  onRefresh: () => void;
+  refreshing: boolean;
 };
 
-function CalendarToolbar({ scope, onScopeChange }: CalendarToolbarProps) {
+function CalendarToolbar({ scope, onScopeChange, onRefresh, refreshing }: CalendarToolbarProps) {
   return (
     <View style={[styles.contextToolbar, styles.calendarToolbar]}>
-      <Text style={styles.contextTitle}>Lịch của tôi</Text>
-      <Text style={styles.contextSubtitle}>
-        Sự kiện cá nhân, lịch dự án và deadline được giao cho bạn.
-      </Text>
-      <Text style={styles.toolbarLabel}>Hiển thị</Text>
-      <View style={styles.scopeRow}>
-        {CALENDAR_SCOPE_OPTIONS.map(([value, label]) => (
-          <Pressable
-            accessibilityRole="radio"
-            accessibilityState={{ selected: scope === value }}
-            key={value}
-            onPress={() => onScopeChange(value)}
-            style={[
-              styles.scopeChip,
-              scope === value && styles.activeScopeChip,
-            ]}
-          >
-            <Text
-              style={[
-                styles.scopeChipText,
-                scope === value && styles.activeScopeChipText,
-              ]}
-            >
-              {label}
-            </Text>
-          </Pressable>
-        ))}
+      <View style={styles.contactText}>
+        <SegmentedControl label="Phạm vi lịch" options={CALENDAR_SCOPE_OPTIONS} value={scope} onChange={onScopeChange} />
       </View>
+      <IconButton icon="refresh-cw" label="Làm mới lịch" onPress={onRefresh} busy={refreshing} />
     </View>
   );
 }

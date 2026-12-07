@@ -15,6 +15,7 @@ export type ChatMessage = {
   timestamp: number;
   body: string;
   attachments?: ChatAttachment[];
+  recalledAt?: string;
   sequence: number;
 };
 
@@ -48,6 +49,12 @@ export type ChatGroup = {
   version: number;
   projectId: string;
   archived: boolean;
+};
+
+export type ChannelPin = Pick<ChatMessage, "messageId" | "senderId" | "body" | "timestamp"> & {
+  pinnedBy: string;
+  pinnedAt: string;
+  attachments: ChatAttachment[];
 };
 
 const userIdPattern = /^[a-f\d]{24}$/i;

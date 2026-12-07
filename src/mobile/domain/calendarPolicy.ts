@@ -29,7 +29,7 @@ export function calendarCreatePermissions(
   fixedProjectId?: string,
 ) {
   return {
-    canCreateEvent: !fixedProjectId && scope !== "projects",
+    canCreateEvent: !!fixedProjectId || scope !== "projects",
     canCreateTask: false,
   } as const;
 }

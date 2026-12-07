@@ -2,10 +2,11 @@ import mongoose from "mongoose";
 
 import {
   ChatAttachment,
+  ChatChannelPin,
   ChatMessageRecord,
 } from "./models.ts";
 import { canDirectChat, chatAttachmentMetadata } from "./directChatService.ts";
-import { getProjectChatGroup, HttpError } from "./projectAccess.ts";
+import { getProjectChatGroup, HttpError, lockWritableProject } from "./projectAccess.ts";
 
 export type PersistedMessageInput = {
   messageId: string;
@@ -40,6 +41,7 @@ type MessageRow = {
   sequence: number;
   status: "queued" | "delivered" | "read" | "failed";
   updatedAt: Date;
+  recalledAt?: Date | null;
 };
 
 const idOf = (value: unknown) => String(value || "");
@@ -62,12 +64,32 @@ function storedMessage(row: MessageRow, userId: string) {
       groupId: row.groupId ?? null,
       type: row.type,
       timestamp: row.timestamp,
-      body: row.body,
-      attachments: row.attachments?.map(chatAttachmentMetadata),
+      body: row.recalledAt ? "" : row.body,
+      attachments: row.recalledAt ? [] : row.attachments?.map(chatAttachmentMetadata),
+      recalledAt: row.recalledAt?.toISOString(),
       sequence: row.sequence,
     },
     status: outgoing ? row.status : ("received" as const),
   };
+}
+
+export async function recallMessage(senderId: string, messageId: string) {
+  const key = { sender: senderId, messageId };
+  await mongoose.connection.transaction(async (session) => {
+    const row = await ChatMessageRecord.findOne(key).select("groupId recalledAt").session(session);
+    if (!row) throw new HttpError(404, "Không tìm thấy tin nhắn đã gửi của bạn.");
+    if (row.recalledAt) return;
+    if (row.groupId) {
+      const group = await getProjectChatGroup(row.groupId);
+      if (!group || group.deleted || group.archived || !group.members.includes(senderId))
+        throw new HttpError(403, "Kênh này hiện chỉ đọc hoặc bạn đã mất quyền truy cập.");
+      await lockWritableProject(group.projectId, senderId, session);
+      await ChatChannelPin.deleteMany({ groupId: row.groupId, ...key }, { session });
+    }
+    await ChatMessageRecord.updateMany(key, { $set: { body: "", recalledAt: new Date() } }, { session });
+  });
+  const rows = await ChatMessageRecord.find(key).lean<MessageRow[]>();
+  return rows.map((row) => storedMessage(row, senderId));
 }
 
 async function attachmentIdsForTarget(

@@ -2,41 +2,45 @@ import React, { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { styles } from "../../styles/app.ts";
+import { colors, tones } from "../../styles/theme.ts";
 import type { MainView } from "../../types/index.ts";
+import Icon from "./Icon.tsx";
 
 type BottomNavProps = {
   currentView: MainView;
-  onSelect: (view: "calendar" | "projects" | "messages" | "account") => void;
+  onSelect: (view: MainView) => void;
 };
 
 const navItems = [
-  ["calendar", "▦", "Lịch"],
-  ["projects", "◇", "Dự án"],
-  ["messages", "✉", "Tin nhắn"],
-  ["account", "◎", "Cá nhân"],
+  ["calendar", "calendar", "Lịch", "ochre"],
+  ["myTasks", "check-square", "Việc của tôi", "plum"],
+  ["projects", "layers", "Dự án", "leaf"],
+  ["messages", "message-circle", "Tin nhắn", "clay"],
+  ["account", "user", "Cá nhân", "plum"],
 ] as const;
 
 function BottomNav({ currentView, onSelect }: BottomNavProps) {
   return (
-    <View style={styles.bottomNav}>
-      {navItems.map(([view, icon, label]) => {
+    <View accessibilityRole="tablist" style={styles.bottomNav}>
+      {navItems.map(([view, icon, label, tone]) => {
         const active =
           currentView === view ||
           (view === "projects" && currentView === "project");
         return (
           <Pressable
             key={view}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={label}
             onPress={() => onSelect(view)}
-            style={[styles.navItem, active && styles.activeNavItem]}
+            style={({ pressed }) => [styles.navItem, pressed && styles.pressed]}
           >
             <View
-              style={[styles.navIconWrap, active && styles.navIconWrapActive]}
+              style={[styles.navIconWrap, active && { backgroundColor: tones[tone].paper }]}
             >
-              <Text style={[styles.navIcon, active && styles.navActive]}>
-                {icon}
-              </Text>
+              <Icon name={icon} size={19} color={active ? tones[tone].ink : colors.textSoft} />
             </View>
-            <Text style={[styles.navText, active && styles.navActive]}>
+            <Text style={[styles.navText, active && styles.navActive, active && { color: tones[tone].ink }]}>
               {label}
             </Text>
           </Pressable>

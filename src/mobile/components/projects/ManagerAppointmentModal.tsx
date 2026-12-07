@@ -64,8 +64,7 @@ export default function ManagerAppointmentModal({ controller }: Props) {
                 Bổ nhiệm {appoint?.name} làm Trưởng phòng
               </Text>
               <Text style={s.muted}>
-                Chọn dự án con. Người được bổ nhiệm sẽ có quyền quản lý task và
-                thành viên trong dự án đó.
+                Chọn dự án con mà người này đã tham gia. Trưởng phòng có thể quản lý task và thành viên trong dự án đó.
               </Text>
               {errorNotice}
               {appoint && children.map((child) => {

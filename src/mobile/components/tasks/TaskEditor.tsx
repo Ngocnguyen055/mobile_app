@@ -1,5 +1,7 @@
 import React, { memo, useEffect, useState } from "react";
 import {
+  Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -9,9 +11,13 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import type { SchedulePreview } from "../../../shared/taskSchedule.ts";
 
 import type { Project, Task, User } from "../../services/api.ts";
-import { roleLabels } from "../../domain/projectPolicy.ts";
+import { canManageTask, roleLabels } from "../../domain/projectPolicy.ts";
+import type { TaskDependencyDraft } from "../../domain/taskDependencies.ts";
+import type { TaskScheduleAction } from "../../domain/taskSchedule.ts";
 import { parseViDateTime } from "../../utils/calendar.ts";
 import NativeDateTimeField from "../ui/NativeDateTimeField.tsx";
 import { styles } from "../../styles/app.ts";
@@ -21,18 +27,25 @@ import {
   taskAssigneeRole,
 } from "../../utils/taskGroups.ts";
 import TextField from "../ui/TextField.tsx";
+import TaskDependenciesEditor from "./TaskDependenciesEditor.tsx";
+import TaskEditorScroll from "./TaskEditorScroll.tsx";
+import TaskScheduleReview from "./TaskScheduleReview.tsx";
 
 type TaskEditorProps = {
   project: Project;
   visible: boolean;
   saving: boolean;
   error: string;
+  scheduleChanged: boolean;
+  schedulePreview: SchedulePreview | null;
   editTask: Task | null;
   title: string;
   description: string;
   startsAt: string;
   dueAt: string;
   assigneeId: string;
+  tasks: ReadonlyMap<string, Task>;
+  dependencies: TaskDependencyDraft[];
   members: User[];
   currentUserId: string;
   onTitleChange: (value: string) => void;
@@ -40,8 +53,10 @@ type TaskEditorProps = {
   onStartsAtChange: (value: string) => void;
   onDueAtChange: (value: string) => void;
   onAssigneeChange: (value: string) => void;
+  onDependenciesChange: (value: TaskDependencyDraft[]) => void;
   onClose: () => void;
-  onSave: () => void;
+  onDismissPreview: () => void;
+  onSave: (action?: TaskScheduleAction) => void;
 };
 
 const parsedDateOrUndefined = (value: string) => {
@@ -57,12 +72,16 @@ function TaskEditor({
   visible,
   saving,
   error,
+  scheduleChanged,
+  schedulePreview,
   editTask,
   title,
   description,
   startsAt,
   dueAt,
   assigneeId,
+  tasks,
+  dependencies,
   members,
   currentUserId,
   onTitleChange,
@@ -70,11 +89,23 @@ function TaskEditor({
   onStartsAtChange,
   onDueAtChange,
   onAssigneeChange,
+  onDependenciesChange,
   onClose,
+  onDismissPreview,
   onSave,
 }: TaskEditorProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [editingDependency, setEditingDependency] = useState(false);
+  const [editingSchedule, setEditingSchedule] = useState(false);
+  const [scheduleFocus, setScheduleFocus] = useState<string | null>(null);
+  const canAddDependencies = canManageTask(project, editTask ?? { assignee: assigneeId });
+  const saveDisabled =
+    saving || editingSchedule || !title.trim() || (schedulePreview ? !schedulePreview.token : !canAddDependencies && dependencies.length > 0);
+  const focusSchedule = (focus: string | null) => { setEditingSchedule(false); setScheduleFocus(focus); };
+  const close = schedulePreview ? (scheduleFocus ? () => focusSchedule(null) : onDismissPreview) : onClose;
+  const action = schedulePreview ? (schedulePreview.moves.length ? "Áp dụng đổi lịch" : "Lưu thay đổi")
+    : editTask ? (scheduleChanged ? "Xem tác động" : "Lưu thay đổi") : "Xác nhận tạo task";
   const selectedAssignee = members.find((member) => member._id === assigneeId);
   const orderedMembers = orderTaskAssignees(
     project,
@@ -88,6 +119,10 @@ function TaskEditor({
     setPickerOpen(false);
     setSearch("");
   }, [visible, editTask?._id]);
+  useEffect(() => {
+    setEditingSchedule(false);
+    if (!schedulePreview) setScheduleFocus(null);
+  }, [schedulePreview]);
 
   const selectAssignee = (id: string) => {
     onAssigneeChange(id);
@@ -95,12 +130,22 @@ function TaskEditor({
     setSearch("");
   };
 
+  const save = () => {
+    Keyboard.dismiss();
+    const count = schedulePreview?.conflicts.length ?? 0;
+    if (!count) { onSave(); return; }
+    Alert.alert(`${count} khoảng trùng giờ`, "Bạn có thể giữ lịch nếu các việc làm xen kẽ được.", [
+      { text: "Xem các khoảng trùng", onPress: () => focusSchedule("overlaps") },
+      { text: "Giữ lịch và áp dụng", onPress: () => onSave({ acceptConflicts: true }) },
+    ], { cancelable: true });
+  };
+
   return (
     <Modal
       transparent
       animationType="slide"
       visible={visible}
-      onRequestClose={onClose}
+      onRequestClose={() => { if (!saving) close(); }}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -108,7 +153,7 @@ function TaskEditor({
       >
         <Pressable
           disabled={saving}
-          onPress={onClose}
+          onPress={close}
           style={styles.modalDismissArea}
         />
         <View style={styles.taskEditorSheet}>
@@ -116,27 +161,25 @@ function TaskEditor({
           <View style={styles.createProjectHeader}>
             <View style={styles.modalTitleCopy}>
               <Text style={styles.heading}>
-                {editTask ? "Sửa công việc" : "Tạo task mới"}
+                {schedulePreview ? (scheduleFocus === "overlaps" ? "Khoảng trùng giờ" : scheduleFocus ? "Chi tiết đổi lịch" : "Tác động khi đổi lịch") : editTask ? "Sửa công việc" : "Tạo task mới"}
               </Text>
-              <Text style={styles.muted}>
-                Điền thông tin và chọn người phụ trách công việc.
-              </Text>
+              {!schedulePreview && <Text style={styles.muted}>Điền thông tin và chọn người phụ trách công việc.</Text>}
             </View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Đóng"
               disabled={saving}
-              onPress={onClose}
+              onPress={close}
               style={styles.modalCloseButton}
             >
               <Text style={styles.modalCloseText}>×</Text>
             </Pressable>
           </View>
           {!!error && <Text style={styles.error}>{error}</Text>}
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.taskEditorContent}
-          >
+          <TaskEditorScroll key={schedulePreview ? `schedule:${scheduleFocus ?? "diagram"}` : editTask?._id ?? "new"}>
+            {schedulePreview ? <TaskScheduleReview preview={schedulePreview} members={members} saving={saving}
+              focus={scheduleFocus} onFocus={(focus) => { if (!saving) focusSchedule(focus); }} onEditRoot={onDismissPreview}
+              onEditingChange={setEditingSchedule} onVerify={(overrides) => onSave({ overrides })} /> : <>
             <Text style={styles.fieldLabel}>Tên công việc</Text>
             <TextField
               value={title}
@@ -365,37 +408,51 @@ function TaskEditor({
                 </View>
               )}
             </View>
-            <View style={styles.modalActions}>
-              <Pressable
+            {visible && (canAddDependencies || dependencies.length > 0) && (
+              <TaskDependenciesEditor
+                key={editTask?._id ?? "new"}
+                tasks={tasks}
+                taskId={editTask?._id}
+                value={dependencies}
                 disabled={saving}
-                onPress={onClose}
-                style={[
-                  styles.modalActionButton,
-                  styles.modalCancelButton,
-                  saving && styles.disabled,
-                ]}
-              >
-                <Text style={styles.modalCancelText}>Hủy</Text>
-              </Pressable>
-              <Pressable
-                disabled={saving || !title.trim()}
-                onPress={onSave}
-                style={[
-                  styles.modalActionButton,
-                  styles.modalCreateButton,
-                  (saving || !title.trim()) && styles.disabled,
-                ]}
-              >
-                <Text style={styles.buttonText}>
-                  {saving
-                    ? "Đang lưu…"
-                    : editTask
-                      ? "Lưu thay đổi"
-                      : "Tạo task"}
-                </Text>
-              </Pressable>
-            </View>
-          </ScrollView>
+                canAdd={canAddDependencies}
+                onChange={onDependenciesChange}
+                onEditingChange={setEditingDependency}
+              />
+            )}
+            </>}
+          </TaskEditorScroll>
+          {!!schedulePreview?.issues.length && <Text accessibilityLiveRegion="polite" style={styles.taskScheduleError}>
+            Cần sửa {schedulePreview.issues.length} lỗi lịch trước khi áp dụng.
+          </Text>}
+          <SafeAreaView edges={["bottom"]} style={[styles.modalActions, styles.taskEditorFooter]}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={saving}
+              onPress={close}
+              style={[
+                styles.modalActionButton,
+                styles.modalCancelButton,
+                saving && styles.disabled,
+              ]}
+            >
+              <Text style={styles.modalCancelText}>{schedulePreview ? (scheduleFocus ? "Về sơ đồ" : "Sửa việc gốc") : "Hủy"}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={saveDisabled || editingDependency}
+              onPress={save}
+              style={[
+                styles.modalActionButton,
+                styles.modalCreateButton,
+                (saveDisabled || editingDependency) && styles.disabled,
+              ]}
+            >
+              <Text style={styles.buttonText}>
+                {saving ? (scheduleChanged && !schedulePreview ? "Đang tính…" : "Đang lưu…") : action}
+              </Text>
+            </Pressable>
+          </SafeAreaView>
         </View>
       </KeyboardAvoidingView>
     </Modal>

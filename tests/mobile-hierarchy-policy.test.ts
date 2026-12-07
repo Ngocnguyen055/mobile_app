@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Project, Task } from "../src/mobile/services/api.ts";
 import {
   canChangeTaskStatus,
+  canCreateTask,
   canManageTask,
   effectiveTaskStatus,
   managedProjectsForMember,
@@ -47,6 +48,7 @@ describe("mobile hierarchical project policy", () => {
       myRole: "MEMBER",
       permissions: { ...project.permissions, manageTasks: true },
     };
+    expect(canCreateTask(independent)).toBe(false);
     expect(canManageTask(independent, task)).toBe(false);
     expect(canChangeTaskStatus(independent, task, "a")).toBe(true);
     expect(canChangeTaskStatus(independent, task, "b")).toBe(false);
@@ -57,6 +59,8 @@ describe("mobile hierarchical project policy", () => {
       myRole: "OWNER",
       permissions: { ...independent.permissions, manageProject: true },
     };
+    expect(canCreateTask(owner)).toBe(true);
+    expect(canCreateTask({ ...owner, archived: true })).toBe(false);
     expect(canManageTask(owner, task)).toBe(true);
     expect(canManageTask({ ...owner, archived: true }, task)).toBe(false);
     expect(canChangeTaskStatus(owner, task, "b")).toBe(true);

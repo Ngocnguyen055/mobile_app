@@ -1,12 +1,32 @@
-import type { ChatAttachment, ChatGroup, StoredMessage } from "../../domain/chat.ts";
+import type { ChannelPin, ChatAttachment, ChatGroup, ChatMessage, StoredMessage } from "../../domain/chat.ts";
 import type { ChatContact } from "../../types/api.ts";
 import { API_URL, api, json } from "./client.ts";
+import { uploadAttachments, type UploadFile } from "./upload.ts";
+
+export const requestChannelCall = (channelId: string) =>
+  api<{ url: string; token: string }>(`/chat/groups/${channelId}/call-token`, json("POST"));
+
+const channelPinsPath = (channel: ChatGroup) =>
+  `/projects/${channel.projectId}/chat-groups/${channel.id}/pins`;
+
+export const loadChannelPins = (channel: ChatGroup) =>
+  api<ChannelPin[]>(channelPinsPath(channel));
+
+export const setChannelPin = (
+  channel: ChatGroup,
+  message: Pick<ChatMessage, "messageId" | "senderId">,
+  pinned: boolean,
+) => api<string>(
+  `${channelPinsPath(channel)}/${message.messageId}/${message.senderId}`,
+  json(pinned ? "PUT" : "DELETE"),
+);
 export async function loadChatContacts(): Promise<ChatContact[]> {
   return api<ChatContact[]>("/contacts");
 }
-export async function searchChatUsers(email: string): Promise<ChatContact[]> {
+export async function searchChatUsers(email: string, signal?: AbortSignal): Promise<ChatContact[]> {
   return api<ChatContact[]>(
     `/users/search?email=${encodeURIComponent(email.trim())}`,
+    { signal },
   );
 }
 export async function loadChatUser(userId: string): Promise<ChatContact> {
@@ -21,44 +41,17 @@ export async function setChatUserBlocked(userId: string, blocked: boolean) {
     json(blocked ? "POST" : "DELETE"),
   );
 }
-export type ChatUploadFile = {
-  uri: string;
-  name: string;
-  mimeType?: string | null;
-};
-export async function uploadChatAttachments(
+export function uploadChatAttachments(
   receiverId: string,
-  files: ChatUploadFile[],
-): Promise<ChatAttachment[]> {
-  const form = new FormData();
-  form.append("receiverId", receiverId);
-  for (const file of files)
-    form.append("files", {
-      uri: file.uri,
-      name: file.name,
-      type: file.mimeType || "application/octet-stream",
-    } as unknown as Blob);
-  return api<ChatAttachment[]>("/chat/attachments", {
-    method: "POST",
-    body: form,
-  });
+  files: UploadFile[],
+) {
+  return uploadAttachments<ChatAttachment[]>("/chat/attachments", { receiverId }, files);
 }
-export async function uploadGroupChatAttachments(
+export function uploadGroupChatAttachments(
   groupId: string,
-  files: ChatUploadFile[],
-): Promise<ChatAttachment[]> {
-  const form = new FormData();
-  form.append("groupId", groupId);
-  for (const file of files)
-    form.append("files", {
-      uri: file.uri,
-      name: file.name,
-      type: file.mimeType || "application/octet-stream",
-    } as unknown as Blob);
-  return api<ChatAttachment[]>("/chat/attachments", {
-    method: "POST",
-    body: form,
-  });
+  files: UploadFile[],
+) {
+  return uploadAttachments<ChatAttachment[]>("/chat/attachments", { groupId }, files);
 }
 export const chatAttachmentUrl = (attachmentId: string) =>
   `${API_URL}/chat/attachments/${encodeURIComponent(attachmentId)}`;
@@ -135,3 +128,5 @@ export async function deleteStoredDirectConversation(userId: string) {
     json("DELETE"),
   );
 }
+export const recallStoredMessage = (messageId: string) =>
+  api<StoredMessage[]>(`/chat/messages/${encodeURIComponent(messageId)}`, json("DELETE"));

@@ -36,6 +36,12 @@ const query = (value: unknown) => ({
 });
 let server: ReturnType<ReturnType<typeof createApi>["listen"]>;
 let base: string;
+const post = (path: string, body: unknown) =>
+  fetch(base + path, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 const patch = (path: string, body: unknown) =>
   fetch(base + path, {
     method: "PATCH",
@@ -83,6 +89,50 @@ beforeEach(async () => {
 afterEach(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
   vi.restoreAllMocks();
+});
+
+describe("personal calendar reads", () => {
+  it("queries the signed-in user's tasks in accessible projects across a date range", async () => {
+    const secondProject = "200000000000000000000002";
+    vi.mocked(access.accessibleProjectIds).mockResolvedValue([projectId, secondProject]);
+    const taskRow = {
+      _id: recordId,
+      assignee: userId,
+      title: "Work through the requested dates",
+      project: { _id: secondProject, name: "Second project", archived: false },
+    };
+    const taskQuery = {
+      sort: vi.fn().mockReturnThis(),
+      populate: vi.fn().mockReturnThis(),
+      select: vi.fn().mockResolvedValue([taskRow]),
+    };
+    const findTasks = vi.spyOn(Task, "find").mockReturnValue(taskQuery as never);
+    vi.spyOn(Event, "find").mockReturnValue({
+      sort: vi.fn().mockReturnThis(),
+      populate: vi.fn().mockReturnThis(),
+      select: vi.fn().mockResolvedValue([]),
+    } as never);
+
+    const from = new Date("2026-12-03T17:00:00Z");
+    const to = new Date("2026-12-04T17:00:00Z");
+    const query = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
+    const response = await fetch(`${base}/calendar?${query}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ tasks: [taskRow], events: [] });
+    const points = { $ne: null, $gte: from, $lt: to };
+    expect(findTasks).toHaveBeenCalledWith({
+      project: { $in: [projectId, secondProject] },
+      assignee: userId,
+      $or: [
+        { dueAt: points },
+        { dueAt: null, startsAt: points },
+        { startsAt: { $ne: null, $lt: to }, dueAt: { $gte: to } },
+      ],
+    });
+    expect(taskQuery.populate).toHaveBeenCalledWith("project", "name archived");
+  });
 });
 
 describe("project writes from employees", () => {
@@ -165,7 +215,7 @@ describe("project writes from employees", () => {
     );
     expect(update).toHaveBeenCalledWith(
       { _id: recordId, project: projectId, version: 3 },
-      { $set: { status: "doing" }, $inc: { version: 1 } },
+      { $set: { status: "doing", startedAt: expect.any(Date), completedAt: null }, $inc: { version: 1 } },
       { new: true, session },
     );
     expect(notifications.emitNotification).toHaveBeenCalledExactlyOnceWith(
@@ -240,7 +290,11 @@ describe("project writes from employees", () => {
         assignee,
         version: 3,
       });
-      vi.spyOn(Task, "findOne").mockReturnValue(query(task) as never);
+      vi.spyOn(Task, "findOne").mockImplementation((filter) =>
+        filter && "dependencies.predecessorId" in filter
+          ? { select: () => query(null) } as never
+          : query(task) as never,
+      );
       const update = vi.spyOn(Task, "findOneAndUpdate").mockResolvedValue(task);
       const deletion = vi.spyOn(Task, "deleteOne").mockResolvedValue({
         acknowledged: true,
@@ -266,4 +320,42 @@ describe("project writes from employees", () => {
     },
   );
 
+});
+
+describe("calendar project deadline milestones", () => {
+  const begins = "2026-12-07T02:00:00.000Z";
+  const input = {
+    title: "Nộp báo cáo", kind: "project_deadline", startsAt: begins,
+    endsAt: "2026-12-07T03:00:00.000Z", reminderOffsets: [3600000], allDay: false,
+  };
+
+  it("requires a project and a specific deadline time", async () => {
+    const rejected = await post("/events", input);
+    const allDay = await post("/events", { ...input, allDay: true, projectId });
+    expect(rejected.status).toBe(400);
+    expect(allDay.status).toBe(400);
+  });
+
+  it("stores a point in time under the project for a manager, while employees cannot create it", async () => {
+    const create = vi.spyOn(Event, "create").mockImplementation(async (documents: unknown) => {
+      const [data] = documents as Array<ConstructorParameters<typeof Event>[0]>;
+      return [new Event({ ...data, _id: recordId })] as never;
+    });
+    vi.spyOn(Event.prototype, "populate").mockResolvedValue(undefined as never);
+    const denied = await post("/events", { ...input, projectId });
+    expect(denied.status).toBe(403);
+    expect(create).not.toHaveBeenCalled();
+
+    scope.role = "MANAGER";
+    scope.permissions = access.permissionsForProject("hierarchical", true, "MANAGER");
+    const saved = await post("/events", { ...input, projectId });
+    expect(saved.status).toBe(201);
+    expect(await saved.json()).toMatchObject({
+      project: projectId,
+      kind: "project_deadline",
+      startsAt: begins,
+      endsAt: new Date(Date.parse(begins) + 1).toISOString(),
+      reminderOffsets: [3600000],
+    });
+  });
 });

@@ -4,23 +4,26 @@ import {
   View
 } from "react-native";
 import { styles as s } from "../../styles/projectManagement.ts";
+import { colors } from "../../styles/theme.ts";
 import type { User } from "../../types/api.ts";
 
 export function Action({
   title,
   onPress,
   disabled = false,
+  danger = false,
 }: {
   title: string;
   onPress: () => void;
   disabled?: boolean;
+  danger?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      style={[s.button, disabled && s.disabled]}
+      style={[s.button, danger && { backgroundColor: colors.dangerDark }, disabled && s.disabled]}
     >
       <Text style={s.buttonText}>{title}</Text>
     </Pressable>

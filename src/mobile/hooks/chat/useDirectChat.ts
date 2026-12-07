@@ -39,14 +39,16 @@ export function useDirectChat({
     setChatContactsLoading,
     setChatContactsReady,
     chatSearch,
+    setChatSearch,
     setChatSearchResults,
-    setChatSearching,
+    setChatSearchStatus,
+    chatSearchRequest,
     blockedUserIds,
     setBlockedUserIds,
     setDirectContact,
     setDirectMessages,
     directMessageBody,
-    setDirectMessageBody,
+    clearDirectDraft,
     setDirectOpening,
     setDirectSending,
     directUploading,
@@ -69,10 +71,8 @@ export function useDirectChat({
 
   const closeDirectConversation = () => {
     directOpenRequest.current += 1;
-    directContactRef.current = null;
     setDirectContact(null);
     setDirectMessages([]);
-    setDirectMessageBody("");
     setDirectOpening(false);
     setDirectInfoVisible(false);
   };
@@ -171,15 +171,29 @@ export function useDirectChat({
     }
   };
 
+  const changeChatSearch = (value: string) => {
+    chatSearchRequest.current?.abort();
+    chatSearchRequest.current = null;
+    setChatSearch(value);
+    setChatSearchResults([]);
+    setChatSearchStatus("idle");
+  };
+
   const searchDirectUsers = async () => {
     const query = chatSearch.trim();
-    if (query.length < 3)
-      throw new Error("Nhập ít nhất 3 ký tự trong email cần tìm.");
-    setChatSearching(true);
+    if (query.length < 3 || chatSearchRequest.current) return;
+    const request = new AbortController();
+    chatSearchRequest.current = request;
+    setChatSearchStatus("loading");
     try {
-      setChatSearchResults(await searchChatUsers(query));
+      const results = await searchChatUsers(query, request.signal);
+      if (chatSearchRequest.current !== request) return;
+      setChatSearchResults(results);
+      setChatSearchStatus("results");
+    } catch {
+      if (chatSearchRequest.current === request) setChatSearchStatus("error");
     } finally {
-      setChatSearching(false);
+      if (chatSearchRequest.current === request) chatSearchRequest.current = null;
     }
   };
 
@@ -188,8 +202,6 @@ export function useDirectChat({
     if (!local) throw new Error("Chat cá nhân chưa được khởi tạo.");
     await rememberChatContact(contact);
     const request = ++directOpenRequest.current;
-    if (directContactRef.current?.id !== contact.id) setDirectMessageBody("");
-    directContactRef.current = contact;
     setDirectContact(contact);
     setDirectOpening(true);
     try {
@@ -271,7 +283,7 @@ export function useDirectChat({
     setDirectSending(true);
     try {
       await queueDirectMessage(contact, body);
-      if (directContactRef.current?.id === contact.id) setDirectMessageBody("");
+      clearDirectDraft(contact.id, directMessageBody);
     } finally {
       try {
         await refreshDirectHistory(contact.id);
@@ -330,6 +342,7 @@ export function useDirectChat({
     setChatContacts((current) =>
       current.filter((item) => item.id !== contact.id),
     );
+    clearDirectDraft(contact.id);
     if (directContactRef.current?.id === contact.id) closeDirectConversation();
   };
 
@@ -360,7 +373,7 @@ export function useDirectChat({
         onPress: () => confirmChangeDirectBlock(contact),
       },
       { text: "Hủy", style: "cancel" },
-    ]);
+    ], { cancelable: true });
   };
 
   const pickAndSendDirectAttachments = async () => {
@@ -400,6 +413,7 @@ export function useDirectChat({
     closeDirectConversation,
     loadDirectConversations,
     searchDirectUsers,
+    changeChatSearch,
     openDirectConversation,
     sendDirectMessage,
     confirmChangeDirectBlock,

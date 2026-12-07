@@ -2,12 +2,17 @@ import {
   useState,
   type MutableRefObject
 } from "react";
+import { Alert } from "react-native";
 import type { ScrollView } from "react-native";
-import { patchTask, postTask, removeTask } from "../services/api.ts";
+import { taskDependencyBlockedCode } from "../../shared/taskDependencyProgress.ts";
+import type { ScheduleOverride, SchedulePreview } from "../../shared/taskSchedule.ts";
+import { ApiError, patchTask, postTask, previewTaskSchedule, removeTask } from "../services/api.ts";
 import { useTaskFocus } from "./useTaskFocus.ts";
 
 import { calendarProjectId } from "../domain/calendarPolicy.ts";
-import { canChangeTaskStatus, canManageTask } from "../domain/projectPolicy.ts";
+import { canChangeTaskStatus, canCreateTask, canManageTask } from "../domain/projectPolicy.ts";
+import { parseTaskDependencies, type TaskDependencyDraft } from "../domain/taskDependencies.ts";
+import type { TaskScheduleAction } from "../domain/taskSchedule.ts";
 import {
   cancelReminder,
   syncReminder,
@@ -15,6 +20,7 @@ import {
 } from "../services/local.ts";
 import type { Project, Task, User } from "../types/api.ts";
 import type { ProjectTab } from "../types/index.ts";
+import type { ProjectTaskView, ProjectWorkFilter } from "../utils/projectWork.ts";
 import {
   formatViDate,
   parseViDateTime,
@@ -67,8 +73,13 @@ export function useTasks({
   );
   const [taskDue, setTaskDue] = useState(() => defaultTaskRange().dueAt);
   const [taskAssignee, setTaskAssignee] = useState("");
+  const [taskDependencies, setTaskDependencies] = useState<TaskDependencyDraft[]>([]);
   const [taskEditorVisible, setTaskEditorVisible] = useState(false);
   const [taskSaving, setTaskSaving] = useState(false);
+  const [schedulePreview, setSchedulePreview] = useState<SchedulePreview | null>(null);
+  const [scheduleOverrides, setScheduleOverrides] = useState<ScheduleOverride[]>([]);
+  const [taskView, setTaskView] = useState<ProjectTaskView>("board");
+  const [workFilter, setWorkFilter] = useState<ProjectWorkFilter>("all");
   const [expandedTaskGroups, setExpandedTaskGroups] = useState<
     Record<string, boolean>
   >({});
@@ -82,6 +93,18 @@ export function useTasks({
     onTaskLayout,
   } = useTaskFocus(contentScroll);
 
+  const originalStart = editTask?.startsAt ? toViDateTimeInput(editTask.startsAt) : "";
+  const originalDue = editTask?.dueAt ? toViDateTimeInput(editTask.dueAt) : "";
+  const previousDependencies = editTask?.dependencies ?? [];
+  const dependenciesChanged = taskDependencies.length !== previousDependencies.length ||
+    taskDependencies.some((link, index) => {
+      const previous = previousDependencies[index];
+      return !previous || link.predecessorId !== previous.predecessorId || link.type !== previous.type ||
+        Number(link.lagMinutes.trim().replace(/^−/, "-")) !== (previous.lagMinutes ?? 0);
+    });
+  const taskScheduleChanged = !!editTask && (dependenciesChanged || taskStartsAt !== originalStart || taskDue !== originalDue ||
+    taskAssignee !== userIdOf(editTask.assignee) || scheduleOverrides.length > 0);
+
   const resetTaskForm = (selectedDay?: Date) => {
     const range = defaultTaskRange(selectedDay);
     setEditTask(null);
@@ -90,22 +113,41 @@ export function useTasks({
     setTaskStartsAt(range.startsAt);
     setTaskDue(range.dueAt);
     setTaskAssignee("");
+    setTaskDependencies([]);
+    setSchedulePreview(null);
+    setScheduleOverrides([]);
   };
 
   const resetTaskWorkspace = () => {
     resetTaskForm();
     setTaskEditorVisible(false);
     setTaskSaving(false);
+    setTaskView("board");
+    setWorkFilter("all");
     setExpandedTaskGroups({});
     clearFocus();
     resetFocusLayout();
   };
 
-  const beginNewTask = () => {
-    resetTaskForm();
+  const beginNewTask = (prefill?: Pick<Task, "title" | "description">, selectedDay?: Date) => {
+    if (!project || !canCreateTask(project)) return;
+    resetTaskForm(selectedDay);
+    if (prefill) {
+      setTaskTitle(prefill.title);
+      setTaskDescription(prefill.description);
+    }
     onError("");
     clearFocus();
+    onTabChange("tasks");
     setTaskEditorVisible(true);
+  };
+
+  const openTaskBoard = (filter: ProjectWorkFilter = "all") => {
+    clearFocus();
+    resetFocusLayout();
+    setTaskView("board");
+    setWorkFilter(filter);
+    onTabChange("tasks");
   };
 
   const closeTaskEditor = () => {
@@ -115,30 +157,46 @@ export function useTasks({
     onError("");
   };
 
-  const saveTask = async () => {
-    if (!project) return;
+  const saveTask = async (action?: TaskScheduleAction) => {
+    if (!project || taskSaving) return;
     const canSave = editTask
       ? canManageTask(project, editTask)
-      : !project.archived && project.permissions.manageTasks;
+      : canCreateTask(project);
     if (!canSave) throw new Error("Bạn không có quyền lưu công việc này.");
     if (!taskTitle.trim())
       throw new Error("Tên công việc không được để trống.");
-    const startsAt = parseViDateTime(taskStartsAt);
-    const dueAt = parseViDateTime(taskDue);
-    if (dueAt.getTime() <= startsAt.getTime())
+    const startsAt = editTask && taskStartsAt === originalStart ? editTask.startsAt : parseViDateTime(taskStartsAt).toISOString();
+    const dueAt = editTask && taskDue === originalDue ? editTask.dueAt : parseViDateTime(taskDue).toISOString();
+    if (startsAt && dueAt && Date.parse(dueAt) <= Date.parse(startsAt))
       throw new Error("Thời gian kết thúc phải sau thời gian bắt đầu.");
+    const dependencies = parseTaskDependencies(taskDependencies);
     const data = {
       title: taskTitle.trim(),
       description: taskDescription.trim(),
       assignee: taskAssignee || null,
-      startsAt: startsAt.toISOString(),
-      dueAt: dueAt.toISOString(),
+      ...(dependenciesChanged ? { dependencies } : {}),
+    };
+    const patch = {
+      ...data,
+      ...(taskStartsAt !== originalStart && { startsAt: startsAt ?? undefined }),
+      ...(taskDue !== originalDue && { dueAt: dueAt ?? undefined }),
     };
     setTaskSaving(true);
     try {
+      if (editTask && (action?.overrides || (taskScheduleChanged && !schedulePreview))) {
+        const result = await previewTaskSchedule(project._id, editTask._id, {
+          ...patch, version: editTask.version, overrides: action?.overrides ?? scheduleOverrides,
+        });
+        setScheduleOverrides(result.overrides);
+        setSchedulePreview(result);
+        onError("");
+        return;
+      }
+      if (schedulePreview && !schedulePreview.token) return;
       const saved = editTask
-        ? await patchTask(project._id, editTask._id, { ...data, version: editTask.version })
-        : await postTask(project._id, data);
+        ? await patchTask(project._id, editTask._id, { ...patch, version: editTask.version, scheduleToken: schedulePreview?.token ?? undefined,
+          overrides: schedulePreview?.overrides, acceptScheduleConflicts: action?.acceptConflicts })
+        : await postTask(project._id, { ...data, startsAt: startsAt!, dueAt: dueAt! });
       resetTaskForm();
       setTaskEditorVisible(false);
       let reminderWarning = "";
@@ -146,6 +204,9 @@ export function useTasks({
         if (userIdOf(saved.assignee) === currentUserId)
           await syncReminder(saved, reminderOffsets);
         else await cancelReminder(saved._id);
+        for (const move of schedulePreview?.moves ?? []) {
+          if (move.assigneeId === currentUserId) await syncReminder({ _id: move.taskId, title: move.title, status: "todo", project: project._id, dueAt: move.after.dueAt }, reminderOffsets);
+        }
       } catch (caught) {
         reminderWarning = `Task đã lưu nhưng chưa cập nhật được nhắc hẹn: ${String(caught)}`;
       }
@@ -154,20 +215,15 @@ export function useTasks({
         onReloadCalendar(),
       ]);
       if (reminderWarning) onError(reminderWarning);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) setSchedulePreview(null);
+      throw error;
     } finally {
       setTaskSaving(false);
     }
   };
 
   const selectTask = (task: Task) => {
-    const startsAt = task.startsAt
-      ? new Date(task.startsAt)
-      : task.dueAt
-        ? new Date(new Date(task.dueAt).getTime() - 60 * 60 * 1000)
-        : new Date();
-    const dueAt = task.dueAt
-      ? new Date(task.dueAt)
-      : new Date(startsAt.getTime() + 60 * 60 * 1000);
     const taskProject = projectRef.current;
     if (!taskProject || !canManageTask(taskProject, task)) {
       void openTaskInList(task).catch((error) => onError(String(error)));
@@ -176,9 +232,15 @@ export function useTasks({
     setEditTask(task);
     setTaskTitle(task.title);
     setTaskDescription(task.description);
-    setTaskStartsAt(toViDateTimeInput(startsAt));
-    setTaskDue(toViDateTimeInput(dueAt));
+    setTaskStartsAt(task.startsAt ? toViDateTimeInput(task.startsAt) : "");
+    setTaskDue(task.dueAt ? toViDateTimeInput(task.dueAt) : "");
+    setSchedulePreview(null);
+    setScheduleOverrides([]);
     setTaskAssignee(userIdOf(task.assignee));
+    setTaskDependencies((task.dependencies ?? []).map((dependency) => ({
+      ...dependency,
+      lagMinutes: dependency.lagMinutes ? String(dependency.lagMinutes) : "",
+    })));
     onTabChange("tasks");
     onError("");
     clearFocus();
@@ -193,6 +255,9 @@ export function useTasks({
     resetTaskForm();
     setTaskEditorVisible(false);
     clearFocus();
+    if (taskView !== "people" || workFilter !== "all") resetFocusLayout();
+    setTaskView("people");
+    setWorkFilter("all");
     focusTask(task._id, groupKey);
     setExpandedTaskGroups((current) => ({ ...current, [groupKey]: true }));
     onError("");
@@ -210,7 +275,15 @@ export function useTasks({
     if (!project) return;
     if (!currentUserId || !canChangeTaskStatus(project, task, currentUserId))
       throw new Error("Bạn không có quyền cập nhật trạng thái công việc này.");
-    const saved = await patchTask(project._id, task._id, { status, version: task.version });
+    const saved = await patchTask(project._id, task._id, { status, version: task.version }).catch((error: unknown) => {
+      if (!(error instanceof ApiError) || error.code !== taskDependencyBlockedCode) throw error;
+      Alert.alert(status === "done" ? "Chưa thể hoàn thành" : "Chưa thể bắt đầu", error.message);
+      return null;
+    });
+    if (!saved) {
+      await onReloadProject(project._id, false);
+      return;
+    }
     try {
       if (userIdOf(saved.assignee) === currentUserId)
         await syncReminder(saved, reminderOffsets);
@@ -256,8 +329,18 @@ export function useTasks({
     setTaskDue,
     taskAssignee,
     setTaskAssignee,
+    taskDependencies,
+    setTaskDependencies,
     taskEditorVisible,
     taskSaving,
+    taskScheduleChanged,
+    schedulePreview,
+    dismissSchedulePreview: () => { setSchedulePreview(null); onError(""); },
+    taskView,
+    setTaskView,
+    workFilter,
+    setWorkFilter,
+    openTaskBoard,
     expandedTaskGroups,
     setExpandedTaskGroups,
     focusedTaskId,

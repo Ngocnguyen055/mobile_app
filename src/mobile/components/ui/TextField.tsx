@@ -1,7 +1,8 @@
 import React from "react";
-import { TextInput } from "react-native";
+import { TextInput, type TextInputProps } from "react-native";
 
 import { styles } from "../../styles/app.ts";
+import { colors } from "../../styles/theme.ts";
 
 type TextFieldProps = {
   value: string;
@@ -9,6 +10,8 @@ type TextFieldProps = {
   placeholder: string;
   multiline?: boolean;
   editable?: boolean;
+  label?: string;
+  inputMode?: TextInputProps["inputMode"];
 };
 
 export default function TextField({
@@ -17,18 +20,22 @@ export default function TextField({
   placeholder,
   multiline = false,
   editable = true,
+  label,
+  inputMode,
 }: TextFieldProps) {
   return (
     <TextInput
       style={[styles.input, multiline && styles.multiline]}
+      accessibilityLabel={label ?? placeholder}
       value={value}
       onChangeText={onChangeText}
       placeholder={placeholder}
-      placeholderTextColor="#64748b"
+      placeholderTextColor={colors.textSoft}
       multiline={multiline}
       textAlignVertical={multiline ? "top" : "center"}
       autoCapitalize="sentences"
       editable={editable}
+      inputMode={inputMode}
     />
   );
 }

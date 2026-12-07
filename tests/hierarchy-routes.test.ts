@@ -7,7 +7,7 @@ import mongoose, { type ClientSession } from "mongoose";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { Project, ProjectMember, Task, User } from "../src/api/models.ts";
+import { Project, ProjectInvitation, ProjectMember, Task, User } from "../src/api/models.ts";
 import * as accessModule from "../src/api/projectAccess.ts";
 import * as notifications from "../src/api/notifications.ts";
 import { installProjectRoutes } from "../src/api/projectRoutes.ts";
@@ -151,19 +151,19 @@ describe("project hierarchy mutations", () => {
     );
 
     const response = await patch(
-      `/projects/${childId}/members`,
-      { userId: manager, version: 4 },
+      `/projects/${childId}/invitations`,
+      { userId: manager },
       "POST",
     );
 
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toEqual({
-      error: "Thành viên này đã có trong dự án",
+      error: "Người này đã là thành viên dự án.",
     });
     expect(ProjectMember.updateOne).not.toHaveBeenCalled();
   });
 
-  it("manager cannot add someone outside root membership", async () => {
+  it("manager cannot invite someone outside root membership to a child", async () => {
     current.role = "MANAGER";
     current.permissions = accessModule.permissionsForProject(
       "hierarchical",
@@ -181,14 +181,15 @@ describe("project hierarchy mutations", () => {
       ) as unknown as ReturnType<typeof User.findOne>,
     );
     const response = await patch(
-      `/projects/${childId}/members`,
+      `/projects/${childId}/invitations`,
       { userId: outsider },
       "POST",
     );
     expect(response.status).toBe(400);
     expect(ProjectMember.updateOne).not.toHaveBeenCalled();
   });
-  it("lets the director appoint a root member as child manager", async () => {
+  it("lets the director appoint a member of the child as its manager", async () => {
+    current.project.members.push(new mongoose.Types.ObjectId(employee));
     const response = await patch(
       `/projects/${childId}/manager`,
       { userId: employee, version: 4 },
@@ -231,7 +232,7 @@ describe("project hierarchy mutations", () => {
       { session },
     );
   });
-  it("lets a child manager add a registered user to the root project", async () => {
+  it("lets a child manager invite a registered user to the root without granting membership", async () => {
     current.project = current.root;
     current.role = "MANAGER";
     current.permissions = accessModule.permissionsForProject(
@@ -250,18 +251,19 @@ describe("project hierarchy mutations", () => {
       ) as unknown as ReturnType<typeof User.findOne>,
     );
 
+    const invite = new ProjectInvitation({ project: rootId, recipient: outsider, invitedBy: director, expiresAt: new Date() });
+    vi.spyOn(ProjectInvitation, "findOne").mockReturnValue(query(null) as never);
+    vi.spyOn(ProjectInvitation, "deleteOne").mockResolvedValue({ acknowledged: true, deletedCount: 0 });
+    const create = vi.spyOn(ProjectInvitation, "create").mockResolvedValue([invite] as never);
     const response = await patch(
-      `/projects/${rootId}/members`,
-      { email: "out@example.test" },
+      `/projects/${rootId}/invitations`,
+      { userId: outsider },
       "POST",
     );
 
-    expect(response.status).toBe(200);
-    expect(ProjectMember.updateOne).toHaveBeenCalledWith(
-      { project: current.root._id, user: outsider },
-      { $set: { role: "EMPLOYEE" } },
-      { upsert: true, session },
-    );
+    expect(response.status).toBe(201);
+    expect(create).toHaveBeenCalledWith([expect.objectContaining({ project: current.root._id, recipient: outsider })], { session });
+    expect(ProjectMember.updateOne).not.toHaveBeenCalled();
   });
   it("removing root manager requires explicit replacements before any member/task deletion", async () => {
     const child = current.project;
@@ -284,6 +286,7 @@ describe("project hierarchy mutations", () => {
     expect(Task.updateMany).not.toHaveBeenCalled();
   });
   it("director can replace a departing manager with a root member and reassign tasks atomically", async () => {
+    current.project.members.push(new mongoose.Types.ObjectId(employee));
     const response = await patch(
       `/projects/${childId}/members/${manager}`,
       {
@@ -330,7 +333,7 @@ describe("project hierarchy mutations", () => {
     });
     expect(response.status).toBe(200);
     expect(Project.updateMany).toHaveBeenCalledWith(
-      { parentProject: current.root._id },
+      { parentProject: current.root._id, deletedAt: null },
       { $set: { archived: true }, $inc: { version: 1, chatRevision: 1 } },
       { session },
     );

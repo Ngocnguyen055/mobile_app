@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Project, Task } from "../src/mobile/services/api.ts";
+import { filterProjectWork, workDraftFromMessage } from "../src/mobile/utils/projectWork.ts";
 import {
   compareTasksForDisplay,
   filterTaskMembers,
@@ -11,6 +12,38 @@ import {
 
 const task = (id: string, assignee?: Task["assignee"]) =>
   ({ _id: id, title: id, assignee }) as Task;
+
+describe("project workspace", () => {
+  it("filters due dates and the next blocked transition using tasks across every board column", () => {
+    const now = Date.parse("2026-12-05T00:00:00.000Z");
+    const rows: Task[] = [
+      { ...task("a", "other"), status: "todo", dueAt: "2026-12-04T23:00:00.000Z" },
+      { ...task("b", "me"), status: "todo", dueAt: "2026-12-05T23:00:00.000Z", dependencies: [{ predecessorId: "a", type: "FS" }] },
+      { ...task("c", "me"), status: "todo", dependencies: [{ predecessorId: "a", type: "FF" }] },
+      { ...task("d", "me"), status: "doing", dependencies: [{ predecessorId: "a", type: "FF" }] },
+      { ...task("e", "me"), status: "done", dueAt: "2026-12-04T20:00:00.000Z" },
+    ];
+    const all = new Map(rows.map((row) => [row._id, row]));
+    const ids = (filter: Parameters<typeof filterProjectWork>[2], subset = rows) =>
+      filterProjectWork(subset, all, filter, "me", now).map((row) => row._id);
+    expect(ids("mine")).toEqual(["b", "c", "d", "e"]);
+    expect(ids("dueSoon")).toEqual(["b"]);
+    expect(ids("overdue")).toEqual(["a"]);
+    expect(ids("blocked", rows.slice(1))).toEqual(["b", "d"]);
+  });
+
+  it("prepares a task draft from text or an attachment without exceeding the task field limits", () => {
+    const attachment = { id: "file-1", name: "brief.pdf", mime: "application/pdf", size: 20 };
+    expect(workDraftFromMessage({ body: "", attachments: [attachment] }, "Chung")).toEqual({
+      title: "brief.pdf",
+      description: "Tin nhắn từ kênh #Chung\n\nTệp trong tin nhắn: brief.pdf",
+    });
+    const draft = workDraftFromMessage({ body: "A".repeat(3300), attachments: [attachment] }, "Thiết kế");
+    expect(draft.title).toHaveLength(120);
+    expect(draft.description).toHaveLength(3000);
+    expect(draft.description).toContain("Tệp trong tin nhắn: brief.pdf");
+  });
+});
 
 describe("task assignee groups", () => {
   it("groups by assignee, puts the current user first, and unassigned last", () => {

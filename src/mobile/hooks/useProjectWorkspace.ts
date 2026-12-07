@@ -12,6 +12,7 @@ import {
   updateProjectResources,
 } from "../services/api.ts";
 
+import { parseResourceAmount, projectResourceValues, sameResourceValues } from "../utils/projectResources.ts";
 import { ensureCachedProjectDocument } from "../services/attachmentCache.ts";
 import type {
   CalendarEvent,
@@ -22,12 +23,10 @@ import type {
 } from "../types/api.ts";
 
 type UseProjectWorkspaceOptions = {
-  onReloadProject: (projectId: string) => Promise<unknown>;
   currentUserId?: string;
 };
 
 export function useProjectWorkspace({
-  onReloadProject,
   currentUserId,
 }: UseProjectWorkspaceOptions) {
   const projectRef = useRef<Project | null>(null);
@@ -36,7 +35,14 @@ export function useProjectWorkspace({
   const [discussions, setDiscussions] = useState<Discussion[]>([]);
   const [documents, setDocuments] = useState<DocumentRow[]>([]);
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [resourceValues, setResourceValues] = useState(["0", "0", "0", "0"]);
+  const [resourceDraft, setResourceDraft] = useState<{ projectId: string; base: string[]; values: string[] } | null>(null);
+  const [savingResources, setSavingResources] = useState(false);
+  const resourceSaveInFlight = useRef(false);
+  const draft = resourceDraft && resourceDraft.projectId === project?._id ? resourceDraft : null;
+  const savedResources = project ? projectResourceValues(project) : [];
+  const resourceValues = draft?.values ?? savedResources;
+  const resourceConflict = !!draft && !sameResourceValues(savedResources, draft.base);
+  const resourceDirty = !!draft && !sameResourceValues(draft.values, savedResources);
 
   const loadProjectWorkspace = async (projectId: string) => {
     const [
@@ -56,21 +62,17 @@ export function useProjectWorkspace({
       getProjectDocuments(projectId),
       getProjectProgress(projectId),
     ]);
-    projectRef.current = projectRow;
-    setProject(projectRow);
+    const current = projectRef.current;
+    const loadedProject = current?._id === projectId && current.version > projectRow.version
+      ? current
+      : projectRow;
+    projectRef.current = loadedProject;
+    setProject(loadedProject);
     setEvents(eventRows);
     setDiscussions(discussionRows);
     setDocuments(documentRows);
     setProgress(stats);
-    setResourceValues(
-      [
-        projectRow.plannedHours,
-        projectRow.actualHours,
-        projectRow.plannedBudget,
-        projectRow.spentBudget,
-      ].map(String),
-    );
-    return { project: projectRow, chatGroups: chatGroupRows, tasks: taskRows };
+    return { project: loadedProject, chatGroups: chatGroupRows, tasks: taskRows, events: eventRows };
   };
 
   const resetProjectWorkspace = () => {
@@ -80,22 +82,43 @@ export function useProjectWorkspace({
     setDiscussions([]);
     setDocuments([]);
     setProgress(null);
-    setResourceValues(["0", "0", "0", "0"]);
+    setResourceDraft(null);
   };
 
   const setResourceValue = (index: number, value: string) => {
-    setResourceValues((current) =>
-      current.map((item, itemIndex) => (index === itemIndex ? value : item)),
-    );
+    if (!project || resourceSaveInFlight.current) return;
+    const projectId = project._id;
+    setResourceDraft((current) => {
+      const previous = current?.projectId === projectId ? current : null;
+      const base = previous?.base ?? savedResources;
+      const values = (previous?.values ?? savedResources).map((item, i) => i === index ? value : item);
+      return { projectId, base, values };
+    });
   };
 
   const saveResources = async () => {
-    if (!project) return;
-    await updateProjectResources(project._id, {
-      plannedHours: Number(resourceValues[0]), actualHours: Number(resourceValues[1]),
-      plannedBudget: Number(resourceValues[2]), spentBudget: Number(resourceValues[3]), version: project.version,
-    });
-    await onReloadProject(project._id);
+    const current = projectRef.current;
+    if (!current || !draft || current._id !== draft.projectId || resourceSaveInFlight.current) return;
+    if (!sameResourceValues(projectResourceValues(current), draft.base))
+      throw new Error("Số liệu nguồn lực đã thay đổi. Kiểm tra số liệu mới trước khi lưu.");
+    const [plannedHours, actualHours, plannedBudget, spentBudget] = draft.values.map(parseResourceAmount);
+    if (plannedHours == null || actualHours == null || plannedBudget == null || spentBudget == null)
+      throw new Error("Nhập đủ giờ và ngân sách bằng số từ 0 trở lên.");
+    resourceSaveInFlight.current = true;
+    setSavingResources(true);
+    try {
+      const saved = await updateProjectResources(current._id, {
+        plannedHours, actualHours, plannedBudget, spentBudget, version: current.version,
+      });
+      if (projectRef.current?._id === saved._id && projectRef.current.version <= saved.version) {
+        projectRef.current = saved;
+        setProject(saved);
+      }
+      setResourceDraft((pending) => pending === draft ? null : pending);
+    } finally {
+      resourceSaveInFlight.current = false;
+      setSavingResources(false);
+    }
   };
 
   const downloadDocument = async (document: DocumentRow) => {
@@ -117,6 +140,10 @@ export function useProjectWorkspace({
     documents,
     progress,
     resourceValues,
+    resourceConflict,
+    resourceDirty,
+    savingResources,
+    resetResourceDraft: () => setResourceDraft(null),
     loadProjectWorkspace,
     resetProjectWorkspace,
     setResourceValue,

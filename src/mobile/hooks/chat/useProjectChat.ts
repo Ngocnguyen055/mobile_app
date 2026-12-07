@@ -35,7 +35,7 @@ export function useProjectChat({
   const {
     groups,
     messageBody,
-    setMessageBody,
+    clearSentGroupDraft,
     setLogs,
     groupUploading,
     setGroupUploading,
@@ -57,7 +57,8 @@ export function useProjectChat({
           row.message.senderId !== user?._id,
       )
       .map((row) => row.message.messageId);
-    if (unread.length) await markStoredChatMessagesRead(unread);
+    for (let offset = 0; offset < unread.length; offset += 100)
+      await markStoredChatMessagesRead(unread.slice(offset, offset + 100));
   };
 
   const selectProjectGroup = async (selected: ChatGroup) => {
@@ -65,11 +66,10 @@ export function useProjectChat({
     if (!currentProject || selected.projectId !== currentProject._id)
       throw new Error("Nhóm chat không thuộc dự án hiện tại.");
     setGroup(selected);
-    setMessageBody("");
     setGroupConversationOpen(true);
     try {
       await syncPersistentChat();
-      await markGroupRead(selected);
+      if (groupRef.current?.id === selected.id) await markGroupRead(selected);
     } catch {
       /* The selected group's SQLite history remains available offline. */
     }
@@ -77,7 +77,6 @@ export function useProjectChat({
 
   const closeProjectGroupConversation = () => {
     setGroupConversationOpen(false);
-    setMessageBody("");
   };
 
   const ensureGroup = async () => {
@@ -85,10 +84,11 @@ export function useProjectChat({
     if (!currentProject) return null;
     let currentGroup = groupRef.current;
     try {
-      currentGroup = setProjectGroups(
-        await loadProjectChatGroups(currentProject._id),
-      );
+      const rows = await loadProjectChatGroups(currentProject._id);
+      if (projectRef.current?._id !== currentProject._id) return null;
+      currentGroup = setProjectGroups(rows);
     } catch {
+      if (projectRef.current?._id !== currentProject._id) return null;
       if (!currentGroup || currentGroup.projectId !== currentProject._id) {
         const fallback = chatGroupForProject(currentProject);
         setProjectGroups(fallback ? [fallback] : []);
@@ -115,7 +115,7 @@ export function useProjectChat({
     const created = await createProjectChatGroup(currentProject._id, value);
     setProjectGroups([...groups, created]);
     setGroup(created);
-    setMessageBody("");
+    setGroupConversationOpen(true);
     try {
       const rows = await loadProjectChatGroups(currentProject._id);
       setProjectGroups(rows);
@@ -132,8 +132,6 @@ export function useProjectChat({
     if (!currentProject || selected.projectId !== currentProject._id)
       throw new Error("Nhóm chat không thuộc dự án hiện tại.");
     if (selected.isDefault) throw new Error("Không thể xóa nhóm Chung.");
-    if (groupRef.current?.id === selected.id)
-      setGroupConversationOpen(false);
     await deleteProjectChatGroup(currentProject._id, selected.id);
     const remaining = groups.filter((row) => row.id !== selected.id);
     const fallback = setProjectGroups(remaining);
@@ -156,7 +154,6 @@ export function useProjectChat({
         await local.removeChatOutbox(item.id);
       }
     }
-    setMessageBody("");
     try {
       return setProjectGroups(
         await loadProjectChatGroups(currentProject._id),
@@ -167,34 +164,37 @@ export function useProjectChat({
   };
 
   const queueGroupMessage = async (
+    expectedGroupId: string,
     body: string,
     attachments: ChatAttachment[] = [],
   ) => {
     const selectedGroup = groupRef.current;
-    if (!selectedGroup || !store.current)
+    const local = store.current;
+    const senderId = user?._id;
+    if (!selectedGroup || selectedGroup.id !== expectedGroupId || !local || !senderId)
       throw new Error("Nhóm chưa sẵn sàng");
     const currentProject = projectRef.current;
     if (!currentProject || currentProject.archived)
       throw new Error("Dự án đã lưu trữ chỉ được xem.");
     const currentGroup = await ensureGroup();
     if (!currentGroup) throw new Error("Nhóm chưa sẵn sàng");
-    if (currentGroup.id !== selectedGroup.id)
-      throw new Error("Nhóm vừa bị xóa hoặc không còn khả dụng.");
+    if (currentGroup.id !== expectedGroupId || groupRef.current?.id !== expectedGroupId || store.current !== local)
+      throw new Error("Kênh vừa thay đổi. Tin nhắn vẫn nằm trong bản nháp.");
     const input = createPersistentInput(body, attachments);
-    const recipients = currentGroup.members.filter((id) => id !== user?._id);
+    const recipients = currentGroup.members.filter((id) => id !== senderId);
     if (!recipients.length) throw new Error("Nhóm chưa có người nhận khác.");
     for (const receiverId of recipients) {
       const message: ChatMessage = {
         ...input,
-        senderId: user!._id,
+        senderId,
         receiverId,
         groupId: currentGroup.id,
         type: attachments.length ? "attachment" : "text",
         attachments: attachments.length ? attachments : undefined,
       };
-      await store.current.put({ message, status: "pending" });
+      await local.put({ message, status: "pending" });
     }
-    await store.current.enqueueChatOutbox({
+    await local.enqueueChatOutbox({
       id: input.messageId,
       targetKind: "group",
       targetId: currentGroup.id,
@@ -216,8 +216,10 @@ export function useProjectChat({
 
   const sendChat = async () => {
     if (!messageBody.trim()) throw new Error("Hãy nhập tin nhắn.");
-    await queueGroupMessage(messageBody);
-    setMessageBody("");
+    const id = groupRef.current?.id;
+    if (!id) throw new Error("Kênh chưa sẵn sàng.");
+    await queueGroupMessage(id, messageBody);
+    clearSentGroupDraft(id, messageBody);
   };
 
   const pickAndSendGroupAttachments = async () => {
@@ -244,8 +246,8 @@ export function useProjectChat({
         selectedGroup.id,
         result.assets,
       );
-      await queueGroupMessage(messageBody, attachments);
-      setMessageBody("");
+      await queueGroupMessage(selectedGroup.id, messageBody, attachments);
+      clearSentGroupDraft(selectedGroup.id, messageBody);
     } finally {
       setGroupUploading(false);
     }

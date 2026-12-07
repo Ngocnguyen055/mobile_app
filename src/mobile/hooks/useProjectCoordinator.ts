@@ -1,5 +1,4 @@
 import { calendarProjectId } from "../domain/calendarPolicy.ts";
-import { listProjects } from "../services/api.ts";
 import type { CalendarEvent, InboxNotification } from "../types/api.ts";
 import type { ProjectTab } from "../types/index.ts";
 import type { useCalendarEvents } from "./useCalendarEvents.ts";
@@ -15,6 +14,7 @@ type Options = {
   tasksController: ReturnType<typeof useTasks>;
   chatController: ReturnType<typeof useChat>;
   onOpenProjectView: () => void;
+  onOpenPersonalCalendar: () => void;
   onSelectProjectTab: (tab: ProjectTab) => void;
 };
 
@@ -25,34 +25,27 @@ export function useProjectCoordinator({
   tasksController,
   chatController,
   onOpenProjectView,
+  onOpenPersonalCalendar,
   onSelectProjectTab,
 }: Options) {
-  const loadHome = async () => {
-    const [projectRows, feed] = await Promise.all([
-      listProjects(),
-      calendarController.loadCalendar(),
-    ]);
-    projectsController.setProjectRows(projectRows);
-    return feed;
-  };
+  const loadHome = () => Promise.allSettled([
+    projectsController.loadProjects(),
+    calendarController.loadCalendar(),
+  ]);
 
-  const loadProject = async (projectId: string, open = true) => {
+  const loadWorkspace = async (projectId: string, open = true) => {
     const loaded = await workspaceController.loadProjectWorkspace(projectId);
     tasksController.setTasks(loaded.tasks);
     if (open) chatController.closeProjectGroupConversation();
     chatController.setProjectGroups(loaded.chatGroups);
     if (open) {
       tasksController.resetTaskWorkspace();
-      onSelectProjectTab(
-        loaded.project.kind === "hierarchical" &&
-          !loaded.project.parentProject
-          ? "overview"
-          : "tasks",
-      );
+      onSelectProjectTab("overview");
       onOpenProjectView();
     }
-    return loaded.project;
+    return loaded;
   };
+  const loadProject = async (projectId: string, open = true) => (await loadWorkspace(projectId, open)).project;
 
   const projectChanged = async () => {
     if (!workspaceController.projectRef.current) return;
@@ -66,17 +59,33 @@ export function useProjectCoordinator({
 
   const openEventFromCalendar = async (event: CalendarEvent) => {
     const projectId = calendarProjectId(event.project);
-    if (!projectId) throw new Error("Sự kiện không còn thuộc dự án hợp lệ.");
+    if (!projectId) {
+      calendarController.setPendingCalendarEvent(event);
+      onOpenPersonalCalendar();
+      return;
+    }
     await loadProject(projectId);
-    calendarController.setPendingProjectEvent(event);
+    calendarController.setPendingCalendarEvent(event);
     onSelectProjectTab("calendar");
   };
 
   const openNotification = async (notification: InboxNotification) => {
     if (!notification.project) return;
-    const loaded = await loadProject(notification.project._id);
-    const hierarchyRoot =
-      loaded.kind === "hierarchical" && !loaded.parentProject;
+    const { project, events, tasks } = await loadWorkspace(notification.project._id);
+    if (notification.type === "project_deadline") {
+      const milestone = events.find((event) => event._id === notification.entityId && event.kind === "project_deadline");
+      calendarController.setPendingCalendarEvent(milestone ?? null);
+      onSelectProjectTab("calendar");
+      return;
+    }
+    if (notification.type === "task_rescheduled") {
+      const task = tasks.find((row) => row._id === notification.entityId);
+      if (task) {
+        await tasksController.openTaskInList(task);
+        return;
+      }
+    }
+    const hierarchyRoot = project.kind === "hierarchical" && !project.parentProject;
     onSelectProjectTab(
       notification.type.includes("discussion") ||
         notification.type.includes("comment")

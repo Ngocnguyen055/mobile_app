@@ -37,7 +37,7 @@ describe("calendar scope and action policy", () => {
     ).toEqual([firstProject, secondProject]);
   });
 
-  it("only allows event creation from the all and personal views", () => {
+  it("lets the global calendar create personal events and delegates project editing to its permissions", () => {
     expect(calendarCreatePermissions("all")).toEqual({
       canCreateEvent: true,
       canCreateTask: false,
@@ -51,7 +51,7 @@ describe("calendar scope and action policy", () => {
       canCreateTask: false,
     });
     expect(calendarCreatePermissions("all", "project-id")).toEqual({
-      canCreateEvent: false,
+      canCreateEvent: true,
       canCreateTask: false,
     });
   });

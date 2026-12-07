@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 import jwt from "jsonwebtoken";
 import { createApi } from "../src/api/index.ts";
-import { ChatAttachment, Project, User, UserBlock } from "../src/api/models.ts";
+import { ChatAttachment, ChatMessageRecord, Project, User, UserBlock } from "../src/api/models.ts";
 import {
   canDirectChat,
   canReadChatAttachment,
@@ -130,6 +130,7 @@ describe("direct chat attachment access", () => {
   });
 
   it("uploads supported bytes and lets only the two participants download them", async () => {
+    vi.spyOn(ChatMessageRecord, "exists").mockResolvedValue(null);
     vi.spyOn(User, "countDocuments").mockResolvedValue(2);
     vi.spyOn(UserBlock, "exists").mockResolvedValue(null);
     const create = vi.spyOn(ChatAttachment, "create").mockResolvedValue([

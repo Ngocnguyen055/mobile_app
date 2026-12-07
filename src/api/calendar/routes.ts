@@ -1,4 +1,6 @@
 import mongoose from "mongoose";
+import { googlePreviewForUser } from "./googleInbound.ts";
+import { queueGoogleCalendarSync } from "./googleModels.ts";
 import { Event, Task } from "../models.ts";
 import {
   HttpError,
@@ -34,60 +36,93 @@ const eventForUser = async (
   }).session(session);
 };
 
-export function installCalendarRoutes(app: Express) {
+function eventEnd(
+  projectId: string | null | undefined,
+  kind: string | null | undefined,
+  allDay: boolean,
+  start: string | Date,
+  end: string | Date,
+) {
+  const startsAt = new Date(start);
+  if (kind === "project_deadline") {
+    if (!projectId) throw new HttpError(400, "Mốc deadline phải thuộc một dự án.");
+    if (allDay) throw new HttpError(400, "Mốc deadline cần có giờ cụ thể.");
+    return new Date(+startsAt + 1);
+  }
+  const endsAt = new Date(end);
+  if (+endsAt <= +startsAt) throw new HttpError(400, "end must be after start");
+  return endsAt;
+}
+
+export function installCalendarRoutes(app: Express, googleEnabled = false) {
+  const schedulePersonalSync = async (user: string) => {
+    if (!googleEnabled) return;
+    try {
+      await queueGoogleCalendarSync(user);
+    } catch {
+      console.warn("[google-calendar] could not queue event change; periodic sync will retry");
+    }
+  };
+
   app.get("/calendar", async (req, res) => {
     const range = check(calendarQuery, req.query);
     const projectIds = await accessibleProjectIds(req.userId!);
-    const dueAt: {
-      $ne: null;
-      $gte?: Date;
-      $lt?: Date
-    } = { $ne: null };
-    if (range.from) dueAt.$gte = new Date(range.from);
-    if (range.to) dueAt.$lt = new Date(range.to);
-    const time: Record<string, unknown> = {};
-    if (range.from) time.endsAt = { $gt: new Date(range.from) };
-    if (range.to) time.startsAt = { $lt: new Date(range.to) };
+    const from = range.from ? new Date(range.from) : undefined;
+    const to = range.to ? new Date(range.to) : undefined;
+    const pointRange = { $ne: null, ...(from && { $gte: from }), ...(to && { $lt: to }) };
+    const taskTimes = [
+      { dueAt: pointRange },
+      { dueAt: null, startsAt: pointRange },
+      // Also include tasks still in progress at the end of the requested range.
+      ...(to ? [{ startsAt: { $ne: null, $lt: to }, dueAt: { $gte: to } }] : []),
+    ];
+    const time = {
+      ...(from && { endsAt: { $gt: from } }),
+      ...(to && { startsAt: { $lt: to } }),
+    };
     const eventAccess: Record<string, unknown>[] = [
       { project: null, createdBy: req.userId },
     ];
     if (projectIds.length) eventAccess.push({ project: { $in: projectIds } });
-    const [tasks, events] = await Promise.all([
-      Task.find({ project: { $in: projectIds }, assignee: req.userId, dueAt })
+    const [tasks, events, imported] = await Promise.all([
+      Task.find({ project: { $in: projectIds }, assignee: req.userId, $or: taskTimes })
         .sort({ dueAt: 1 })
-        .populate("project", "name")
+        .populate("project", "name archived")
         .populate("assignee", "name email")
         .select("-__v"),
       Event.find({ $and: [{ $or: eventAccess }, time] })
         .sort({ startsAt: 1 })
-        .populate("project", "name")
+        .populate("project", "name archived")
         .select("-__v"),
+      googleEnabled ? googlePreviewForUser(req.userId!, from, to) : [],
     ]);
-    return res.json({ tasks, events });
+    return res.json({ tasks, events: [...events, ...imported].sort((a, b) => +a.startsAt - +b.startsAt) });
   });
   app.post("/events", async (req, res) => {
     const { projectId, ...data } = check(standaloneEventInput, req.body);
+    const endsAt = eventEnd(projectId, data.kind, data.allDay, data.startsAt, data.endsAt);
     const event = projectId
       ? await withWritableProject(
         projectId,
         req.userId!,
         async (access, session) => {
           const [created] = await Event.create(
-            [{ ...data, project: access.project.id, createdBy: req.userId }],
+            [{ ...data, endsAt, project: access.project.id, createdBy: req.userId }],
             { session },
           );
           return created;
         },
         "manageTasks",
       )
-      : await Event.create({ ...data, project: null, createdBy: req.userId });
+      : await Event.create({ ...data, endsAt, project: null, createdBy: req.userId });
+    if (!projectId) await schedulePersonalSync(req.userId!);
     event.$session(null);
-    await event.populate("project", "name");
+    await event.populate("project", "name archived");
     return res.status(201).json(event);
   });
   app.patch("/events/:eventId", async (req, res) => {
     const { projectId, ...data } = check(standaloneEventPatchInput, req.body);
-    const event = await mongoose.connection.transaction(async (session) => {
+    const { event, affectsPersonalCalendar } = await mongoose.connection.transaction(async (session) => {
       const current = await eventForUser(
         req.params.eventId,
         req.userId!,
@@ -103,22 +138,21 @@ export function installCalendarRoutes(app: Express) {
         ...new Set([sourceId, targetId].filter(Boolean)),
       ].sort())
         await lockWritableProject(scope, req.userId!, session, "manageTasks");
-      const startsAt = data.startsAt
-        ? new Date(data.startsAt)
-        : current.startsAt;
-      const endsAt = data.endsAt ? new Date(data.endsAt) : current.endsAt;
-      if (+endsAt <= +startsAt)
-        throw new HttpError(400, "end must be after start");
-      current.set({ ...data, project: targetId || null });
+      const endsAt = eventEnd(
+        targetId, data.kind ?? current.kind, data.allDay ?? current.allDay,
+        data.startsAt ?? current.startsAt, data.endsAt ?? current.endsAt,
+      );
+      current.set({ ...data, endsAt, project: targetId || null });
       await current.save({ session });
-      return current;
+      return { event: current, affectsPersonalCalendar: !sourceId || !targetId };
     });
+    if (affectsPersonalCalendar) await schedulePersonalSync(req.userId!);
     event.$session(null);
-    await event.populate("project", "name");
+    await event.populate("project", "name archived");
     return res.json(event);
   });
   app.delete("/events/:eventId", async (req, res) => {
-    await mongoose.connection.transaction(async (session) => {
+    const isPersonal = await mongoose.connection.transaction(async (session) => {
       const event = await eventForUser(
         req.params.eventId,
         req.userId!,
@@ -133,7 +167,9 @@ export function installCalendarRoutes(app: Express) {
           "manageTasks",
         );
       await event.deleteOne({ session });
+      return !event.project;
     });
+    if (isPersonal) await schedulePersonalSync(req.userId!);
     return res.json({ ok: true });
   });
   app.get("/projects/:projectId/events", async (req, res) => {
@@ -147,8 +183,9 @@ export function installCalendarRoutes(app: Express) {
       String(req.params.projectId),
       req.userId!,
       async (access, session) => {
+        const endsAt = eventEnd(access.project.id, data.kind, data.allDay, data.startsAt, data.endsAt);
         const [created] = await Event.create(
-          [{ ...data, project: access.project.id, createdBy: req.userId }],
+          [{ ...data, endsAt, project: access.project.id, createdBy: req.userId }],
           { session },
         );
         return created;
@@ -168,13 +205,11 @@ export function installCalendarRoutes(app: Express) {
           project: access.project.id,
         }).session(session);
         if (!current) throw new HttpError(404, "event not found");
-        const startsAt = data.startsAt
-          ? new Date(data.startsAt)
-          : current.startsAt;
-        const endsAt = data.endsAt ? new Date(data.endsAt) : current.endsAt;
-        if (+endsAt <= +startsAt)
-          throw new HttpError(400, "end must be after start");
-        current.set(data);
+        const endsAt = eventEnd(
+          access.project.id, data.kind ?? current.kind, data.allDay ?? current.allDay,
+          data.startsAt ?? current.startsAt, data.endsAt ?? current.endsAt,
+        );
+        current.set({ ...data, endsAt });
         await current.save({ session });
         return current;
       },

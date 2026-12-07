@@ -23,7 +23,7 @@ function navigation(lastView: "projects" | "project" = "project") {
     projectsController: { loadProjects },
     calendarController: {
       loadCalendar: vi.fn(async () => undefined),
-      setPendingProjectEvent: vi.fn(),
+      setPendingCalendarEvent: vi.fn(),
     },
     chatController: { loadDirectConversations: vi.fn(async () => undefined) },
     setMainView,

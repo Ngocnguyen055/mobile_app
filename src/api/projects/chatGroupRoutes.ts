@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import {
+  ChatChannelPin,
   ChatGroupRecord
 } from "../models.ts";
 import {
@@ -12,8 +13,10 @@ import {
 } from "../projectAccess.ts";
 
 import { projectId, touchScope, transaction } from "./mutations.ts";
+import { installProjectChatPinRoutes } from "./chatPinRoutes.ts";
 import { chatGroupId, chatGroupInput } from "./schemas.ts";
 export function installProjectChatGroupRoutes(app: Express) {
+  installProjectChatPinRoutes(app);
   // Kept for older clients; group identity is server owned and never overwritten by a client.
   app.post("/projects/:projectId/chat-group", async (req, res) => {
     const access = await projectAccess(projectId(req), req.userId!);
@@ -65,6 +68,7 @@ export function installProjectChatGroupRoutes(app: Express) {
           { new: true, session },
         );
         if (!deleted) throw new HttpError(404, "chat group not found");
+        await ChatChannelPin.deleteMany({ groupId: id }, { session });
         await touchScope(access, session, true);
       });
       return res.json({ ok: true });

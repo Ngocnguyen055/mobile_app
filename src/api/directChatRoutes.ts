@@ -18,6 +18,7 @@ import {
 } from "./directChatService.ts";
 import { getProjectChatGroup, HttpError } from "./projectAccess.ts";
 import { hideQueuedMessagesFromBlockedUser } from "./chatPersistenceService.ts";
+import { ChatMessageRecord } from "./models.ts";
 import {
   cleanupTemporaryUploads,
   deleteGridFsFiles,
@@ -163,10 +164,9 @@ export function installDirectChatRoutes(app: Express) {
       objectId.parse(req.params.attachmentId),
     ).select("+data");
     if (!attachment) throw new HttpError(404, "attachment not found");
+    const group = attachment.groupId ? await getProjectChatGroup(attachment.groupId) : null;
     const allowed = attachment.groupId
-      ? !!(await getProjectChatGroup(attachment.groupId))?.members.includes(
-          req.userId!,
-        )
+      ? !!group && !group.deleted && group.members.includes(req.userId!)
       : canReadChatAttachment(
           String(attachment.sender),
           String(attachment.receiver),
@@ -174,6 +174,9 @@ export function installDirectChatRoutes(app: Express) {
         );
     if (!allowed)
       throw new HttpError(404, "attachment not found");
+    if (await ChatMessageRecord.exists({ attachments: attachment._id, recalledAt: { $ne: null } }) &&
+        !(await ChatMessageRecord.exists({ attachments: attachment._id, recalledAt: null })))
+      throw new HttpError(404, "Tệp đã được thu hồi.");
     res.setHeader(
       "Content-Type",
       validChatAttachmentMime(attachment.mime)

@@ -1,5 +1,4 @@
 import type { Express } from "express";
-import mongoose from "mongoose";
 import { z } from "zod";
 import {
   Project,
@@ -20,70 +19,13 @@ import {
 import {
   appoint,
   checkVersion,
-  memberUser,
   projectId,
-  setMember,
   touch,
   touchScope,
   transaction,
 } from "./mutations.ts";
 import { objectId, version } from "./schemas.ts";
 export function installProjectMemberRoutes(app: Express) {
-  app.post("/projects/:projectId/members", async (req, res) => {
-    const input = z
-      .object({
-        email: z.string().email().optional(),
-        userId: objectId.optional(),
-        version,
-      })
-      .strict()
-      .refine((v) => !!v.email !== !!v.userId, "provide either email or userId")
-      .parse(req.body);
-    await transaction(async (session) => {
-      const access = await projectAccess(projectId(req), req.userId!, session);
-      requirePermission(access, "manageMembers");
-      requireWritable(access);
-      checkVersion(access, input.version);
-      const user = await memberUser(input, session);
-      if (projectMemberIds(access.project).includes(user.id))
-        throw new HttpError(409, "Thành viên này đã có trong dự án");
-      if (
-        access.project.parentProject &&
-        !projectMemberIds(access.root).includes(user.id)
-      ) {
-        if (access.role !== "DIRECTOR")
-          throw new HttpError(400, "choose an existing root project member");
-        await setMember(access.root, user.id, "EMPLOYEE", session);
-        await touch(access.root, session, true);
-        await emitNotification({
-          actorId: req.userId!,
-          recipientIds: [user.id],
-          projectId: access.root.id,
-          type: "project_member_added",
-          title: `Bạn được thêm vào dự án ${access.root.name}`,
-          session,
-        });
-      }
-      await setMember(
-        access.project,
-        user.id,
-        access.project.kind === "hierarchical" ? "EMPLOYEE" : "MEMBER",
-        session,
-      );
-      await touchScope(access, session, true);
-      await emitNotification({
-        actorId: req.userId!,
-        recipientIds: [user.id],
-        projectId: access.project.id,
-        type: "project_member_added",
-        title: `Bạn được thêm vào dự án ${access.project.name}`,
-        session,
-      });
-    });
-    return res.json(
-      await projectDto(await projectAccess(projectId(req), req.userId!)),
-    );
-  });
   app.put("/projects/:projectId/manager", async (req, res) => {
     const input = z
       .object({ userId: objectId, version })
@@ -138,7 +80,7 @@ export function installProjectMemberRoutes(app: Express) {
           : [];
       const scopes = [access.project, ...children];
       for (const scope of scopes) {
-        if (idOf(scope.manager) === removedId) {
+        if (!scope.deletedAt && idOf(scope.manager) === removedId) {
           if (access.role !== "DIRECTOR")
             throw new HttpError(403, "only director can replace manager");
           const replacement = input.replacementManagers.find(
@@ -154,8 +96,6 @@ export function installProjectMemberRoutes(app: Express) {
             replacement.userId,
             session,
           );
-          if (!projectMemberIds(scope).includes(replacement.userId))
-            scope.members.push(new mongoose.Types.ObjectId(replacement.userId));
           await emitNotification({
             actorId: req.userId!,
             recipientIds: [replacement.userId],
@@ -166,7 +106,7 @@ export function installProjectMemberRoutes(app: Express) {
           });
         }
         if (
-          input.reassignTo &&
+          !scope.deletedAt && input.reassignTo &&
           (input.reassignTo === removedId ||
             !projectMemberIds(scope).includes(input.reassignTo))
         )
@@ -182,13 +122,13 @@ export function installProjectMemberRoutes(app: Express) {
         );
         await Project.updateOne(
           { _id: scope._id },
-          { $pull: { members: removedId } },
+          { $pull: { members: removedId }, ...(scope.deletedAt && idOf(scope.manager) === removedId && { $set: { manager: null } }) },
           { session },
         );
         await Task.updateMany(
           { project: scope._id, assignee: removedId },
           {
-            ...(input.reassignTo
+            ...(input.reassignTo && !scope.deletedAt
               ? { $set: { assignee: input.reassignTo } }
               : { $unset: { assignee: 1 } }),
             $inc: { version: 1 },
@@ -196,7 +136,7 @@ export function installProjectMemberRoutes(app: Express) {
           { session },
         );
         await touch(scope, session, true);
-        if (input.reassignTo)
+        if (input.reassignTo && !scope.deletedAt)
           await emitNotification({
             actorId: req.userId!,
             recipientIds: [input.reassignTo],

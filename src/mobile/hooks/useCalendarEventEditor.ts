@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReminderOffset } from "../services/local.ts";
-import type { CalendarEvent } from "../types/api.ts";
+import type { CalendarEvent, CalendarEventKind } from "../types/api.ts";
 import type { EventDraft } from "../types/index.ts";
 import {
   eventEndOneHourAfter,
@@ -39,6 +39,16 @@ export function useCalendarEventEditor({
   const [startsAt, setStartsAtValue] = useState("");
   const [endsAt, setEndsAt] = useState("");
   const [allDay, setAllDay] = useState(false);
+  const [note, setNote] = useState("");
+  const [kind, setKindValue] = useState<CalendarEventKind>("event");
+  const submitting = useRef(false);
+  const setKind = (value: CalendarEventKind) => {
+    setKindValue(value);
+    if (value === "project_deadline") {
+      setAllDay(false);
+      if (!editing && kind === "event") setEventOffsets([86400000]);
+    }
+  };
   const [eventOffsets, setEventOffsets] = useState<ReminderOffset[]>(
     defaultReminderOffsets,
   );
@@ -52,12 +62,14 @@ export function useCalendarEventEditor({
     setStartsAtValue("");
     setEndsAt("");
     setAllDay(false);
+    setNote("");
+    setKindValue("event");
     setEventOffsets(defaultReminderOffsets);
     setEditorError("");
   };
 
   const beginNew = () => {
-    if (readOnly || !canCreateEvent) return;
+    if (readOnly || !canCreateEvent || !canManageEvents) return;
     const day = formatViDate(selectedDay);
     const start = parseViDateTime(`${day} 09:00`);
     const end = parseViDateTime(`${day} 10:00`);
@@ -66,23 +78,23 @@ export function useCalendarEventEditor({
     setStartsAtValue(toViDateTimeInput(start));
     setEndsAt(toViDateTimeInput(end));
     setAllDay(false);
-    setEventOffsets(
-      defaultReminderOffsets.length ? [defaultReminderOffsets[0]] : [0],
-    );
+    setNote("");
+    setKindValue("event");
+    setEventOffsets(defaultReminderOffsets.slice(0, 1));
     setEditorError("");
     setEditorVisible(true);
   };
 
   const beginEdit = (event: CalendarEvent) => {
-    if (readOnly || !canManageEvents) return;
+    if (readOnly || !canManageEvents || (event.source === "google" && !event.googleRevision)) return;
     setEditing(event);
     setTitle(event.title);
     setStartsAtValue(toViDateTimeInput(event.startsAt));
     setEndsAt(toViDateTimeInput(event.endsAt));
     setAllDay(!!event.allDay);
-    setEventOffsets([
-      ((event.reminderOffsets || [0])[0] ?? 0) as ReminderOffset,
-    ]);
+    setNote(event.note ?? "");
+    setKindValue(event.kind ?? "event");
+    setEventOffsets((event.reminderOffsets ?? []) as ReminderOffset[]);
     setEditorError("");
     setEditorVisible(true);
   };
@@ -90,7 +102,6 @@ export function useCalendarEventEditor({
   useEffect(() => {
     if (!initialEvent) return;
     setSelectedDay(new Date(initialEvent.startsAt));
-    beginEdit(initialEvent);
     onInitialEventHandled?.();
   }, [initialEvent?._id]);
 
@@ -105,12 +116,14 @@ export function useCalendarEventEditor({
   };
 
   const submit = async () => {
+    if (submitting.current) return;
+    submitting.current = true;
     try {
       if (readOnly || !canManageEvents)
         throw new Error("Lịch dự án này chỉ được xem.");
       setEditorError("");
       let start = parseViDateTime(startsAt);
-      let end = parseViDateTime(endsAt);
+      let end = kind === "project_deadline" ? new Date(+start + 1) : parseViDateTime(endsAt);
       if (allDay) {
         start = parseViDateTime(`${formatViDate(start)} 00:00`);
         end = parseViDateTime(`${formatViDate(end)} 00:00`);
@@ -128,12 +141,16 @@ export function useCalendarEventEditor({
         endsAt: end.toISOString(),
         allDay,
         reminderOffsets: eventOffsets,
+        kind,
+        note: note.trim(),
         projectId: fixedProjectId || null,
       });
+      setSelectedDay(start);
       resetEditor();
     } catch (error) {
       setEditorError(error instanceof Error ? error.message : String(error));
     } finally {
+      submitting.current = false;
       setSaving(false);
     }
   };
@@ -144,6 +161,11 @@ export function useCalendarEventEditor({
 
   return {
     editing,
+    inProject: !!fixedProjectId,
+    kind,
+    setKind,
+    note,
+    setNote,
     editorVisible,
     title,
     setTitle,

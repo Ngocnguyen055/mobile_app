@@ -10,6 +10,7 @@ export class HttpError extends Error {
   constructor(
     public status: number,
     message: string,
+    public code?: string,
   ) {
     super(message);
   }
@@ -44,7 +45,7 @@ export const projectMemberIds = (project: {
   members?: unknown[];
 }): string[] => [...new Set((project.members ?? []).map(idOf))];
 
-/** Independent projects preserve shared task editing; hierarchy scopes all powers. */
+/** Independent project members share event permissions; hierarchy scopes those permissions. */
 export function permissionsForProject(
   kind: string,
   isChild: boolean,
@@ -74,11 +75,11 @@ export async function projectAccess(
   if (!mongoose.isValidObjectId(projectId) || !mongoose.isValidObjectId(userId))
     throw new HttpError(400, "invalid ID");
   const project = await Project.findById(projectId).session(session ?? null);
-  if (!project) throw new HttpError(404, "project not found");
+  if (!project || project.deletedAt) throw new HttpError(404, "project not found");
   const root = project.parentProject
     ? await Project.findById(project.parentProject).session(session ?? null)
     : project;
-  if (!root) throw new HttpError(403, "project root missing");
+  if (!root || root.deletedAt) throw new HttpError(404, "project not found");
   const independent = project.kind !== "hierarchical";
   const director = !independent && idOf(root.owner) === userId;
   if (!projectMemberIds(root).includes(userId) && !director)
@@ -99,6 +100,7 @@ export async function projectAccess(
         : Project.exists({
             parentProject: project._id,
             manager: userId,
+            deletedAt: null,
           }).session(session ?? null),
     ]);
     // Manager mirror allows old schema hydration during the explicit migration only.
@@ -183,6 +185,7 @@ export async function accessibleProjectIds(
 ): Promise<string[]> {
   if (!mongoose.isValidObjectId(userId)) return [];
   const projects = await Project.find({
+    deletedAt: null,
     $or: [{ members: userId }, { owner: userId }],
   }).session(session ?? null);
   const directorRoots = projects.filter(
@@ -192,6 +195,7 @@ export async function accessibleProjectIds(
   const children = directorRoots.length
     ? await Project.find({
         parentProject: { $in: directorRoots.map((p) => p._id) },
+        deletedAt: null,
       }).session(session ?? null)
     : [];
   // A removed root member never retains child access, even if stale mirror data exists.
@@ -201,7 +205,7 @@ export async function accessibleProjectIds(
     ),
   ];
   const roots = rootIds.length
-    ? await Project.find({ _id: { $in: rootIds } }).session(session ?? null)
+    ? await Project.find({ _id: { $in: rootIds }, deletedAt: null }).session(session ?? null)
     : [];
   const visible = projects.filter(
     (p) =>
@@ -227,6 +231,7 @@ export async function projectDto(access: ProjectAccess) {
       ? Project.distinct("manager", {
           parentProject: project._id,
           manager: { $in: ids },
+          deletedAt: null,
         })
       : Promise.resolve([]),
   ]);
@@ -325,7 +330,7 @@ export async function getProjectChatGroup(groupId: string) {
   const root = project.parentProject
     ? await Project.findById(project.parentProject)
     : project;
-  if (!root) return null;
+  if (!root || root.deletedAt || project.deletedAt) return null;
   return projectChatGroupDto(project, root, group);
 }
 

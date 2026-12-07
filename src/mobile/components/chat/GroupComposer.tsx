@@ -1,11 +1,12 @@
 import {
+  ActivityIndicator,
   Pressable,
-  Text,
   TextInput,
   View,
 } from "react-native";
 import type { ChatGroup } from "../../domain/chat.ts";
 import { styles } from "../../styles/app.ts";
+import Icon from "../ui/Icon.tsx";
 import { colors } from "../../styles/theme.ts";
 type GroupComposerProps = {
   group: ChatGroup;
@@ -29,14 +30,14 @@ export default function GroupComposer({
     <View style={styles.chatComposer}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Gửi ảnh hoặc tệp vào nhóm"
+        accessibilityLabel="Đính kèm ảnh hoặc tài liệu"
         disabled={uploading}
         onPress={onAttach}
         style={[styles.chatAttachmentButton, uploading && styles.disabled]}
       >
-        <Text style={styles.chatAttachmentButtonText}>
-          {uploading ? "…" : "+"}
-        </Text>
+        {uploading
+          ? <ActivityIndicator color={colors.primaryDark} />
+          : <Icon name="paperclip" color={colors.primaryDark} size={19} />}
       </Pressable>
       <TextInput
         accessibilityLabel={`Tin nhắn gửi nhóm ${group.name}`}
@@ -44,7 +45,7 @@ export default function GroupComposer({
         maxLength={4000}
         multiline
         onChangeText={onBodyChange}
-        placeholder="Nhắn tin"
+        placeholder={`Nhắn vào #${group.name}`}
         placeholderTextColor={colors.textSoft}
         style={styles.chatComposerInput}
         value={body}
@@ -54,9 +55,9 @@ export default function GroupComposer({
         accessibilityLabel="Gửi tin nhắn nhóm"
         disabled={!canSend}
         onPress={onSend}
-        style={[styles.chatSendButton, !canSend && styles.disabled]}
+        style={({ pressed }) => [styles.chatSendButton, !canSend && styles.disabled, pressed && styles.pressed]}
       >
-        <Text style={styles.buttonText}>Gửi</Text>
+        <Icon name="send" color={colors.onWorkspace} size={18} />
       </Pressable>
     </View>
   );

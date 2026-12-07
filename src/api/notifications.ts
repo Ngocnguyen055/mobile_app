@@ -3,6 +3,7 @@ import { Types, type ClientSession, type InferSchemaType } from "mongoose";
 import { z } from "zod";
 import {
   Discussion,
+  Event,
   Notification,
   Project,
   Task,
@@ -248,6 +249,48 @@ export async function runDeadlineNotifications(now = new Date()) {
   }
 }
 
+export async function runProjectDeadlineNotifications(now = new Date()) {
+  const time = +now;
+  const milestones = await Event.find({
+    kind: "project_deadline",
+    project: { $ne: null },
+    startsAt: { $gt: new Date(time - 15 * 60_000), $lte: new Date(time + 604_800_000) },
+    "reminderOffsets.0": { $exists: true },
+  }).select("project title startsAt reminderOffsets").lean();
+
+  for (const milestone of milestones) {
+    const deadline = +milestone.startsAt;
+    const offsets = milestone.reminderOffsets ?? [];
+    const isDue = deadline <= time && offsets.includes(0);
+    const canNotifyEarly = deadline > time && offsets.some((offset) => offset > 0 && deadline - offset <= time);
+    if (!milestone.project || (!isDue && !canNotifyEarly)) continue;
+
+    const projectId = String(milestone.project);
+    const project = await Project.findById(projectId).select("members archived").lean();
+    if (!project || project.archived) continue;
+
+    const recipientIds: string[] = [];
+    for (const memberId of new Set(project.members.map(String))) {
+      try {
+        const access = await projectAccess(projectId, memberId);
+        if (!access.archived) recipientIds.push(memberId);
+      } catch (error) {
+        if (!(error instanceof HttpError && [403, 404].includes(error.status))) throw error;
+      }
+    }
+
+    if (!recipientIds.length) continue;
+    await emitNotification({
+      projectId,
+      recipientIds,
+      type: "project_deadline",
+      title: (isDue ? "Đến hạn dự án: " : "Sắp đến hạn dự án: ") + milestone.title,
+      entityId: String(milestone._id),
+      dedupeKey: "project-deadline:" + milestone._id + ":" + milestone.startsAt.toISOString() + (isDue ? ":due" : ":advance"),
+    });
+  }
+}
+
 /** Call only in the API entry point; tests/createApi must not spawn timers. */
 export function startDeadlineNotifications(intervalMs = 60000) {
   let busy = false;
@@ -255,7 +298,10 @@ export function startDeadlineNotifications(intervalMs = 60000) {
     if (busy) return;
     busy = true;
     try {
-      await runDeadlineNotifications();
+      const results = await Promise.allSettled([runDeadlineNotifications(), runProjectDeadlineNotifications()]);
+      for (const result of results) {
+        if (result.status === "rejected") console.error("[notifications] deadline scan failed", result.reason);
+      }
     } catch (error) {
       console.error("[notifications] deadline scan failed", error);
     } finally {

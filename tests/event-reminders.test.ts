@@ -66,6 +66,41 @@ describe("calendar event notifications", () => {
     expect(fiveMinutesBefore?.content.title).toBe("Sắp diễn ra: Họp");
 
     const storedSignature = databaseMocks.run.mock.calls.at(-1)?.[3];
-    expect(JSON.parse(storedSignature as string).at(-1)).toBe(2);
+    expect(JSON.parse(storedSignature as string).at(-1)).toBe(3);
   });
+
+  it("falls back to the project deadline if a chosen advance notice was already missed", async () => {
+    const startsAt = new Date(Date.now() + 2 * 3600_000);
+    await syncEventReminder({
+      _id: "deadline-1",
+      project: { _id: "team", name: "Team" },
+      kind: "project_deadline",
+      title: "Nộp báo cáo",
+      startsAt: startsAt.toISOString(),
+      endsAt: new Date(+startsAt + 1).toISOString(),
+      note: "",
+      allDay: false,
+      reminderOffsets: [86400_000],
+    });
+
+    expect(notificationMocks.schedule).toHaveBeenCalledOnce();
+    expect(notificationMocks.schedule.mock.calls[0][0]).toMatchObject({
+      content: { title: "Deadline dự án: Nộp báo cáo", data: { eventId: "deadline-1" } },
+      trigger: { date: startsAt },
+    });
+  });
+
+  it("does not schedule archived deadlines or events with reminders turned off", async () => {
+    const startsAt = new Date(Date.now() + 4 * 3600_000).toISOString();
+    const event: CalendarEvent = {
+      _id: "deadline-1", kind: "project_deadline", title: "Nộp báo cáo",
+      project: { _id: "team", name: "Team" },
+      startsAt, endsAt: new Date(Date.parse(startsAt) + 1).toISOString(),
+      note: "", allDay: false, reminderOffsets: [],
+    };
+    await syncEventReminder(event);
+    await syncEventReminder({ ...event, project: { _id: "team", name: "Team", archived: true }, reminderOffsets: [0] });
+    expect(notificationMocks.schedule).not.toHaveBeenCalled();
+  });
+
 });

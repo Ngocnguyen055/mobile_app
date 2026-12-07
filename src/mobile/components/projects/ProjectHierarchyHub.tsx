@@ -1,3 +1,4 @@
+import Icon from "../ui/Icon.tsx";
 import { useMemo, useState } from "react";
 import {
   Modal,
@@ -13,13 +14,13 @@ import { styles as s } from "../../styles/projectHierarchy.ts";
 import {
   memberDisplayRole,
   orderedProjectMembers,
-  roleLabels,
 } from "../../domain/projectPolicy.ts";
-import { colors } from "../../styles/theme.ts";
+import { colors, tones } from "../../styles/theme.ts";
 import type { Project, ProjectChildSummary } from "../../types/api.ts";
 import type { ProjectTab } from "../../types/index.ts";
 import MemberDropdown from "../ui/MemberDropdown.tsx";
 import ProjectManagementPanel from "./ProjectManagementPanel.tsx";
+import ProjectCover, { ProjectStamp } from "./ProjectCover.tsx";
 
 type HubTab = "overview" | "children" | "members";
 type ChildFilter = "all" | "assigned";
@@ -40,11 +41,13 @@ function childSummaries(project: Project): ProjectChildSummary[] {
   );
 }
 
-function ProgressBar({ percent }: { percent: number }) {
+const branchTones = ["leaf", "plum", "ochre", "clay"] as const;
+
+function ProgressBar({ percent, color }: { percent: number; color: string }) {
   return (
-    <View style={s.progressTrack}>
+    <View style={s.progressTrack} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}>
       <View
-        style={[s.progressFill, { width: `${Math.max(0, Math.min(100, percent))}%` }]}
+        style={[s.progressFill, { width: `${Math.max(0, Math.min(100, percent))}%`, backgroundColor: color }]}
       />
     </View>
   );
@@ -52,45 +55,45 @@ function ProgressBar({ percent }: { percent: number }) {
 
 function ChildCard({
   child,
-  compact = false,
   onOpen,
 }: {
   child: ProjectChildSummary;
-  compact?: boolean;
   onOpen: () => void;
 }) {
+  const tone = branchTones[child._id.charCodeAt(child._id.length - 1) % branchTones.length] ?? "leaf";
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${child.name}${child.accessible ? "" : ", không thuộc phạm vi phụ trách"}`}
+      accessibilityLabel={child.accessible ? `${child.name}, ${child.progress.done} trên ${child.progress.total} công việc hoàn thành` : `${child.name}, ngoài phạm vi truy cập`}
       disabled={!child.accessible}
       onPress={onOpen}
       style={({ pressed }) => [
-        compact ? s.progressItem : s.childCard,
+        s.childCard,
+        { borderLeftColor: tones[tone].ink },
         !child.accessible && s.childCardLocked,
         pressed && child.accessible && s.cardPressed,
       ]}
     >
       <View style={s.childTitleRow}>
-        <Text numberOfLines={1} style={s.childName}>
-          {child.name}
-        </Text>
-        <Text style={s.childProgressCount}>
-          {child.progress.done}/{child.progress.total} hoàn thành
-        </Text>
-        <Text style={s.childArrow}>{child.accessible ? "›" : "🔒"}</Text>
+        <ProjectStamp icon={child.accessible ? "git-branch" : "lock"} tone={tone} compact />
+        <View style={s.childIdentity}>
+          <Text numberOfLines={2} style={s.childName}>{child.name}</Text>
+          <Text numberOfLines={2} style={s.childMeta}>{child.manager?.name
+            ? `${child.manager.name} · ${child.manager.role === "DIRECTOR" ? "Giám đốc kiêm nhiệm" : "Trưởng phòng"}`
+            : "Chưa bổ nhiệm · Giám đốc phụ trách"}</Text>
+        </View>
+        <Icon name={child.accessible ? "arrow-up-right" : "lock"} color={colors.textSoft} size={17} />
       </View>
-      {!compact && (
+      {child.accessible ? (
         <>
-          <Text style={s.childMeta}>
-            Trưởng phòng: {child.manager?.name || "Chưa bổ nhiệm"}
-          </Text>
-          <Text style={s.childMeta}>{child.memberCount} thành viên</Text>
+          <View style={s.childFacts}>
+            <Text style={s.childMeta}>{child.memberCount} thành viên</Text>
+            <Text style={s.childProgressCount}>{child.progress.done}/{child.progress.total} hoàn thành</Text>
+          </View>
+          <ProgressBar percent={child.progress.percent} color={tones[tone].ink} />
         </>
-      )}
-      <ProgressBar percent={child.progress.percent} />
-      {!child.accessible && (
-        <Text style={s.lockedHint}>Bạn không phụ trách dự án này</Text>
+      ) : (
+        <Text style={s.lockedHint}>Ngoài phạm vi truy cập</Text>
       )}
     </Pressable>
   );
@@ -113,13 +116,9 @@ export default function ProjectHierarchyHub({
   const [createError, setCreateError] = useState("");
   const children = childSummaries(project);
   const members = orderedProjectMembers(project, currentUserId);
-  const managerCandidates = useMemo(
-    () =>
-      members.filter(
-        (member) => memberDisplayRole(project, member) !== "DIRECTOR",
-      ),
-    [members, project],
-  );
+  const managerCandidates = useMemo(() => members.map((member) =>
+    memberDisplayRole(project, member) === "DIRECTOR" ? { ...member, name: `${member.name} · Giám đốc` } : member
+  ), [members, project]);
   const assignedChildren = children.filter((child) => child.accessible);
   const visibleChildren =
     filter === "assigned" ? assignedChildren : children;
@@ -131,11 +130,11 @@ export default function ProjectHierarchyHub({
     setCreateError("");
   };
   const createChild = async () => {
-    if (busy || !childName.trim() || !managerId) return;
+    if (busy || !childName.trim()) return;
     setBusy(true);
     setCreateError("");
     try {
-      await createChildProject(project._id, { name: childName.trim(), managerId, version: project.version });
+      await createChildProject(project._id, { name: childName.trim(), managerId: managerId || undefined, version: project.version });
       setCreateVisible(false);
       setChildName("");
       setManagerId("");
@@ -151,15 +150,6 @@ export default function ProjectHierarchyHub({
 
   return (
     <>
-      <View style={s.hero}>
-        <View style={s.roleRow}>
-          <View style={s.roleBadge}>
-            <Text style={s.roleText}>{roleLabels[project.myRole]}</Text>
-          </View>
-          <Text style={s.parentLabel}>Dự án cha</Text>
-        </View>
-      </View>
-
       {tab === "members" ? (
         <ProjectManagementPanel
           project={project}
@@ -171,26 +161,33 @@ export default function ProjectHierarchyHub({
         />
       ) : tab === "overview" ? (
         <>
-          <View style={s.statsRow}>
-            <View style={s.stat}>
-              <Text style={s.statLabel}>Dự án con</Text>
-              <Text style={s.statValue}>{children.length}</Text>
+          <ProjectCover kind="hierarchical" style={s.cover}>
+            <Text accessibilityRole="header" style={s.coverTitle}>Cấu trúc dự án</Text>
+            <View style={s.statsRow}>
+              <View style={s.stat}>
+                <Text style={s.statValue}>{children.length}</Text>
+                <Text style={s.statLabel}>Dự án con</Text>
+              </View>
+              <View style={s.stat}>
+                <Text style={s.statValue}>{project.members.length}</Text>
+                <Text style={s.statLabel}>Thành viên</Text>
+              </View>
             </View>
-            <View style={s.statDivider} />
-            <View style={s.stat}>
-              <Text style={s.statLabel}>Tổng thành viên</Text>
-              <Text style={s.statValue}>{project.members.length}</Text>
-            </View>
+          </ProjectCover>
+          <View style={s.actionRow}>
+            {project.permissions.createChildren && !project.archived && (
+              <Pressable accessibilityRole="button" onPress={() => setCreateVisible(true)} style={s.primaryAction}>
+                <Icon name="plus" size={17} color={colors.onWorkspace} />
+                <Text style={s.primaryActionText}>Tạo dự án con</Text>
+              </Pressable>
+            )}
+            {project.permissions.manageMembers && !project.archived && (
+              <Pressable accessibilityRole="button" onPress={() => onSelectTab("members")} style={s.secondaryAction}>
+                <Icon name="user-plus" size={16} color={colors.primaryDark} />
+                <Text style={s.secondaryActionText}>Mời thành viên</Text>
+              </Pressable>
+            )}
           </View>
-          {project.permissions.manageMembers && !project.archived && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => onSelectTab("members")}
-              style={s.secondaryAction}
-            >
-              <Text style={s.secondaryActionText}>＋ Thêm thành viên</Text>
-            </Pressable>
-          )}
           <View style={s.sectionHeading}>
             <Text style={s.sectionTitle}>Tiến độ từng dự án</Text>
             <Pressable onPress={() => onSelectTab("children")}>
@@ -198,11 +195,10 @@ export default function ProjectHierarchyHub({
             </Pressable>
           </View>
           <View style={s.progressList}>
-            {children.slice(0, 3).map((child) => (
+            {children.map((child) => (
               <ChildCard
                 key={child._id}
                 child={child}
-                compact
                 onOpen={() => onOpenProject(child._id)}
               />
             ))}
@@ -221,7 +217,8 @@ export default function ProjectHierarchyHub({
                 onPress={() => setCreateVisible(true)}
                 style={s.primaryAction}
               >
-                <Text style={s.primaryActionText}>＋ Tạo mới</Text>
+                <Icon name="plus" size={17} color={colors.onWorkspace} />
+                <Text style={s.primaryActionText}>Tạo mới</Text>
               </Pressable>
             )}
           </View>
@@ -278,8 +275,7 @@ export default function ProjectHierarchyHub({
             >
               <Text style={s.modalTitle}>Tạo dự án con</Text>
               <Text style={s.modalHint}>
-                Trưởng phòng phải là thành viên của dự án phân cấp. Sau khi tạo,
-                họ có thể thêm các thành viên khác từ dự án cha.
+                Có thể bổ nhiệm sau. Thành viên khác nhận vai trò khi chấp nhận lời mời.
               </Text>
               <TextInput
                 value={childName}
@@ -294,18 +290,21 @@ export default function ProjectHierarchyHub({
                 value={managerId}
                 onChange={setManagerId}
                 disabled={busy}
-                label="Chọn Trưởng phòng"
+                label="Chọn Trưởng phòng (tùy chọn)"
               />
+              {!!managerId && <Pressable accessibilityRole="button" disabled={busy} onPress={() => setManagerId("")} style={s.modalSecondary}>
+                <Text style={s.modalSecondaryText}>Bổ nhiệm sau</Text>
+              </Pressable>}
               {!!createError && (
                 <Text style={s.errorText}>{createError}</Text>
               )}
               <Pressable
                 accessibilityRole="button"
-                disabled={busy || !childName.trim() || !managerId}
+                disabled={busy || !childName.trim()}
                 onPress={() => void createChild()}
                 style={[
                   s.modalPrimary,
-                  (busy || !childName.trim() || !managerId) && s.disabled,
+                  (busy || !childName.trim()) && s.disabled,
                 ]}
               >
                 <Text style={s.modalPrimaryText}>

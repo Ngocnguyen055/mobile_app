@@ -131,9 +131,9 @@ describe("hierarchical access boundaries", () => {
       "project archived; read only",
     );
   });
-  it("independent members retain shared task editing with owner-only member/resources powers", () => {
+  it("shares event permissions in independent projects and reserves project management for owners", () => {
     expect(permissionsForProject("independent", false, "MEMBER")).toMatchObject(
-      { manageTasks: true, manageMembers: false, manageResources: false },
+      { manageTasks: true, manageProject: false, manageMembers: false, manageResources: false },
     );
     expect(permissionsForProject("independent", false, "OWNER")).toMatchObject({
       manageMembers: true,

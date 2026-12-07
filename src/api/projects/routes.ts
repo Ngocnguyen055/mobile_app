@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { z } from "zod";
 import {
   Project,
+  ProjectInvitation,
   ProjectMember,
   Task,
   User,
@@ -23,11 +24,47 @@ import {
   checkVersion,
   projectId,
   setMember,
+  touch,
   touchScope,
   transaction,
 } from "./mutations.ts";
 import { objectId, projectFields, version } from "./schemas.ts";
+import { invitationExpiration } from "./invitationRoutes.ts";
 export function installProjectCrudRoutes(app: Express) {
+  app.get("/projects/trash", async (req, res) => {
+    const projects = await Project.find({ owner: req.userId!, deletedAt: { $ne: null } })
+      .select("name kind parentProject deletedAt").sort({ deletedAt: -1 }).lean();
+    res.json(projects);
+  });
+  app.delete("/projects/:projectId", async (req, res) => {
+    const id = objectId.parse(req.params.projectId);
+    await transaction(async (session) => {
+      const project = await Project.findOne({ _id: id, owner: req.userId! }).session(session);
+      if (!project) throw new HttpError(404, "Không tìm thấy dự án bạn có quyền xóa.");
+      if (project.deletedAt) return;
+      const access = await projectAccess(id, req.userId!, session);
+      checkVersion(access, z.object({ version }).strict().parse(req.body ?? {}).version);
+      await touchScope(access, session, true);
+      await Project.updateOne({ _id: id }, { $set: { deletedAt: new Date() } }, { session });
+    });
+    res.sendStatus(204);
+  });
+  app.patch("/projects/:projectId/restore-deleted", async (req, res) => {
+    const id = objectId.parse(req.params.projectId);
+    await transaction(async (session) => {
+      const project = await Project.findOne({ _id: id, owner: req.userId! }).session(session);
+      if (!project) throw new HttpError(404, "Không tìm thấy dự án bạn có quyền khôi phục.");
+      if (!project.deletedAt) return;
+      if (project.parentProject) {
+        const parent = await Project.findById(project.parentProject).session(session);
+        if (!parent || parent.deletedAt) throw new HttpError(409, "Hãy khôi phục dự án tổng trước.");
+        await touch(parent, session);
+      }
+      await touch(project, session, true);
+      await Project.updateOne({ _id: id }, { $set: { deletedAt: null } }, { session });
+    });
+    res.sendStatus(204);
+  });
   app.get("/projects", async (req, res) => {
     const ids = await accessibleProjectIds(req.userId!);
     const projects = await Project.find({ _id: { $in: ids } }).sort({
@@ -74,6 +111,7 @@ export function installProjectCrudRoutes(app: Express) {
       access.project.kind === "hierarchical" && !access.project.parentProject
         ? await Project.find({
           parentProject: access.project._id,
+          deletedAt: null,
         }).sort({ createdAt: 1, _id: 1 })
         : [];
     const accessibleIds = new Set(
@@ -118,7 +156,7 @@ export function installProjectCrudRoutes(app: Express) {
               _id: idOf(manager._id),
               name: manager.name,
               email: manager.email,
-              role: "MANAGER",
+              role: managerId === idOf(access.root.owner) ? "DIRECTOR" : "MANAGER",
             }
             : null,
           memberCount: projectMemberIds(child).length,
@@ -140,7 +178,7 @@ export function installProjectCrudRoutes(app: Express) {
     const input = z
       .object({
         ...projectFields,
-        managerId: objectId,
+        managerId: objectId.optional(),
         memberIds: z.array(objectId).max(200).default([]),
         version,
       })
@@ -152,13 +190,8 @@ export function installProjectCrudRoutes(app: Express) {
       requireWritable(access);
       checkVersion(access, input.version);
       const rootMembers = projectMemberIds(access.project);
-      if (input.managerId === idOf(access.root.owner))
-        throw new HttpError(
-          400,
-          "choose a member other than director as manager",
-        );
       const ids = [
-        ...new Set([req.userId!, input.managerId, ...input.memberIds]),
+        ...new Set([...input.memberIds, ...(input.managerId ? [input.managerId] : [])]),
       ];
       if (!ids.every((id) => rootMembers.includes(id)))
         throw new HttpError(400, "child members must belong to root project");
@@ -170,34 +203,24 @@ export function installProjectCrudRoutes(app: Express) {
             kind: "hierarchical",
             parentProject: access.project._id,
             owner: access.root.owner,
-            manager: input.managerId,
-            members: ids,
+            ...(input.managerId === req.userId && { manager: input.managerId }),
+            members: [req.userId!],
           },
         ],
         { session },
       );
       await ProjectMember.insertMany(
-        ids.map((id) => ({
-          project: child._id,
-          user: id,
-          role:
-            id === req.userId
-              ? "DIRECTOR"
-              : id === input.managerId
-                ? "MANAGER"
-                : "EMPLOYEE",
-        })),
+        [{ project: child._id, user: req.userId!, role: "DIRECTOR" }],
         { session },
       );
       await touchScope(access, session);
-      await emitNotification({
-        actorId: req.userId!,
-        recipientIds: ids,
-        projectId: child.id,
-        type: "project_member_added",
-        title: `Bạn được thêm vào dự án ${child.name}`,
-        session,
-      });
+      await ProjectInvitation.insertMany(ids.filter((id) => id !== req.userId).map((recipient) => ({
+        project: child._id,
+        recipient,
+        invitedBy: req.userId,
+        role: recipient === input.managerId ? "manager" : "member",
+        expiresAt: invitationExpiration(),
+      })), { session });
       return child.id;
     });
     return res
@@ -270,7 +293,7 @@ export function installProjectCrudRoutes(app: Express) {
         (input.archived || input.restoreChildren)
       ) {
         await Project.updateMany(
-          { parentProject: access.project._id },
+          { parentProject: access.project._id, deletedAt: null },
           {
             $set: { archived: input.archived },
             $inc: { version: 1, chatRevision: 1 },

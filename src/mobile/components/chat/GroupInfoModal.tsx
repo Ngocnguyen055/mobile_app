@@ -1,16 +1,22 @@
+import Icon from "../ui/Icon.tsx";
+import IconButton from "../ui/IconButton.tsx";
+import { useState } from "react";
 import {
   Modal,
   Pressable,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import type {
   ChatAttachment,
   ChatGroup,
   StoredMessage,
 } from "../../domain/chat.ts";
 import { styles } from "../../styles/app.ts";
+import { colors } from "../../styles/theme.ts";
 import CachedChatImage from "./CachedChatImage.tsx";
 
 type Props = {
@@ -35,13 +41,17 @@ export default function GroupInfoModal({
   confirmDeleteGroup,
   onDownloadAttachment,
 }: Props) {
-  const attachments = messages
-    .filter((row) => row.message.groupId === openedGroup?.id)
-    .flatMap((row) => row.message.attachments || [])
-    .filter(
-      (attachment, index, rows) =>
-        rows.findIndex((item) => item.id === attachment.id) === index,
-    );
+  const [query, setQuery] = useState("");
+  const keyword = query.trim().toLocaleLowerCase("vi");
+  const attachmentById = new Map<string, ChatAttachment>();
+  for (const { message } of [...messages].sort((a, b) => b.message.timestamp - a.message.timestamp)) {
+    if (message.groupId !== openedGroup.id) continue;
+    for (const attachment of message.attachments ?? [])
+      attachmentById.set(attachment.id, attachment);
+  }
+  const attachments = [...attachmentById.values()].filter((attachment) =>
+    attachment.name.toLocaleLowerCase("vi").includes(keyword),
+  );
   const images = attachments.filter((attachment) =>
     attachment.mime.startsWith("image/"),
   );
@@ -61,33 +71,35 @@ export default function GroupInfoModal({
         onPress={() => setInfoVisible(false)}
         style={styles.chatInfoBackdrop}
       />
-      <View style={styles.chatInfoSheet}>
+      <SafeAreaView edges={["bottom"]} style={styles.chatInfoSheet}>
         <View style={styles.chatInfoHandle} />
         <View style={styles.chatInfoHeader}>
           <View style={styles.contactText}>
-            <Text style={styles.contextTitle}>{openedGroup.name}</Text>
+            <Text style={styles.contextTitle}>Tệp đã chia sẻ</Text>
             <Text style={styles.contextSubtitle}>
-              {openedGroup.members.length} thành viên
-              {openedGroup.isDefault ? " · Nhóm mặc định" : ""}
+              # {openedGroup.name} · {attachmentById.size} tệp
             </Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Đóng"
-            onPress={() => setInfoVisible(false)}
-            style={styles.chatHeaderIconButton}
-          >
-            <Text style={styles.chatCloseIcon}>×</Text>
-          </Pressable>
+          <IconButton icon="x" label="Đóng thông tin" onPress={() => setInfoVisible(false)} />
         </View>
         <ScrollView
           contentContainerStyle={styles.chatInfoContent}
           nestedScrollEnabled
         >
+          {attachmentById.size > 0 && (
+            <TextInput
+              accessibilityLabel="Tìm tệp theo tên"
+              placeholder="Tìm tệp theo tên"
+              placeholderTextColor={colors.textSoft}
+              value={query}
+              onChangeText={setQuery}
+              style={styles.input}
+            />
+          )}
           <Text style={styles.heading}>Ảnh đã gửi</Text>
           {!images.length && (
             <Text style={styles.muted}>
-              Chưa có ảnh trong cuộc trò chuyện.
+              {keyword ? "Không tìm thấy ảnh phù hợp." : "Chưa có ảnh trong kênh."}
             </Text>
           )}
           {!!images.length && (
@@ -117,7 +129,7 @@ export default function GroupInfoModal({
           <Text style={styles.heading}>Tệp đã gửi</Text>
           {!files.length && (
             <Text style={styles.muted}>
-              Chưa có tệp trong cuộc trò chuyện.
+              {keyword ? "Không tìm thấy tài liệu phù hợp." : "Chưa có tài liệu trong kênh."}
             </Text>
           )}
           {files.map((attachment) => (
@@ -128,7 +140,7 @@ export default function GroupInfoModal({
               onPress={() => onDownloadAttachment(attachment)}
               style={styles.chatInfoFile}
             >
-              <Text style={styles.fileAttachmentIcon}>📎</Text>
+              <Icon name="file-text" size={19} />
               <View style={styles.contactText}>
                 <Text numberOfLines={2} style={styles.attachmentName}>
                   {attachment.name}
@@ -145,23 +157,23 @@ export default function GroupInfoModal({
             {canManageGroups && !readOnly && !openedGroup.isDefault ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Xóa nhóm ${openedGroup.name}`}
+                accessibilityLabel={`Xóa kênh ${openedGroup.name}`}
                 onPress={() => {
                   setInfoVisible(false);
                   confirmDeleteGroup(openedGroup);
                 }}
                 style={styles.deleteConversationButton}
               >
-                <Text style={styles.deleteConversationText}>Xóa nhóm</Text>
+                <Text style={styles.deleteConversationText}>Xóa kênh</Text>
               </Pressable>
             ) : openedGroup.isDefault ? (
               <Text style={styles.muted}>
-                Nhóm Chung là nhóm mặc định và không thể xóa.
+                Chung là kênh mặc định của dự án.
               </Text>
             ) : null}
           </View>
         </ScrollView>
-      </View>
+      </SafeAreaView>
     </View>
   </Modal>
 

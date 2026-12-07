@@ -1,3 +1,6 @@
+import type { TaskDependency, TaskWorkflowStatus } from "../../shared/taskDependencyProgress.ts";
+export type { TaskDependency } from "../../shared/taskDependencyProgress.ts";
+
 export type ProjectRole =
   "OWNER" | "MEMBER" | "DIRECTOR" | "MANAGER" | "EMPLOYEE";
 export type User = {
@@ -15,6 +18,7 @@ export type ChatContact = {
 export type ProjectSummary = {
   _id: string;
   name: string;
+  archived?: boolean;
   kind?: "independent" | "hierarchical";
   parentProject?: string | { _id: string; name: string } | null;
 };
@@ -71,15 +75,20 @@ export type Project = {
 export type Task = {
   _id: string;
   createdAt?: string;
+  updatedAt?: string;
   project: string | ProjectSummary;
   title: string;
   description: string;
   assignee?: User | string;
   startsAt?: string | null;
   dueAt?: string | null;
-  status: "todo" | "doing" | "done";
+  startedAt?: string | null;
+  completedAt?: string | null;
+  dependencies?: TaskDependency[];
+  status: TaskWorkflowStatus;
   version: number;
 };
+export type CalendarEventKind = "event" | "project_deadline";
 export type CalendarEvent = {
   _id: string;
   project?: string | ProjectSummary | null;
@@ -90,6 +99,11 @@ export type CalendarEvent = {
   note: string;
   allDay: boolean;
   reminderOffsets: number[];
+  kind?: CalendarEventKind;
+  source?: "google";
+  googleUrl?: string;
+  googleRevision?: string;
+  googleTaskStatus?: "completed" | "needsAction";
 };
 export type CalendarFeed = {
   tasks: Task[];

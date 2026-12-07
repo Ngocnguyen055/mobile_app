@@ -7,6 +7,7 @@ export class ApiError extends Error {
     message: string,
     public readonly status: number,
     public readonly path: string,
+    public readonly code?: string,
   ) {
     super(message);
   }
@@ -34,6 +35,13 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...(init.headers || {}),
     },
   });
+  return readApiResponse<T>(path, response);
+}
+
+export async function readApiResponse<T>(
+  path: string,
+  response: Pick<Response, "headers" | "json" | "text" | "ok" | "status">,
+): Promise<T> {
   const type = response.headers.get("content-type") || "";
   const result = type.includes("json")
     ? await response.json()
@@ -45,6 +53,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
         : `HTTP ${response.status}: ${JSON.stringify(result)}`,
       response.status,
       path,
+      typeof result?.code === "string" ? result.code : undefined,
     );
   return result as T;
 }

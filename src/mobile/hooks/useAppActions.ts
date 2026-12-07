@@ -68,6 +68,7 @@ export function useAppActions({
   const logout = async () => {
     chatController.resetChatState();
     workspaceController.resetProjectWorkspace();
+    reminderController.resetReminders();
     try {
       await clearAllReminders();
     } catch {
@@ -77,18 +78,19 @@ export function useAppActions({
     projectsController.resetProjects();
     calendarController.resetCalendar();
     tasksController.resetTaskWorkspace();
-    reminderController.resetReminders();
     setMainView("calendar");
   };
 
   const openProjectList = () => {
+    setError("");
     setDrawerVisible(false);
-    calendarController.setPendingProjectEvent(null);
+    calendarController.setPendingCalendarEvent(null);
     setMainView("projects");
-    void run(projectsController.loadProjects);
+    void projectsController.loadProjects().catch(() => undefined);
   };
 
   const selectMainView = (view: MainView) => {
+    setError("");
     if (view === "projects") {
       if (lastProjectsView.current === "project" && workspaceController.projectRef.current) {
         setMainView("project");
@@ -99,12 +101,12 @@ export function useAppActions({
     }
 
     setMainView(view);
-    if (view === "calendar") void run(calendarController.loadCalendar);
+    if (view === "calendar") void calendarController.loadCalendar().catch(() => undefined);
     if (view === "messages") void run(chatController.loadDirectConversations);
   };
 
   const selectProjectTab = (nextTab: ProjectTab) => {
-    calendarController.setPendingProjectEvent(null);
+    calendarController.setPendingCalendarEvent(null);
     setTab(nextTab);
     setDrawerVisible(false);
     if (nextTab === "chat") void run(chatController.ensureGroup);

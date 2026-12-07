@@ -1,4 +1,7 @@
+import Icon, { type IconName } from "../ui/Icon.tsx";
+import { useState } from "react";
 import {
+  Modal,
   Pressable,
   ScrollView,
   Text,
@@ -18,6 +21,8 @@ import { formatViDateTime } from "../../utils/calendar.ts";
 
 import { useDiscussion } from "../../hooks/useDiscussion.ts";
 import PostEditorModal from "./PostEditorModal.tsx";
+import DiscussionAttachments from "./DiscussionAttachments.tsx";
+import { colors } from "../../styles/theme.ts";
 type Props = {
   project: Project;
   userId: string;
@@ -31,10 +36,14 @@ function Action({
   title,
   action,
   disabled = false,
+  icon,
+  danger = false,
 }: {
   title: string;
   action: () => void;
   disabled?: boolean;
+  icon?: IconName;
+  danger?: boolean;
 }) {
   return (
     <Pressable
@@ -43,7 +52,8 @@ function Action({
       onPress={action}
       style={[s.button, disabled && s.disabled]}
     >
-      <Text style={s.buttonText}>{title}</Text>
+      {icon && <Icon name={icon} size={16} color={danger ? colors.dangerDark : colors.primaryDark} />}
+      <Text style={[s.buttonText, danger && s.dangerText]}>{title}</Text>
     </Pressable>
   );
 }
@@ -58,6 +68,7 @@ export default function DiscussionPanel({
   onError,
 }: Props) {
   const controller = useDiscussion({ project, onChanged, onError });
+  const [menu, setMenu] = useState<Discussion | null>(null);
   const {
     openPost,
     setOpenPost,
@@ -84,9 +95,12 @@ export default function DiscussionPanel({
 
   return (
     <>
-      <Text style={s.heading}>Bảng thảo luận</Text>
-      {writable && (
-        <Pressable
+      <View style={s.feedHeader}>
+        <View style={s.feedHeaderCopy}>
+          <Text accessibilityRole="header" style={s.heading}>Thảo luận</Text>
+          <Text style={s.muted}>{posts.length} bài viết</Text>
+        </View>
+        {writable && <Pressable
           accessibilityRole="button"
           onPress={openNewPost}
           style={({ pressed }) => [
@@ -94,62 +108,36 @@ export default function DiscussionPanel({
             pressed && s.buttonPressed,
           ]}
         >
-          <Text style={s.createPostIcon}>＋</Text>
+          <Icon name="edit-3" size={17} color={colors.onWorkspace} />
           <Text style={s.createPostText}>Đăng bài mới</Text>
-        </Pressable>
-      )}
-      <PostEditorModal controller={controller} />
+        </Pressable>}
+      </View>
+      <PostEditorModal controller={controller} projectName={project.name} />
 
       {!posts.length && <Text style={s.muted}>Chưa có bài thảo luận.</Text>}
       {posts.map((post) => (
         <View key={post._id} style={s.card}>
-          <Text style={s.strong}>
-            {post.title}
-            {post.hidden ? " · Đã ẩn" : ""}
-          </Text>
-          <Text style={s.text}>{post.body}</Text>
-          <Text style={s.muted}>
-            {post.author?.name} · {formatViDateTime(post.createdAt)}
-          </Text>
-          {(post.attachments || []).map((document) => (
-            <Action
-              key={document._id}
-              title={`↓ ${document.name} · ${Math.ceil(document.size / 1024)} KiB`}
-              action={() => void run(() => onDownload(document), false)}
-              disabled={busy}
-            />
-          ))}
-          {writable && (
-            <View style={s.wrap}>
-              {idOf(post.author) === userId && (
-                <Action title="Sửa bài" action={() => openPostEditor(post)} />
-              )}
-              {(idOf(post.author) === userId ||
-                project.permissions.moderate) && (
-                  <Action
-                    title="Xóa bài"
-                    action={() =>
-                      confirmDelete("Xóa bài đăng?", () =>
-                        removeDiscussion(project._id, post._id),
-                      )
-                    }
-                    disabled={busy}
-                  />
-                )}
-              {project.permissions.moderate && (
-                <Action
-                  title={post.hidden ? "Hiện lại bài" : "Ẩn bài"}
-                  action={() =>
-                    void run(() =>
-                      setDiscussionHidden(project._id, post._id, !post.hidden),
-                    )
-                  }
-                  disabled={busy}
-                />
-              )}
+          <View style={s.authorRow}>
+            <View style={s.authorMark}><Text style={s.authorInitial}>{post.author?.name?.charAt(0).toUpperCase() || "?"}</Text></View>
+            <View style={s.feedHeaderCopy}>
+              <Text style={s.strong}>{post.author?.name || "Thành viên dự án"}</Text>
+              <Text style={s.muted}>{formatViDateTime(post.createdAt)}</Text>
             </View>
-          )}
+            {post.hidden && <Text style={s.muted}>Đã ẩn</Text>}
+            {writable && (idOf(post.author) === userId || project.permissions.moderate) && (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Tùy chọn bài ${post.title}`} style={s.postMore} onPress={() => setMenu(post)}>
+                <Icon name="more-horizontal" size={20} />
+              </Pressable>
+            )}
+          </View>
+          <Text style={s.postTitle}>
+            {post.title}
+          </Text>
+          {!!post.body && <Text selectable style={s.text}>{post.body}</Text>}
+          <DiscussionAttachments projectId={project._id} attachments={post.attachments || []}
+            onDownload={(document) => void run(() => onDownload(document), false)} />
           <Action
+            icon="message-square"
             title={
               openPost === post._id
                 ? "Thu gọn bình luận ▴"
@@ -274,6 +262,20 @@ export default function DiscussionPanel({
           ))}
         </>
       )}
+      <Modal visible={!!menu} transparent animationType="fade" onRequestClose={() => setMenu(null)}>
+        <View style={s.postMenuOverlay}>
+          <Pressable style={s.menuBackdrop} accessibilityLabel="Đóng tùy chọn bài viết" onPress={() => setMenu(null)} />
+          {menu && <View style={s.postMenu} accessibilityViewIsModal>
+            <Text style={s.strong} numberOfLines={2}>{menu.title}</Text>
+            {idOf(menu.author) === userId && <Action title="Sửa bài" icon="edit-3" action={() => { setMenu(null); openPostEditor(menu); }} />}
+            {project.permissions.moderate && <Action title={menu.hidden ? "Hiện lại bài" : "Ẩn bài"} icon={menu.hidden ? "eye" : "eye-off"}
+              disabled={busy} action={() => { setMenu(null); void run(() => setDiscussionHidden(project._id, menu._id, !menu.hidden)); }} />}
+            <Action title="Xóa bài" icon="trash-2" danger disabled={busy}
+              action={() => { setMenu(null); setTimeout(() => confirmDelete("Xóa bài đăng?", () => removeDiscussion(project._id, menu._id)), 200); }} />
+            <Action title="Đóng" icon="x" action={() => setMenu(null)} />
+          </View>}
+        </View>
+      </Modal>
     </>
   );
 }

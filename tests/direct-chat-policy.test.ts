@@ -7,6 +7,7 @@ import {
   canSendDirect,
   directMessageStatusLabel,
   directMessagesForContact,
+  latestDirectMessagesByContact,
 } from "../src/mobile/domain/directChatPolicy.ts";
 
 const CURRENT = "peer-a";
@@ -104,6 +105,19 @@ describe("mobile direct-chat policy", () => {
       "00000000-0000-4000-8000-000000000006",
       "00000000-0000-4000-8000-000000000002",
     ]);
+  });
+
+  it("uses the last direct message from the thread as the conversation preview", () => {
+    const first = stored("a", CURRENT, CONTACT, 10);
+    const last = stored("b", CONTACT, CURRENT, 10, null, "attachment");
+    const other = stored("other", CURRENT, OTHER, 5);
+    const group = stored("group", CURRENT, CONTACT, 20, GROUP);
+    const unrelated = stored("unrelated", CONTACT, OTHER, 25);
+    const rows = [last, group, other, unrelated, first];
+
+    const previews = latestDirectMessagesByContact(rows, CURRENT);
+    expect(previews.get(CONTACT)).toBe(directMessagesForContact(rows, CURRENT, CONTACT).at(-1));
+    expect([...previews.entries()]).toEqual([[CONTACT, last], [OTHER, other]]);
   });
 
   it("maps delivery states and validates the composer", () => {

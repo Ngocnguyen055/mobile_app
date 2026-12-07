@@ -75,8 +75,11 @@ export function orderedProjectMembers(
 
 export const idOf = (user?: User | string | null) =>
   typeof user === "string" ? user : user?._id || user?.id || "";
+export function canCreateTask(project: Project) {
+  return !project.archived && project.permissions.manageProject;
+}
 export function canManageTask(project: Project, task: Pick<Task, "assignee">) {
-  if (project.archived || !project.permissions.manageProject) return false;
+  if (!canCreateTask(project)) return false;
   if (project.myRole !== "MANAGER") return true;
 
   const assigneeId = idOf(task.assignee);

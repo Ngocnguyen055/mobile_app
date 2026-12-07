@@ -2,26 +2,34 @@ import React, { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { styles } from "../../styles/app.ts";
+import { colors } from "../../styles/theme.ts";
+import Icon from "./Icon.tsx";
+import IconButton from "./IconButton.tsx";
 
 type HeaderProps = {
-  userName: string;
-  notificationsActive: boolean;
+  title: string;
   hasUnreadNotifications: boolean;
-  onOpenNotifications: () => void;
+  onOpenNotifications?: () => void;
+  onOpenSettings?: () => void;
+  onBack?: () => void;
 };
 
 function Header({
-  userName,
-  notificationsActive,
+  title,
   hasUnreadNotifications,
   onOpenNotifications,
+  onOpenSettings,
+  onBack,
 }: HeaderProps) {
   return (
     <View style={styles.header}>
-      <Text accessibilityRole="header" style={styles.headerGreeting}>
-        Xin chào, {userName.split(" ").slice(-1)[0]}
-      </Text>
-      <Pressable
+      {onBack ? <IconButton icon="arrow-left" label="Quay lại" onPress={onBack} dark />
+        : <View style={styles.headerMark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Icon name="sunrise" size={19} color={colors.workspace} />
+        </View>}
+      <Text accessibilityRole="header" style={styles.headerTitle}>{title}</Text>
+      {onOpenSettings && <IconButton icon="settings" label="Cài đặt thông báo" onPress={onOpenSettings} dark />}
+      {onOpenNotifications && <Pressable
         accessibilityRole="button"
         accessibilityLabel={
           hasUnreadNotifications
@@ -29,16 +37,16 @@ function Header({
             : "Mở thông báo"
         }
         onPress={onOpenNotifications}
-        style={[
+        style={({ pressed }) => [
           styles.notificationBell,
-          notificationsActive && styles.notificationBellActive,
+          pressed && styles.pressed,
         ]}
       >
-        <Text style={styles.notificationIcon}>🔔</Text>
+        <Icon name="bell" color={colors.onWorkspace} />
         {hasUnreadNotifications && (
           <View style={styles.notificationUnreadDot} />
         )}
-      </Pressable>
+      </Pressable>}
     </View>
   );
 }
