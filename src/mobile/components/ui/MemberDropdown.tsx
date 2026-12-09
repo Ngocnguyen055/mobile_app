@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import { useUiCopy } from "../../services/language.ts";
+import { useEffect, useState } from "react";
 import {
   Keyboard,
   Pressable,
@@ -27,8 +28,10 @@ export default function MemberDropdown({
   onChange,
   disabled = false,
   loading = false,
-  label = "Chọn Trưởng phòng",
+  label: suppliedLabel,
 }: Props) {
+  const uiCopy = useUiCopy();
+  const label = suppliedLabel ?? uiCopy("Chọn người phụ trách");
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
   const selected = users.find((user) => user._id === value);
@@ -73,7 +76,7 @@ export default function MemberDropdown({
         <View style={styles.selection}>
           <Text style={[styles.name, !selected && styles.placeholder]}>
             {loading
-              ? "Đang tải thành viên dự án tổng…"
+              ? uiCopy("Đang tải thành viên dự án tổng…")
               : selected?.name || label}
           </Text>
           {!!selected && <Text style={styles.email}>{selected.email}</Text>}
@@ -82,19 +85,18 @@ export default function MemberDropdown({
       </Pressable>
 
       {!loading && !users.length && (
-        <Text style={styles.hint}>
-          Chưa có thành viên phù hợp. Hãy thêm thành viên vào dự án tổng trước.
+        <Text style={styles.hint}>{uiCopy("Chưa có thành viên phù hợp. Hãy thêm thành viên vào dự án tổng trước.")}
         </Text>
       )}
 
       {expanded && !disabled && !loading && (
         <View style={styles.menu}>
           <TextInput
-            accessibilityLabel="Tìm thành viên dự án tổng theo email"
+            accessibilityLabel={uiCopy("Tìm thành viên dự án tổng theo email")}
             style={styles.search}
             value={query}
             onChangeText={setQuery}
-            placeholder="Nhập email để tìm thành viên"
+            placeholder={uiCopy("Nhập email để tìm thành viên")}
             placeholderTextColor="#64748b"
             keyboardType="email-address"
             autoCapitalize="none"
@@ -107,8 +109,7 @@ export default function MemberDropdown({
             keyboardShouldPersistTaps="handled"
           >
             {!results.length && (
-              <Text style={styles.empty}>
-                Không tìm thấy thành viên có email phù hợp trong dự án tổng.
+              <Text style={styles.empty}>{uiCopy("Không tìm thấy thành viên có email phù hợp trong dự án tổng.")}
               </Text>
             )}
             {results.map((user) => (
@@ -139,7 +140,7 @@ export default function MemberDropdown({
             onPress={close}
             style={styles.close}
           >
-            <Text style={styles.closeText}>Đóng danh sách</Text>
+            <Text style={styles.closeText}>{uiCopy("Đóng danh sách")}</Text>
           </Pressable>
         </View>
       )}

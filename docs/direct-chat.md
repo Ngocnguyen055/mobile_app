@@ -1,6 +1,6 @@
 # Chat Mobile có lưu và giao offline
 
-Tài liệu này mô tả chat của ứng dụng Mobile. Bản DS01 P2P đã được tách sang repository riêng; Mobile dùng API/MongoDB để người nhận không cần online cùng lúc.
+DayMate lưu tin nhắn qua REST API vào MongoDB. Người nhận đồng bộ khi mở ứng dụng. SQLite trên mỗi thiết bị giữ lịch sử đã tải và tin đang chờ gửi.
 
 ## Phạm vi
 
@@ -29,44 +29,11 @@ Tin text 1:1 được giữ trong `chat_outbox`. Polling thử gửi lại khi A
 
 ### Nhóm dự án
 
-API đọc `chatGroupId` và membership dự án hiện tại. Một Message ID được fan-out thành một record cho mỗi người nhận để theo dõi delivery/read riêng. Thành viên bị loại không được tải tin mới; SQLite cũ trên thiết bị của họ không bị xóa từ xa. Dự án lưu trữ từ chối tin và upload mới.
+API tra kênh theo `groupId` và kiểm tra thành viên của dự án sở hữu kênh. Mỗi `messageId` có một bản ghi cho từng người nhận để theo dõi trạng thái riêng. Sau khi một người bị loại khỏi dự án, SQLite của họ vẫn giữ lịch sử đã tải và API chỉ giao tin mới cho thành viên hiện tại. Dự án lưu trữ từ chối tin và tệp mới.
 
 ## REST API
 
-```text
-GET    /users/search?email=...
-GET    /users/:userId
-GET    /chat/blocks
-POST   /chat/blocks/:userId
-DELETE /chat/blocks/:userId
-
-POST   /chat/attachments
-GET    /chat/attachments/:attachmentId
-
-POST   /chat/messages/direct
-POST   /chat/messages/group
-GET    /chat/messages/sync?cursor=...
-POST   /chat/messages/read
-DELETE /chat/conversations/direct/:userId
-```
-
-Upload attachment nhận đúng một trong hai trường `receiverId` hoặc `groupId`. API kiểm tra JWT, block hoặc membership, MIME, kích thước và quyền tải.
-
-Payload tạo message:
-
-```json
-{
-  "messageId": "UUID",
-  "sessionId": "UUID",
-  "timestamp": 1793450000000,
-  "sequence": 1793450000000,
-  "body": "Nội dung",
-  "attachmentIds": [],
-  "receiverId": "Mongo ObjectId cho direct"
-}
-```
-
-Với nhóm, thay `receiverId` bằng `groupId`. Sender luôn lấy từ JWT; client không được tự khai sender.
+Danh sách endpoint và payload gửi, đồng bộ, đọc, thu hồi và tệp nằm trong [giao thức REST chat](protocol.md).
 
 ## MongoDB
 
@@ -97,7 +64,7 @@ Mọi lần sync đều upsert theo khóa message nên nhận lặp không tạo
 
 ## Xóa và quyền
 
-Xóa hội thoại thêm user hiện tại vào `hiddenFor` trên các tin direct và xóa cache SQLite của chính họ. Người còn lại vẫn giữ lịch sử. Tin mới sau thời điểm xóa sẽ xuất hiện bình thường. Tệp direct chỉ sender/receiver tải được; tệp nhóm chỉ thành viên hiện hành tải được.
+Xóa hội thoại thêm user hiện tại vào `hiddenFor` trên các tin direct và xóa lịch sử hội thoại trên thiết bị của họ. Người còn lại vẫn giữ lịch sử. Tin gửi sau khi xóa sẽ xuất hiện bình thường. Thu hồi áp dụng cho một tin do chính mình gửi. Sau đồng bộ, tin hiển thị trạng thái đã thu hồi và API từ chối tải tệp chỉ còn gắn với tin đã thu hồi.
 
 ## Cách kiểm thử thủ công
 
@@ -107,7 +74,7 @@ Xóa hội thoại thêm user hiện tại vào `hiddenFor` trên các tin direc
 4. Mở app và đăng nhập An trên máy B. Sau khi đồng bộ, hội thoại xuất hiện và tin phía Bình tiếp tục hiện `Đã gửi`.
 5. An mở hội thoại. Tin đến chỉ hiện giờ gửi. Phía Bình chuyển sang `Đã xem` sau lần đồng bộ.
 6. Tắt API rồi gửi một tin text từ Bình. Tin hiện `Đang gửi` và được giữ trong hàng đợi SQLite. Khi mở lại API, app tự gửi lại và hiện `Đã gửi` sau khi server lưu tin.
-7. Tạo dự án có ba thành viên; tắt app một người, gửi text/ảnh trong Chat, sau đó mở lại người đó và kiểm tra lịch sử.
+7. Tạo dự án có ba thành viên. Tắt app một người, gửi văn bản hoặc ảnh trong **Trao đổi**, rồi mở lại máy người đó và kiểm tra lịch sử.
 8. Xóa một thành viên rồi gửi tin nhóm mới; thiết bị bị loại không được sync tin đó.
 
 ## Giới hạn đã xác định

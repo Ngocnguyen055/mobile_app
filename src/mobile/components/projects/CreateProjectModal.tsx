@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../services/language.ts";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -35,6 +36,7 @@ export default function CreateProjectModal({
   onProjectKindChange,
   onCreateProject,
 }: Props) {
+  const uiCopy = useUiCopy();
   return (<Modal
     transparent
     animationType="slide"
@@ -42,11 +44,11 @@ export default function CreateProjectModal({
     onRequestClose={() => !creating && onCloseCreate()}
   >
     <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
       style={styles.modalOverlay}
     >
       <Pressable
-        accessibilityLabel="Đóng cửa sổ tạo dự án"
+        accessibilityLabel={uiCopy("Đóng cửa sổ tạo dự án")}
         disabled={creating}
         onPress={onCloseCreate}
         style={styles.modalDismissArea}
@@ -55,11 +57,11 @@ export default function CreateProjectModal({
         <View style={styles.modalHandle} />
         <View style={styles.createProjectHeader}>
           <View style={styles.modalTitleCopy}>
-            <Text accessibilityRole="header" style={styles.pageTitle}>Tạo dự án mới</Text>
+            <Text accessibilityRole="header" style={styles.pageTitle}>{uiCopy("Tạo dự án mới")}</Text>
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Đóng"
+            accessibilityLabel={uiCopy("Đóng")}
             disabled={creating}
             onPress={onCloseCreate}
             style={styles.modalCloseButton}
@@ -68,28 +70,28 @@ export default function CreateProjectModal({
           </Pressable>
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" style={styles.createProjectScroll} contentContainerStyle={styles.createProjectFields}>
-          <Text style={styles.fieldLabel}>Tên dự án</Text>
+          <Text style={styles.fieldLabel}>{uiCopy("Tên dự án")}</Text>
           <TextField
             value={projectName}
-            label="Tên dự án"
+            label={uiCopy("Tên dự án")}
             onChangeText={onProjectNameChange}
-            placeholder="Ví dụ: Đồ án tốt nghiệp"
+            placeholder={uiCopy("Ví dụ: Đồ án tốt nghiệp")}
             editable={!creating}
           />
           {!!error && <Text accessibilityLiveRegion="polite" style={styles.createProjectError}>{error}</Text>}
-          <Text style={styles.fieldLabel}>Mô hình dự án</Text>
+          <Text style={styles.fieldLabel}>{uiCopy("Mô hình dự án")}</Text>
           <View style={styles.projectKindGrid}>
             {(
               [
                 [
                   "independent",
-                  "Dự án độc lập",
-                  "Nhóm nhỏ, cùng quản lý công việc",
+                  uiCopy("Dự án"),
+                  uiCopy("Nhóm nhỏ, cùng quản lý công việc"),
                 ],
                 [
                   "hierarchical",
-                  "Dự án phân cấp",
-                  "Quản lý nhiều dự án nhỏ",
+                  uiCopy("Nhóm dự án"),
+                  uiCopy("Quản lý nhiều dự án nhỏ"),
                 ],
               ] as const
             ).map(([kind, label, description]) => (
@@ -132,7 +134,7 @@ export default function CreateProjectModal({
               creating && styles.disabled,
             ]}
           >
-            <Text style={styles.modalCancelText}>Hủy</Text>
+            <Text style={styles.modalCancelText}>{uiCopy("Hủy")}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -145,7 +147,7 @@ export default function CreateProjectModal({
             ]}
           >
             <Text style={styles.buttonText}>
-              {creating ? "Đang tạo…" : "Tạo dự án"}
+              {creating ? uiCopy("Đang tạo…") : uiCopy("Tạo dự án")}
             </Text>
           </Pressable>
         </View>

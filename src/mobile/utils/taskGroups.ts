@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 import type {
   Project,
   ProjectRole,
@@ -121,7 +122,7 @@ export function groupTasksByAssignee(
     )?.name;
     const group = groups.get(key) || {
       key,
-      name: id ? populatedName || memberName || id : "Chưa phân công",
+      name: id ? populatedName || memberName || id : uiCopy("Chưa phân công"),
       isCurrentUser: id === currentUserId,
       tasks: [],
     };

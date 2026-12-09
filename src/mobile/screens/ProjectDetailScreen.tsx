@@ -12,6 +12,7 @@ import CalendarPanel from "../components/calendar/CalendarPanel.tsx";
 import GroupComposer from "../components/chat/GroupComposer.tsx";
 import DiscussionPanel from "../components/discussion/DiscussionPanel.tsx";
 import ProjectManagementPanel from "../components/projects/ProjectManagementPanel.tsx";
+import ProjectDocuments from "../components/projects/ProjectDocuments.tsx";
 import ProjectChatTab from "../components/projects/ProjectChatTab.tsx";
 import ProjectOverview from "../components/projects/ProjectOverview.tsx";
 import ProjectHierarchyHub from "../components/projects/ProjectHierarchyHub.tsx";
@@ -123,7 +124,7 @@ export default function ProjectDetailScreen({
   const hierarchyHubTab =
     tab === "overview" || tab === "children" || tab === "members"
       ? tab
-      : hierarchyRoot && (tab === "tasks" || tab === "progress")
+      : hierarchyRoot && tab === "progress"
         ? "overview"
       : null;
 
@@ -133,6 +134,7 @@ export default function ProjectDetailScreen({
         project={project}
         currentUserId={currentUserId}
         tab={hierarchyHubTab}
+        onLeft={onProjectDeleted}
         onSelectTab={onSelectProjectTab}
         onChanged={onProjectChanged}
         onOpenProject={(projectId) => runAction(() => onOpenProject(projectId))}
@@ -181,6 +183,7 @@ export default function ProjectDetailScreen({
           editTask: tasksController.editTask,
           title: tasksController.taskTitle,
           description: tasksController.taskDescription,
+          estimate: tasksController.taskEstimate,
           startsAt: tasksController.taskStartsAt,
           dueAt: tasksController.taskDue,
           assigneeId: tasksController.taskAssignee,
@@ -198,14 +201,16 @@ export default function ProjectDetailScreen({
         onGroupLayout={tasksController.onGroupLayout}
         onGroupBodyLayout={tasksController.onGroupBodyLayout}
         onTaskLayout={tasksController.onTaskLayout}
-        onChangeStatus={(task, status) =>
-          runAction(() => tasksController.changeStatus(task, status))
+        onChangeStatus={(task, status, note) =>
+          runAction(() => tasksController.changeStatus(task, status, note))
         }
         onEditTask={tasksController.selectTask}
         onOpenRelatedTask={(task) => runAction(() => tasksController.openTaskInList(task))}
         onDeleteTask={onRequestTaskDeletion}
         onTaskTitleChange={tasksController.setTaskTitle}
         onTaskDescriptionChange={tasksController.setTaskDescription}
+        onTaskEstimateChange={tasksController.setTaskEstimate}
+        onSaveWorkloadCapacity={tasksController.saveWorkloadCapacity}
         onTaskStartsAtChange={tasksController.setTaskStartsAt}
         onTaskDueAtChange={tasksController.setTaskDue}
         onTaskAssigneeChange={tasksController.setTaskAssignee}
@@ -229,7 +234,7 @@ export default function ProjectDetailScreen({
         onSaveEvent={onSaveCalendarEvent}
         onDeleteEvent={onDeleteCalendarEvent}
         onOpenTask={tasksController.selectTask}
-        onCreateTask={!hierarchyRoot && canCreateTask(project)
+        onCreateTask={canCreateTask(project)
           ? (day) => tasksController.beginNewTask(undefined, day)
           : undefined}
         onDeleteTask={onRequestTaskDeletion}
@@ -277,12 +282,12 @@ export default function ProjectDetailScreen({
         currentUserId={currentUserId}
         messages={chatController.messages}
         readOnly={project.archived}
-        canManageGroups={project.permissions.manageProject}
-        canModerate={project.permissions.moderate}
-        onCreateTaskFromMessage={!hierarchyRoot && canCreateTask(project) ? createFromMessage : undefined}
+        canManageGroups={project.permissions.manageChannels ?? project.permissions.manageProject}
+        canModerate={project.permissions.pinMessages ?? project.permissions.moderate}
+        onCreateTaskFromMessage={canCreateTask(project) ? createFromMessage : undefined}
         conversationOpen={chatController.groupConversationOpen}
         onBack={onBackFromChat}
-        composer={chatController.group && !project.archived && !chatController.group.archived && (
+        composer={chatController.group?.members.includes(currentUserId) && !project.archived && !chatController.group.archived && (
           <GroupComposer
             group={chatController.group}
             body={chatController.messageBody}
@@ -290,6 +295,7 @@ export default function ProjectDetailScreen({
             onBodyChange={chatController.setMessageBody}
             onSend={() => runAction(chatController.sendChat)}
             onAttach={() => runAction(chatController.pickAndSendGroupAttachments)}
+            onCreateTask={canCreateTask(project) ? () => tasksController.beginNewTask() : undefined}
           />
         )}
         onRefreshGroup={() => runAction(chatController.ensureGroup)}
@@ -307,6 +313,8 @@ export default function ProjectDetailScreen({
       />
     );
   }
+
+  if (tab === "documents") return <ProjectDocuments key={project._id} documents={documents} onOpen={(file) => runAction(() => onDownloadDocument(file))} />;
 
   if (tab === "discussion") {
     return (

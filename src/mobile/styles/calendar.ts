@@ -4,6 +4,9 @@ import { cardShadow, colors, displayFont, radius, tones } from "./theme.ts";
 
 export const styles = StyleSheet.create({
   container: { gap: 12 },
+  calendarSplit: { flexDirection: "row", alignItems: "flex-start", gap: 16 },
+  calendarMaster: { flex: 1.25, minWidth: 0 },
+  agendaPane: { flex: 1, minWidth: 0 },
   calendarCard: {
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -124,16 +127,6 @@ export const styles = StyleSheet.create({
     color: colors.text,
     marginTop: 4,
   },
-  yearSummary: {
-    padding: 16,
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 5,
-  },
-  yearSummaryValue: { color: colors.text, fontSize: 15, fontWeight: "900" },
   card: {
     padding: 12,
     backgroundColor: colors.surface,
@@ -144,6 +137,9 @@ export const styles = StyleSheet.create({
     ...cardShadow,
   },
   cardTitle: { fontSize: 16, fontWeight: "800", color: colors.text },
+  eventMetaRow: { flexDirection: "row", alignItems: "center", gap: 7 },
+  eventTime: { color: colors.text, flexShrink: 1, fontSize: 14, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  eventLocation: { color: colors.textSoft, flexShrink: 1, fontSize: 14 },
   badgeRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 7 },
   taskBadge: {
     backgroundColor: colors.primarySoft,

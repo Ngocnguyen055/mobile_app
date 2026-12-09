@@ -1,9 +1,8 @@
 import "dotenv/config";
 import { createHash } from "node:crypto";
-import { demoBranches, demoPeople, hierarchyDemo, independentDemo, type DemoPerson, type DemoSpace } from "./demo-workspace-data.ts";
+import { demoBranches, demoLogin, demoPeople, hierarchyDemo, independentDemo, type DemoPerson, type DemoSpace } from "./demo-workspace-data.ts";
 
 const base = `http://127.0.0.1:${Number(process.env.API_PORT || 4000)}`;
-const password = "DayMateDemo123!";
 const now = Date.now();
 const hour = 3600_000;
 const at = (hours: number) => new Date(now + hours * hour).toISOString();
@@ -18,6 +17,7 @@ type Project = Named & {
   kind: "independent" | "hierarchical";
   owner: string;
   manager?: string | null;
+  parentProject?: string | null;
   archived: boolean;
   members: { _id: string }[];
   children?: Named[];
@@ -49,12 +49,12 @@ async function request<T>(path: string, token = "", method = "GET", body?: objec
 }
 
 async function demoAccount(person: DemoPerson) {
-  const email = `${person}.demo@example.test`;
+  const login = demoLogin(person);
   try {
-    return await request<Account>("/auth/login", "", "POST", { email, password });
+    return await request<Account>("/auth/login", "", "POST", login);
   } catch (error) {
     if (!(error instanceof ApiFailure) || error.status !== 401) throw error;
-    return request<Account>("/auth/register", "", "POST", { email, password, name: demoPeople[person] });
+    return request<Account>("/auth/register", "", "POST", { ...login, name: demoPeople[person] });
   }
 }
 
@@ -72,6 +72,11 @@ async function rootProject(space: DemoSpace, kind: Project["kind"]) {
 }
 
 async function joinProject(project: Project, names: readonly DemoPerson[]) {
+  if (project.parentProject) {
+    const userIds = names.map((name) => accounts[name].user.id).filter((id) => !project.members.some((member) => member._id === id));
+    if (userIds.length) await request(`/projects/${project._id}/members`, director.token, "POST", { userIds });
+    return;
+  }
   for (const name of names) {
     const recipient = accounts[name];
     if (project.members.some((member) => member._id === recipient.user.id)) continue;
@@ -196,7 +201,7 @@ if (!root.archived) {
         managerId: accounts[space.lead].user.id, memberIds: space.members.map((name) => accounts[name].user.id),
       });
     if (!child.archived) {
-      await joinProject(child, [space.lead, ...space.members]);
+      await joinProject(child, [...new Set<DemoPerson>(["an", space.lead, ...space.members])]);
       const joined = await request<Project>(`/projects/${child._id}`, director.token);
       if (!joined.manager) {
         await request(`/projects/${child._id}/manager`, director.token, "PUT", { userId: accounts[space.lead].user.id });

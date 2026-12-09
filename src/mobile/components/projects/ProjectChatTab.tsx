@@ -1,8 +1,10 @@
-import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Alert, BackHandler, FlatList, Keyboard, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { memo, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Alert, BackHandler, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import type { ChatAttachment, ChatGroup, ChatMessage, StoredMessage } from "../../domain/chat.ts";
+import { projectChannelLabel, type ChatAttachment, type ChatGroup, type ChatMessage, type StoredMessage } from "../../domain/chat.ts";
 import { useChannelPins } from "../../hooks/chat/useChannelPins.ts";
+import { useLanguage, useUiCopy } from "../../services/language.ts";
+import { WorkspaceThreadContext } from "../ui/ProjectToolbar.tsx";
 import { styles } from "../../styles/app.ts";
 import { groupStyles } from "../../styles/projectChat.ts";
 import { colors, tones } from "../../styles/theme.ts";
@@ -50,6 +52,9 @@ function ProjectChatTab({
   readOnly, canManageGroups, canModerate, conversationOpen, composer,
   onBack, onRefreshGroup, onSelectGroup, onCreateGroup, onCreateTaskFromMessage, onDeleteGroup, onDownloadAttachment, onRecallMessage,
 }: Props) {
+  const uiCopy = useUiCopy();
+  const { language, t } = useLanguage();
+  const openThread = useContext(WorkspaceThreadContext);
   const [drawer, setDrawer] = useState(false);
   const [creating, setCreating] = useState(false);
   const [savingChannel, setSavingChannel] = useState(false);
@@ -61,13 +66,15 @@ function ProjectChatTab({
   const [query, setQuery] = useState("");
   const [messageMenu, setMessageMenu] = useState<{ message: ChatMessage; canPin: boolean; canRecall: boolean } | null>(null);
   const channel = group?.projectId === projectId ? group : null;
-  const canPin = !!channel && canModerate && !readOnly && !channel.archived;
-  const pins = useChannelPins(channel);
+  const channelLabel = channel ? projectChannelLabel(channel, language) : uiCopy("Kênh dự án");
+  const joined = !!channel && channel.members.includes(currentUserId);
+  const canPin = joined && canModerate && !readOnly && !channel.archived;
+  const pins = useChannelPins(joined ? channel : null);
   const orderedChannels = useMemo(() => groups.filter((item) => item.projectId === projectId)
     .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name, "vi")), [groups, projectId]);
   const channelMessages = useMemo(
-    () => groupMessagesForDisplay(messages, channel, currentUserId),
-    [messages, channel, currentUserId],
+    () => joined ? groupMessagesForDisplay(messages, channel, currentUserId) : [],
+    [messages, channel, currentUserId, joined],
   );
   const keyword = searching ? searchText(query) : "";
   const matching = keyword ? channelMessages.filter(([row]) => {
@@ -134,45 +141,45 @@ function ProjectChatTab({
       setGroupName("");
       resetPanel();
     } catch (cause) {
-      setCreateError(cause instanceof Error ? cause.message : "Chưa tạo được kênh.");
+      setCreateError(cause instanceof Error ? cause.message : uiCopy("Chưa tạo được kênh."));
     } finally {
       setSavingChannel(false);
     }
   };
   const changePin = (message: Pick<ChatMessage, "messageId" | "senderId">, value: boolean) => {
     void pins.change(message, value).catch((cause) =>
-      Alert.alert("Tin nhắn ghim", cause instanceof Error ? cause.message : "Chưa cập nhật được tin ghim."),
+      Alert.alert(uiCopy("Tin nhắn ghim"), cause instanceof Error ? cause.message : uiCopy("Chưa cập nhật được tin ghim.")),
     );
   };
   const menuPinned = !!messageMenu && pinnedKeys.has(messageKey(messageMenu.message));
   const confirmDeleteChannel = (selected: ChatGroup) => {
     if (selected.isDefault) return;
-    Alert.alert("Xóa kênh chat?", `Xóa kênh “${selected.name}” khỏi dự án.`, [
-      { text: "Hủy", style: "cancel" },
-      { text: "Xóa", style: "destructive", onPress: () => onDeleteGroup(selected) },
+    Alert.alert(uiCopy("Xóa kênh chat?"), uiCopy("Xóa kênh “{0}” khỏi dự án.", selected.name), [
+      { text: uiCopy("Hủy"), style: "cancel" },
+      { text: uiCopy("Xóa"), style: "destructive", onPress: () => onDeleteGroup(selected) },
     ]);
   };
 
   return (
     <View style={groupStyles.workspace}>
       <View style={groupStyles.channelHeader}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Đổi kênh" onPress={() => setDrawer(true)} style={groupStyles.channelPicker}>
+        <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Đổi kênh")} onPress={() => setDrawer(true)} style={groupStyles.channelPicker}>
           <ProjectStamp icon="hash" tone="leaf" compact />
           <View style={styles.contactText}>
-            <Text style={groupStyles.channelName} numberOfLines={1}>{channel?.name ?? "Kênh dự án"}</Text>
+            <Text style={groupStyles.channelName} numberOfLines={1}>{channelLabel}</Text>
             <Text style={groupStyles.channelSubtitle}>
-              {channel ? `${channel.members.length} thành viên` : "Chọn kênh"}{readOnly ? " · Chỉ xem" : ""}
+              {channel ? uiCopy("{0} thành viên", channel.members.length) : uiCopy("Chọn kênh")}{readOnly ? uiCopy(" · Chỉ xem") : ""}
             </Text>
           </View>
           <Icon name="chevron-down" size={18} />
         </Pressable>
-        {!!channel && (
+        {joined && (
           <>
             {!readOnly && !channel.archived && channel.members.includes(currentUserId) && (
-              <ProjectCallButton key={channel.id} channelId={channel.id} channelName={channel.name} composer={composer} />
+              <ProjectCallButton key={channel.id} channelId={channel.id} channelName={channelLabel} composer={composer} />
             )}
             <Pressable
-              accessibilityRole="button" accessibilityState={{ expanded: searching }} accessibilityLabel="Tìm tin nhắn trong kênh"
+              accessibilityRole="button" accessibilityState={{ expanded: searching }} accessibilityLabel={uiCopy("Tìm tin nhắn trong kênh")}
               onPress={() => {
                 if (searching) Keyboard.dismiss();
                 setPanel("messages");
@@ -183,7 +190,7 @@ function ProjectChatTab({
             >
               <Icon name={searching ? "x" : "search"} color={colors.primaryDark} size={19} />
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Tệp đã chia sẻ trong kênh"
+            <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Tệp đã chia sẻ trong kênh")}
               onPress={() => setFilesVisible(true)} style={groupStyles.headerButton}>
               <Icon name="folder" color={colors.primaryDark} size={19} />
             </Pressable>
@@ -191,11 +198,11 @@ function ProjectChatTab({
         )}
       </View>
 
-      {!!channel && (
+      {joined && (
         <View accessibilityRole="tablist" style={groupStyles.workspaceTabs}>
           {(["messages", "pins"] as const).map((tab) => (
             <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: panel === tab }}
-              accessibilityLabel={tab === "messages" ? "Tin nhắn trong kênh" : "Tin nhắn ghim"}
+              accessibilityLabel={tab === "messages" ? uiCopy("Tin nhắn trong kênh") : uiCopy("Tin nhắn ghim")}
               onPress={() => {
                 if (tab === "pins") Keyboard.dismiss();
                 setPanel(tab);
@@ -203,19 +210,30 @@ function ProjectChatTab({
               style={[groupStyles.workspaceTab, panel === tab && groupStyles.activeWorkspaceTab]}>
               <Icon name={tab === "messages" ? "message-square" : "bookmark"} size={15} color={panel === tab ? colors.primaryDark : colors.textSoft} />
               <Text style={[groupStyles.workspaceTabText, panel === tab && groupStyles.activeWorkspaceText]}>
-                {tab === "messages" ? "Tin nhắn" : pins.rows.length ? `Ghim · ${pins.rows.length}` : "Ghim"}
+                {tab === "messages" ? uiCopy("Tin nhắn") : pins.rows.length ? `Ghim · ${pins.rows.length}` : "Ghim"}
               </Text>
             </Pressable>
           ))}
         </View>
       )}
 
+      {panel === "messages" && !searching && !!pins.rows.length && (
+        <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Xem tin nhắn ghim")}
+          style={groupStyles.pinnedBanner} onPress={() => setPanel("pins")}>
+          <Icon name="bookmark" size={17} color={colors.primaryDark} />
+          <Text style={[styles.strong, styles.contactText]} numberOfLines={1}>
+            {pins.rows[0].body || pins.rows[0].attachments?.[0]?.name || uiCopy("Tin đã ghim")}
+          </Text>
+          <Text style={groupStyles.activeWorkspaceText}>{pins.rows.length} tin ghim</Text>
+        </Pressable>
+      )}
+
       {panel === "messages" && searching && (
         <View style={groupStyles.searchPanel}>
-          <TextInput accessibilityLabel="Nhập từ khóa tìm tin nhắn" placeholder="Nội dung, người gửi hoặc tên tệp"
+          <TextInput accessibilityLabel={uiCopy("Nhập từ khóa tìm tin nhắn")} placeholder={uiCopy("Nội dung, người gửi hoặc tên tệp")}
             placeholderTextColor={colors.textSoft} value={query} onChangeText={setQuery}
             autoFocus returnKeyType="search" style={styles.input} />
-          {!!keyword && <Text style={styles.muted}>{matching.length} kết quả trong kênh</Text>}
+          {!!keyword && <Text style={styles.muted}>{matching.length} {uiCopy("kết quả trong kênh")}</Text>}
         </View>
       )}
 
@@ -235,11 +253,10 @@ function ProjectChatTab({
                 <ProjectStamp icon="message-square" tone="leaf" />
               )}
               <Text style={groupStyles.emptyConversationTitle}>
-                {keyword ? "Không có tin nhắn phù hợp" : channel ? "Chưa có tin nhắn" : "Đang tải kênh"}
+                {keyword ? uiCopy("Không có tin nhắn phù hợp") : channel ? joined ? uiCopy("Chưa có tin nhắn") : uiCopy("Bạn chưa tham gia kênh này") : uiCopy("Đang tải kênh")}
               </Text>
-              {!keyword && channel && !readOnly && (
-                <Text style={groupStyles.emptyConversationHint}>
-                  Gửi tin nhắn hoặc đính kèm tài liệu để bắt đầu ở #{channel.name}.
+              {!keyword && channel && joined && !readOnly && (
+                <Text style={groupStyles.emptyConversationHint}>{uiCopy("Gửi tin nhắn hoặc đính kèm tài liệu để bắt đầu ở #")}{channelLabel}.
                 </Text>
               )}
             </View>
@@ -247,11 +264,12 @@ function ProjectChatTab({
           renderItem={({ item }) => {
             const { message } = item.rows[0];
             const outgoing = message.senderId === currentUserId;
-            const name = outgoing ? "Bạn" : userName(members, message.senderId);
+            const name = outgoing ? t("Bạn", "You") : userName(members, message.senderId);
             const avatarTone = avatarTones[message.senderId.charCodeAt(message.senderId.length - 1) % avatarTones.length] ?? tones.leaf;
             const delivery = groupDeliveryLabel(item.rows, outgoing);
             const pinned = pinnedKeys.has(messageKey(message));
             const sent = item.rows.some(({ status }) => status !== "pending" && status !== "failed");
+            const canThread = sent && !message.recalledAt && !!channel;
             const canShowPin = canPin && sent;
             const canRecall = outgoing && sent && !readOnly && !channel?.archived;
             const canShowActions = !message.recalledAt && (canShowPin || canRecall || !!onCreateTaskFromMessage);
@@ -259,12 +277,12 @@ function ProjectChatTab({
             return (
               <View>
                 {item.showDay && <Text style={groupStyles.dayDividerText}>{item.day}</Text>}
-                <View style={[groupStyles.channelMessage, outgoing && groupStyles.channelMessageOutgoing, item.compact && groupStyles.compactMessage]}>
-                  {!outgoing && <View style={[groupStyles.senderAvatar, { backgroundColor: avatarTone.paper }, item.compact && groupStyles.hiddenAvatar]}>
+                <View style={[groupStyles.channelMessage, item.compact && groupStyles.compactMessage]}>
+                  <View style={[groupStyles.senderAvatar, { backgroundColor: avatarTone.paper }, item.compact && groupStyles.hiddenAvatar]}>
                     {!item.compact && <Text style={[groupStyles.senderName, { color: avatarTone.ink }]}>{name.charAt(0).toUpperCase() || "?"}</Text>}
-                  </View>}
+                  </View>
                   <Pressable onLongPress={canShowActions && !pins.saving ? openMenu : undefined}
-                    style={[groupStyles.messageContent, outgoing && groupStyles.messageContentOutgoing, item.rows.every(({ status }) => status === "failed") && styles.messageFailed]}>
+                    style={[groupStyles.messageContent, item.rows.every(({ status }) => status === "failed") && styles.messageFailed]}>
                     {(!item.compact || pinned) && (
                       <View style={groupStyles.messageHeader}>
                         {!item.compact && <Text style={groupStyles.senderName}>{name}</Text>}
@@ -272,13 +290,18 @@ function ProjectChatTab({
                         {pinned && <Text style={groupStyles.pinBadge}>Ghim</Text>}
                       </View>
                     )}
-                    {!!message.recalledAt && <Text style={styles.muted}>Tin nhắn đã thu hồi</Text>}
+                    {!!message.recalledAt && <Text style={styles.muted}>{uiCopy("Tin nhắn đã thu hồi")}</Text>}
                     {!!message.body && <Text selectable style={styles.messageBody}>{message.body}</Text>}
                     <ChannelMessageAttachments attachments={message.attachments} currentUserId={currentUserId} onDownload={onDownloadAttachment} />
                     {!!delivery && <Text style={styles.messageMeta}>{delivery}</Text>}
+                    {canThread && channel && <Pressable style={groupStyles.threadAction} accessibilityRole="button"
+                      onPress={() => openThread({ group: channel, message, authorName: name })}>
+                      <Icon name="corner-down-right" size={13} color={colors.primaryDark} />
+                      <Text style={groupStyles.activeWorkspaceText}>{t("Phản hồi", "Reply")}</Text>
+                    </Pressable>}
                   </Pressable>
                   {canShowActions && (
-                    <Pressable accessibilityRole="button" accessibilityLabel={pinned ? "Tùy chọn tin đã ghim" : "Tùy chọn tin nhắn"}
+                    <Pressable accessibilityRole="button" accessibilityLabel={pinned ? uiCopy("Tùy chọn tin đã ghim") : uiCopy("Tùy chọn tin nhắn")}
                       disabled={pins.saving} onPress={openMenu} style={groupStyles.messageMenu}>
                       <Icon name="more-horizontal" size={18} />
                     </Pressable>
@@ -293,35 +316,34 @@ function ProjectChatTab({
           ListHeaderComponent={pins.error ? (
             <Pressable accessibilityRole="button" onPress={() => void pins.reload(true)} style={groupStyles.emptyPanel}>
               <Text style={styles.error}>{pins.error}</Text>
-              <Text style={groupStyles.activeWorkspaceText}>Thử lại</Text>
+              <Text style={groupStyles.activeWorkspaceText}>{uiCopy("Thử lại")}</Text>
             </Pressable>
           ) : null}
           ListEmptyComponent={pins.error ? null : (
             <View style={groupStyles.emptyPanel}>
-              <Text style={styles.strong}>{pins.loading ? "Đang tải tin ghim…" : "Chưa có tin ghim"}</Text>
-              {!pins.loading && canPin && <Text style={styles.muted}>Mở tùy chọn của một tin nhắn để ghim cho cả kênh.</Text>}
+              <Text style={styles.strong}>{pins.loading ? uiCopy("Đang tải tin ghim…") : uiCopy("Chưa có tin ghim")}</Text>
+              {!pins.loading && canPin && <Text style={styles.muted}>{uiCopy("Mở tùy chọn của một tin nhắn để ghim cho cả kênh.")}</Text>}
             </View>
           )}
           renderItem={({ item }) => (
             <View style={groupStyles.pinCard}>
               <Text style={groupStyles.senderName}>{userName(members, item.senderId)}</Text>
               <Text style={styles.messageMeta}>
-                {formatViDateTime(item.timestamp)} · Ghim bởi {item.pinnedBy === currentUserId ? "bạn" : userName(members, item.pinnedBy)}
+                {formatViDateTime(item.timestamp)} {uiCopy("· Ghim bởi") + " "}{item.pinnedBy === currentUserId ? uiCopy("bạn") : userName(members, item.pinnedBy)}
               </Text>
               {!!item.body && <Text selectable style={styles.messageBody}>{item.body}</Text>}
               <ChannelMessageAttachments attachments={item.attachments} currentUserId={currentUserId} onDownload={onDownloadAttachment} />
               {canPin && (
                 <Pressable accessibilityRole="button" disabled={pins.saving} onPress={() => changePin(item, false)} style={groupStyles.pinRemove}>
-                  <Text style={groupStyles.activeWorkspaceText}>Bỏ ghim</Text>
+                  <Text style={groupStyles.activeWorkspaceText}>{uiCopy("Bỏ ghim")}</Text>
                 </Pressable>
               )}
             </View>
           )}
         />
       )}
-      {panel === "messages" && !searching && conversationOpen && composer}
-
-      {channel && (
+      {joined && panel === "messages" && !searching && conversationOpen && composer}
+      {joined && channel && (
         <GroupInfoModal key={channel.id} openedGroup={channel} messages={messages} currentUserId={currentUserId}
           infoVisible={filesVisible} canManageGroups={canManageGroups} readOnly={readOnly} setInfoVisible={setFilesVisible}
           confirmDeleteGroup={confirmDeleteChannel} onDownloadAttachment={onDownloadAttachment} />
@@ -333,20 +355,20 @@ function ProjectChatTab({
             <View style={groupStyles.listHeader}>
               <View style={styles.contactText}>
                 <Text numberOfLines={2} style={groupStyles.drawerProject}>{projectName}</Text>
-                <Text style={groupStyles.drawerLabel}>Kênh dự án</Text>
+                <Text style={groupStyles.drawerLabel}>{uiCopy("Kênh dự án")}</Text>
               </View>
-              <IconButton icon="x" label="Đóng danh sách kênh" onPress={() => setDrawer(false)} dark />
+              <IconButton icon="x" label={uiCopy("Đóng danh sách kênh")} onPress={() => setDrawer(false)} dark />
             </View>
             <ScrollView style={groupStyles.drawerScroll} keyboardShouldPersistTaps="handled">
               {orderedChannels.map((item) => {
                 const selected = item.id === channel?.id;
                 return (
                   <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected }}
-                    accessibilityLabel={`Mở kênh ${item.name}`} onPress={() => selectChannel(item)}
+                    accessibilityLabel={uiCopy("Mở kênh {0}", projectChannelLabel(item, language))} onPress={() => selectChannel(item)}
                     style={[groupStyles.drawerChannel, selected && groupStyles.selectedChannel]}>
                     <Icon name="hash" size={17} color={colors.highlight} />
                     <View style={styles.contactText}>
-                      <Text numberOfLines={1} style={groupStyles.drawerChannelName}>{item.name}</Text>
+                      <Text numberOfLines={1} style={groupStyles.drawerChannelName}>{projectChannelLabel(item, language)}</Text>
                       <Text numberOfLines={1} style={groupStyles.drawerLabel}>
                         {messagePreview(latestGroupMessage(messages, item.id), members, currentUserId)}
                       </Text>
@@ -357,59 +379,59 @@ function ProjectChatTab({
             </ScrollView>
             <View style={groupStyles.drawerActions}>
               <Pressable accessibilityRole="button" onPress={onRefreshGroup} style={groupStyles.headerButton}>
-                <Text style={groupStyles.headerLabel}>Làm mới</Text>
+                <Text style={groupStyles.headerLabel}>{uiCopy("Làm mới")}</Text>
               </Pressable>
               {canManageGroups && !readOnly && (
                 <Pressable accessibilityRole="button" onPress={() => { setDrawer(false); setCreateError(""); setCreating(true); }} style={groupStyles.createButton}>
-                  <Text style={groupStyles.createText}>Tạo kênh</Text>
+                  <Text style={groupStyles.createText}>{uiCopy("Tạo kênh")}</Text>
                 </Pressable>
               )}
             </View>
           </SafeAreaView>
-          <Pressable accessibilityRole="button" accessibilityLabel="Quay lại cuộc trò chuyện" style={groupStyles.drawerBackdrop} onPress={() => setDrawer(false)} />
+          <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Quay lại cuộc trò chuyện")} style={groupStyles.drawerBackdrop} onPress={() => setDrawer(false)} />
         </View>
       </Modal>
 
       <Modal transparent visible={creating} animationType="fade" onRequestClose={() => setCreating(false)}>
-        <View style={groupStyles.modalOverlay}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={groupStyles.modalOverlay}>
           <View style={groupStyles.creatorModal}>
-            <Text style={groupStyles.creatorTitle}>Tạo kênh chat</Text>
-            <Text style={styles.muted}>Thành viên dự án có thể xem và trò chuyện trong kênh.</Text>
-            <TextInput accessibilityLabel="Tên kênh chat" placeholder="Tên kênh" placeholderTextColor={colors.textSoft}
+            <Text style={groupStyles.creatorTitle}>{uiCopy("Tạo kênh chat")}</Text>
+            <Text style={styles.muted}>{uiCopy("Thành viên dự án có thể xem và trò chuyện trong kênh.")}</Text>
+            <TextInput accessibilityLabel={uiCopy("Tên kênh chat")} placeholder={uiCopy("Tên kênh")} placeholderTextColor={colors.textSoft}
               editable={!savingChannel} maxLength={80} value={groupName} onChangeText={setGroupName}
               onSubmitEditing={() => void createChannel()} style={groupStyles.creatorInput} />
             {!!createError && <Text style={styles.error}>{createError}</Text>}
             <View style={groupStyles.creatorActions}>
               <Pressable accessibilityRole="button" disabled={savingChannel} onPress={() => setCreating(false)} style={groupStyles.cancelButton}>
-                <Text style={groupStyles.cancelText}>Hủy</Text>
+                <Text style={groupStyles.cancelText}>{uiCopy("Hủy")}</Text>
               </Pressable>
               <Pressable accessibilityRole="button" disabled={!groupName.trim() || savingChannel} onPress={() => void createChannel()}
                 style={[groupStyles.createButton, (!groupName.trim() || savingChannel) && styles.disabled]}>
-                <Text style={groupStyles.createText}>{savingChannel ? "Đang tạo…" : "Tạo kênh"}</Text>
+                <Text style={groupStyles.createText}>{savingChannel ? uiCopy("Đang tạo…") : uiCopy("Tạo kênh")}</Text>
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
       <Modal transparent visible={!!messageMenu} animationType="fade" onRequestClose={() => setMessageMenu(null)}>
         <View style={groupStyles.modalOverlay}>
-          <Pressable style={styles.modalDismissArea} onPress={() => setMessageMenu(null)} accessibilityLabel="Đóng tùy chọn tin nhắn" />
+          <Pressable style={styles.modalDismissArea} onPress={() => setMessageMenu(null)} accessibilityLabel={uiCopy("Đóng tùy chọn tin nhắn")} />
           <View style={groupStyles.creatorModal} accessibilityViewIsModal>
-            <Text style={groupStyles.creatorTitle}>Tùy chọn tin nhắn</Text>
+            <Text style={groupStyles.creatorTitle}>{uiCopy("Tùy chọn tin nhắn")}</Text>
             {messageMenu && channel && onCreateTaskFromMessage && <Pressable accessibilityRole="button" style={groupStyles.menuAction}
               onPress={() => { setMessageMenu(null); onCreateTaskFromMessage(messageMenu.message, channel.name); }}>
-              <Icon name="check-square" size={18} /><Text style={styles.strong}>Tạo công việc</Text>
+              <Icon name="check-square" size={18} /><Text style={styles.strong}>{uiCopy("Tạo công việc")}</Text>
             </Pressable>}
             {messageMenu?.canPin && <Pressable accessibilityRole="button" style={groupStyles.menuAction}
               onPress={() => { setMessageMenu(null); changePin(messageMenu.message, !menuPinned); }}>
-              <Icon name="bookmark" size={18} /><Text style={styles.strong}>{menuPinned ? "Bỏ ghim" : "Ghim cho cả kênh"}</Text>
+              <Icon name="bookmark" size={18} /><Text style={styles.strong}>{menuPinned ? uiCopy("Bỏ ghim") : uiCopy("Ghim cho cả kênh")}</Text>
             </Pressable>}
             {messageMenu?.canRecall && <Pressable accessibilityRole="button" style={groupStyles.menuAction}
               onPress={() => { setMessageMenu(null); setTimeout(() => onRecallMessage(messageMenu.message.messageId), 200); }}>
-              <Icon name="corner-up-left" size={18} color={colors.dangerDark} /><Text style={[styles.strong, { color: colors.dangerDark }]}>Thu hồi tin nhắn</Text>
+              <Icon name="corner-up-left" size={18} color={colors.dangerDark} /><Text style={[styles.strong, { color: colors.dangerDark }]}>{uiCopy("Thu hồi tin nhắn")}</Text>
             </Pressable>}
             <Pressable accessibilityRole="button" onPress={() => setMessageMenu(null)} style={groupStyles.menuAction}>
-              <Icon name="x" size={18} /><Text style={styles.strong}>Đóng</Text>
+              <Icon name="x" size={18} /><Text style={styles.strong}>{uiCopy("Đóng")}</Text>
             </Pressable>
           </View>
           <Pressable style={styles.modalDismissArea} onPress={() => setMessageMenu(null)} accessibilityElementsHidden importantForAccessibility="no" />

@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 import { useRef, useState } from "react";
 import { listProjects, postProject } from "../services/api.ts";
 
@@ -56,7 +57,7 @@ export function useProjects({ onOpenProject }: UseProjectsOptions) {
 
   const createProject = async () => {
     if (creationInFlight.current) return;
-    if (!projectName.trim()) throw new Error("Vui lòng nhập tên dự án.");
+    if (!projectName.trim()) throw new Error(uiCopy("Vui lòng nhập tên dự án."));
     creationInFlight.current = true;
     setProjectCreating(true);
     try {

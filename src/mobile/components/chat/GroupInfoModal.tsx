@@ -1,3 +1,4 @@
+import { useLanguage, useUiCopy } from "../../services/language.ts";
 import Icon from "../ui/Icon.tsx";
 import IconButton from "../ui/IconButton.tsx";
 import { useState } from "react";
@@ -10,10 +11,11 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import type {
-  ChatAttachment,
-  ChatGroup,
-  StoredMessage,
+import {
+  projectChannelLabel,
+  type ChatAttachment,
+  type ChatGroup,
+  type StoredMessage,
 } from "../../domain/chat.ts";
 import { styles } from "../../styles/app.ts";
 import { colors } from "../../styles/theme.ts";
@@ -41,6 +43,8 @@ export default function GroupInfoModal({
   confirmDeleteGroup,
   onDownloadAttachment,
 }: Props) {
+  const uiCopy = useUiCopy();
+  const { language } = useLanguage();
   const [query, setQuery] = useState("");
   const keyword = query.trim().toLocaleLowerCase("vi");
   const attachmentById = new Map<string, ChatAttachment>();
@@ -67,7 +71,7 @@ export default function GroupInfoModal({
   >
     <View style={styles.chatInfoOverlay}>
       <Pressable
-        accessibilityLabel="Đóng thông tin nhóm chat"
+        accessibilityLabel={uiCopy("Đóng thông tin nhóm chat")}
         onPress={() => setInfoVisible(false)}
         style={styles.chatInfoBackdrop}
       />
@@ -75,12 +79,12 @@ export default function GroupInfoModal({
         <View style={styles.chatInfoHandle} />
         <View style={styles.chatInfoHeader}>
           <View style={styles.contactText}>
-            <Text style={styles.contextTitle}>Tệp đã chia sẻ</Text>
+            <Text style={styles.contextTitle}>{uiCopy("Tệp đã chia sẻ")}</Text>
             <Text style={styles.contextSubtitle}>
-              # {openedGroup.name} · {attachmentById.size} tệp
+              # {projectChannelLabel(openedGroup, language)} · {attachmentById.size} {uiCopy("tệp")}
             </Text>
           </View>
-          <IconButton icon="x" label="Đóng thông tin" onPress={() => setInfoVisible(false)} />
+          <IconButton icon="x" label={uiCopy("Đóng thông tin")} onPress={() => setInfoVisible(false)} />
         </View>
         <ScrollView
           contentContainerStyle={styles.chatInfoContent}
@@ -88,18 +92,18 @@ export default function GroupInfoModal({
         >
           {attachmentById.size > 0 && (
             <TextInput
-              accessibilityLabel="Tìm tệp theo tên"
-              placeholder="Tìm tệp theo tên"
+              accessibilityLabel={uiCopy("Tìm tệp theo tên")}
+              placeholder={uiCopy("Tìm tệp theo tên")}
               placeholderTextColor={colors.textSoft}
               value={query}
               onChangeText={setQuery}
               style={styles.input}
             />
           )}
-          <Text style={styles.heading}>Ảnh đã gửi</Text>
+          <Text style={styles.heading}>{uiCopy("Ảnh đã gửi")}</Text>
           {!images.length && (
             <Text style={styles.muted}>
-              {keyword ? "Không tìm thấy ảnh phù hợp." : "Chưa có ảnh trong kênh."}
+              {keyword ? uiCopy("Không tìm thấy ảnh phù hợp.") : uiCopy("Chưa có ảnh trong kênh.")}
             </Text>
           )}
           {!!images.length && (
@@ -107,9 +111,9 @@ export default function GroupInfoModal({
               {images.map((attachment) => (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Mở ảnh ${attachment.name}`}
+                  accessibilityLabel={uiCopy("Mở ảnh {0}", attachment.name)}
                   key={`group-info-image-${attachment.id}`}
-                  onPress={() => onDownloadAttachment(attachment)}
+                  onPress={() => { setInfoVisible(false); onDownloadAttachment(attachment); }}
                   style={styles.chatImageTile}
                 >
                   <CachedChatImage
@@ -126,18 +130,18 @@ export default function GroupInfoModal({
             </View>
           )}
 
-          <Text style={styles.heading}>Tệp đã gửi</Text>
+          <Text style={styles.heading}>{uiCopy("Tệp đã gửi")}</Text>
           {!files.length && (
             <Text style={styles.muted}>
-              {keyword ? "Không tìm thấy tài liệu phù hợp." : "Chưa có tài liệu trong kênh."}
+              {keyword ? uiCopy("Không tìm thấy tài liệu phù hợp.") : uiCopy("Chưa có tài liệu trong kênh.")}
             </Text>
           )}
           {files.map((attachment) => (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Tải tệp ${attachment.name}`}
+              accessibilityLabel={uiCopy("Mở tệp {0}", attachment.name)}
               key={`group-info-file-${attachment.id}`}
-              onPress={() => onDownloadAttachment(attachment)}
+              onPress={() => { setInfoVisible(false); onDownloadAttachment(attachment); }}
               style={styles.chatInfoFile}
             >
               <Icon name="file-text" size={19} />
@@ -157,18 +161,17 @@ export default function GroupInfoModal({
             {canManageGroups && !readOnly && !openedGroup.isDefault ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Xóa kênh ${openedGroup.name}`}
+                accessibilityLabel={uiCopy("Xóa kênh {0}", openedGroup.name)}
                 onPress={() => {
                   setInfoVisible(false);
                   confirmDeleteGroup(openedGroup);
                 }}
                 style={styles.deleteConversationButton}
               >
-                <Text style={styles.deleteConversationText}>Xóa kênh</Text>
+                <Text style={styles.deleteConversationText}>{uiCopy("Xóa kênh")}</Text>
               </Pressable>
             ) : openedGroup.isDefault ? (
-              <Text style={styles.muted}>
-                Chung là kênh mặc định của dự án.
+              <Text style={styles.muted}>{uiCopy("Chung là kênh mặc định của dự án.")}
               </Text>
             ) : null}
           </View>

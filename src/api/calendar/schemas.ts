@@ -9,12 +9,14 @@ export const reminderOffset = z.union([
   z.literal(0),
 ]);
 const eventKind = z.enum(["event", "project_deadline"]);
+const eventLocation = z.string().trim().max(250);
 
 export const eventCreateFields = {
   title: z.string().trim().min(1).max(120),
   startsAt: date,
   endsAt: date,
   note: z.string().max(2000).default(""),
+  location: eventLocation.optional(),
   allDay: z.boolean().default(false),
   kind: eventKind.optional(),
   reminderOffsets: z
@@ -43,6 +45,7 @@ export const eventPatchInput = z
     startsAt: date,
     endsAt: date,
     note: z.string().max(2000),
+    location: eventLocation,
     allDay: z.boolean(),
     kind: eventKind,
     reminderOffsets: z
@@ -64,6 +67,7 @@ export const standaloneEventPatchInput = z
     startsAt: date.optional(),
     endsAt: date.optional(),
     note: z.string().max(2000).optional(),
+    location: eventLocation.optional(),
     allDay: z.boolean().optional(),
     kind: eventKind.optional(),
     reminderOffsets: z

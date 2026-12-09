@@ -1,4 +1,5 @@
-import React, { memo } from "react";
+import { useUiCopy } from "../../services/language.ts";
+import { memo } from "react";
 import { View } from "react-native";
 
 import {
@@ -17,12 +18,13 @@ type CalendarToolbarProps = {
 };
 
 function CalendarToolbar({ scope, onScopeChange, onRefresh, refreshing }: CalendarToolbarProps) {
+  const uiCopy = useUiCopy();
   return (
     <View style={[styles.contextToolbar, styles.calendarToolbar]}>
       <View style={styles.contactText}>
-        <SegmentedControl label="Phạm vi lịch" options={CALENDAR_SCOPE_OPTIONS} value={scope} onChange={onScopeChange} />
+        <SegmentedControl label={uiCopy("Phạm vi lịch")} options={CALENDAR_SCOPE_OPTIONS} value={scope} onChange={onScopeChange} />
       </View>
-      <IconButton icon="refresh-cw" label="Làm mới lịch" onPress={onRefresh} busy={refreshing} />
+      <IconButton icon="refresh-cw" label={uiCopy("Làm mới lịch")} onPress={onRefresh} busy={refreshing} />
     </View>
   );
 }

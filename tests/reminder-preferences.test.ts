@@ -52,19 +52,20 @@ describe("mobile app preferences", () => {
   beforeEach(() => stored.clear());
 
   it("keeps the existing start view and calendar mode on fresh installs", async () => {
-    expect(await loadAppPreferences()).toEqual({ startView: "calendar", calendarMode: "month" });
+    expect(await loadAppPreferences()).toEqual({ startView: "calendar", calendarMode: "month", language: "vi" });
   });
 
   it("persists the start view and calendar mode independently", async () => {
     await saveAppPreference("startView", "myTasks");
     await saveAppPreference("calendarMode", "week");
     await saveAppPreference("startView", "projects");
-    expect(await loadAppPreferences()).toEqual({ startView: "projects", calendarMode: "week" });
+    await saveAppPreference("language", "en");
+    expect(await loadAppPreferences()).toEqual({ startView: "projects", calendarMode: "week", language: "en" });
   });
 
   it("uses the default for an unsupported start view and keeps a valid calendar mode", async () => {
     stored.set("app-start-view", "project");
     await saveAppPreference("calendarMode", "day");
-    expect(await loadAppPreferences()).toEqual({ startView: "calendar", calendarMode: "day" });
+    expect(await loadAppPreferences()).toEqual({ startView: "calendar", calendarMode: "day", language: "vi" });
   });
 });

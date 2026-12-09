@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 // Pure calendar formatting and date utilities.
 export const WEEKDAY_LABELS = [
   "T2",
@@ -8,6 +9,7 @@ export const WEEKDAY_LABELS = [
   "T7",
   "CN",
 ] as const;
+export const ENGLISH_WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
 export type CalendarMode = "day" | "week" | "month" | "year";
 export type DateInput = Date | string | number;
@@ -37,7 +39,7 @@ type DateParts = {
 function asDate(input: DateInput) {
   const date =
     input instanceof Date ? new Date(input.getTime()) : new Date(input);
-  if (Number.isNaN(date.getTime())) throw new Error("Ngày không hợp lệ");
+  if (Number.isNaN(date.getTime())) throw new Error(uiCopy("Ngày không hợp lệ"));
   return date;
 }
 
@@ -136,15 +138,15 @@ export function calendarDayBounds(input: DateInput) {
 
 export function formatViMonth(input: DateInput) {
   const { year, month } = vietnamParts(input);
-  return `Tháng ${month}, ${year}`;
+  return uiCopy("Tháng {0}, {1}", month, year);
 }
 
 export function formatViCalendarTitle(input: DateInput, mode: CalendarMode) {
-  if (mode === "year") return `Năm ${vietnamParts(input).year}`;
+  if (mode === "year") return uiCopy("Năm {0}", vietnamParts(input).year);
   if (mode === "month") return formatViMonth(input);
   if (mode === "day") return formatViDate(input);
   const week = buildWeekDays(input);
-  return `Tuần ${formatViDate(week[0])} – ${formatViDate(week[6])}`;
+  return uiCopy("Tuần {0} – {1}", formatViDate(week[0]), formatViDate(week[6]));
 }
 
 export function toViDateTimeInput(input: DateInput) {

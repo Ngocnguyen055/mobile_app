@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 import {
   useState,
   type MutableRefObject
@@ -6,13 +7,16 @@ import { Alert } from "react-native";
 import type { ScrollView } from "react-native";
 import { taskDependencyBlockedCode } from "../../shared/taskDependencyProgress.ts";
 import type { ScheduleOverride, SchedulePreview } from "../../shared/taskSchedule.ts";
+import { maxTaskEstimateMinutes } from "../../shared/projectWorkload.ts";
 import { ApiError, patchTask, postTask, previewTaskSchedule, removeTask } from "../services/api.ts";
+import { putWorkloadCapacity } from "../services/api/tasks.ts";
 import { useTaskFocus } from "./useTaskFocus.ts";
 
 import { calendarProjectId } from "../domain/calendarPolicy.ts";
 import { canChangeTaskStatus, canCreateTask, canManageTask } from "../domain/projectPolicy.ts";
 import { parseTaskDependencies, type TaskDependencyDraft } from "../domain/taskDependencies.ts";
 import type { TaskScheduleAction } from "../domain/taskSchedule.ts";
+import { hoursInput, parseHours } from "../domain/workload.ts";
 import {
   cancelReminder,
   syncReminder,
@@ -68,6 +72,7 @@ export function useTasks({
   const [editTask, setEditTask] = useState<Task | null>(null);
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDescription, setTaskDescription] = useState("");
+  const [taskEstimate, setTaskEstimate] = useState("");
   const [taskStartsAt, setTaskStartsAt] = useState(
     () => defaultTaskRange().startsAt,
   );
@@ -110,6 +115,7 @@ export function useTasks({
     setEditTask(null);
     setTaskTitle("");
     setTaskDescription("");
+    setTaskEstimate("");
     setTaskStartsAt(range.startsAt);
     setTaskDue(range.dueAt);
     setTaskAssignee("");
@@ -162,18 +168,20 @@ export function useTasks({
     const canSave = editTask
       ? canManageTask(project, editTask)
       : canCreateTask(project);
-    if (!canSave) throw new Error("Bạn không có quyền lưu công việc này.");
+    if (!canSave) throw new Error(uiCopy("Bạn không có quyền lưu công việc này."));
     if (!taskTitle.trim())
-      throw new Error("Tên công việc không được để trống.");
+      throw new Error(uiCopy("Tên công việc không được để trống."));
     const startsAt = editTask && taskStartsAt === originalStart ? editTask.startsAt : parseViDateTime(taskStartsAt).toISOString();
     const dueAt = editTask && taskDue === originalDue ? editTask.dueAt : parseViDateTime(taskDue).toISOString();
     if (startsAt && dueAt && Date.parse(dueAt) <= Date.parse(startsAt))
-      throw new Error("Thời gian kết thúc phải sau thời gian bắt đầu.");
+      throw new Error(uiCopy("Thời gian kết thúc phải sau thời gian bắt đầu."));
     const dependencies = parseTaskDependencies(taskDependencies);
+    const estimatedMinutes = parseHours(taskEstimate, maxTaskEstimateMinutes, uiCopy("Thời lượng ước tính"));
     const data = {
       title: taskTitle.trim(),
       description: taskDescription.trim(),
       assignee: taskAssignee || null,
+      ...(estimatedMinutes !== (editTask?.estimatedMinutes ?? null) && { estimatedMinutes }),
       ...(dependenciesChanged ? { dependencies } : {}),
     };
     const patch = {
@@ -208,7 +216,7 @@ export function useTasks({
           if (move.assigneeId === currentUserId) await syncReminder({ _id: move.taskId, title: move.title, status: "todo", project: project._id, dueAt: move.after.dueAt }, reminderOffsets);
         }
       } catch (caught) {
-        reminderWarning = `Task đã lưu nhưng chưa cập nhật được nhắc hẹn: ${String(caught)}`;
+        reminderWarning = uiCopy("Task đã lưu nhưng chưa cập nhật được nhắc hẹn: {0}", String(caught));
       }
       await Promise.all([
         onReloadProject(project._id, false),
@@ -232,6 +240,7 @@ export function useTasks({
     setEditTask(task);
     setTaskTitle(task.title);
     setTaskDescription(task.description);
+    setTaskEstimate(hoursInput(task.estimatedMinutes));
     setTaskStartsAt(task.startsAt ? toViDateTimeInput(task.startsAt) : "");
     setTaskDue(task.dueAt ? toViDateTimeInput(task.dueAt) : "");
     setSchedulePreview(null);
@@ -249,7 +258,7 @@ export function useTasks({
 
   const openTaskInList = async (task: Task) => {
     const projectId = calendarProjectId(task.project);
-    if (!projectId) throw new Error("Task không còn thuộc dự án hợp lệ.");
+    if (!projectId) throw new Error(uiCopy("Task không còn thuộc dự án hợp lệ."));
     if (projectRef.current?._id !== projectId) await onReloadProject(projectId);
     const groupKey = userIdOf(task.assignee) || "unassigned";
     resetTaskForm();
@@ -266,18 +275,18 @@ export function useTasks({
 
   const openTaskFromCalendar = async (task: Task) => {
     const id = calendarProjectId(task.project);
-    if (!id) throw new Error("Task không còn thuộc dự án hợp lệ.");
+    if (!id) throw new Error(uiCopy("Task không còn thuộc dự án hợp lệ."));
     await onReloadProject(id);
     selectTask(task);
   };
 
-  const changeStatus = async (task: Task, status: Task["status"]) => {
+  const changeStatus = async (task: Task, status: Task["status"], workflowNote?: string) => {
     if (!project) return;
     if (!currentUserId || !canChangeTaskStatus(project, task, currentUserId))
-      throw new Error("Bạn không có quyền cập nhật trạng thái công việc này.");
-    const saved = await patchTask(project._id, task._id, { status, version: task.version }).catch((error: unknown) => {
+      throw new Error(uiCopy("Bạn không có quyền cập nhật trạng thái công việc này."));
+    const saved = await patchTask(project._id, task._id, { status, version: task.version, workflowNote }).catch((error: unknown) => {
       if (!(error instanceof ApiError) || error.code !== taskDependencyBlockedCode) throw error;
-      Alert.alert(status === "done" ? "Chưa thể hoàn thành" : "Chưa thể bắt đầu", error.message);
+      Alert.alert(status === "done" ? uiCopy("Chưa thể hoàn thành") : uiCopy("Chưa thể bắt đầu"), error.message);
       return null;
     });
     if (!saved) {
@@ -290,7 +299,7 @@ export function useTasks({
       else await cancelReminder(saved._id);
     } catch (caught) {
       onError(
-        `Trạng thái đã lưu nhưng chưa cập nhật được nhắc hẹn: ${String(caught)}`,
+        uiCopy("Trạng thái đã lưu nhưng chưa cập nhật được nhắc hẹn: {0}", String(caught)),
       );
     }
     await Promise.all([
@@ -301,15 +310,15 @@ export function useTasks({
 
   const deleteTask = async (task: Task) => {
     const id = calendarProjectId(task.project) || project?._id;
-    if (!id) throw new Error("Không xác định được dự án của task.");
+    if (!id) throw new Error(uiCopy("Không xác định được dự án của task."));
     const taskProject = projectRef.current;
     if (!taskProject || taskProject._id !== id || !canManageTask(taskProject, task))
-      throw new Error("Bạn không có quyền xóa công việc này.");
+      throw new Error(uiCopy("Bạn không có quyền xóa công việc này."));
     await removeTask(id, task._id);
     try {
       await cancelReminder(task._id);
     } catch (caught) {
-      onError(`Task đã xóa nhưng chưa hủy được nhắc hẹn: ${String(caught)}`);
+      onError(uiCopy("Task đã xóa nhưng chưa hủy được nhắc hẹn: {0}", String(caught)));
     }
     await onReloadCalendar();
     if (project?._id === id) await onReloadProject(id, false);
@@ -323,6 +332,13 @@ export function useTasks({
     setTaskTitle,
     taskDescription,
     setTaskDescription,
+    taskEstimate,
+    setTaskEstimate,
+    saveWorkloadCapacity: async (memberId: string, minutes: number | null) => {
+      if (!project) return;
+      await putWorkloadCapacity(project._id, memberId, minutes);
+      if (projectRef.current?._id === project._id) await onReloadProject(project._id, false);
+    },
     taskStartsAt,
     setTaskStartsAt,
     taskDue,

@@ -1,6 +1,6 @@
 # Giao thức REST chat
 
-Tài liệu này mô tả giao thức chat của ứng dụng Mobile. Đây không phải giao thức P2P: mọi thiết bị giao tiếp với API bằng HTTPS và JWT.
+Các thiết bị gửi và đồng bộ tin nhắn qua REST API có JWT. Môi trường triển khai qua Internet dùng HTTPS.
 
 ## Message envelope
 
@@ -20,6 +20,7 @@ type ChatMessage = {
     mime: string;
     size: number;
   }>;
+  recalledAt?: string;    // ISO 8601 khi tin đã bị thu hồi
   sequence: number;
 };
 ```
@@ -31,7 +32,8 @@ Tin 1:1 có `groupId = null`. Tin nhóm được API fan-out thành một envelo
 - `queued`: API đã lưu, người nhận chưa sync.
 - `delivered`: API đã trả tin cho người nhận qua endpoint sync.
 - `read`: người nhận đã mở hội thoại và xác nhận đọc.
-- `failed`: Mobile xác định request không thể retry, ví dụ payload sai hoặc bị chặn.
+- `received` là trạng thái trong response khi người đồng bộ là người nhận.
+- `failed` được lưu trên Mobile khi gửi thất bại với lỗi từ chối của API.
 
 SQLite có thể giữ `pending`, `sent`, `received` để tương thích lịch sử cục bộ; trạng thái authoritative của tin đã lên server là queued/delivered/read.
 
@@ -45,14 +47,16 @@ GET    /users/:userId
 GET    /chat/blocks
 POST   /chat/blocks/:userId
 DELETE /chat/blocks/:userId
+GET    /chat/relationships/:userId
 
 POST   /chat/attachments
 GET    /chat/attachments/:attachmentId
 
 POST   /chat/messages/direct
 POST   /chat/messages/group
-GET    /chat/messages/sync?cursor=...
+GET    /chat/messages/sync?cursor=...&limit=100
 POST   /chat/messages/read
+DELETE /chat/messages/:messageId
 DELETE /chat/conversations/direct/:userId
 ```
 
@@ -70,33 +74,37 @@ DELETE /chat/conversations/direct/:userId
 }
 ```
 
-API bỏ qua mọi ý định giả sender và dùng user trong JWT. Nếu một trong hai phía đã chặn phía kia, request bị từ chối.
+API lấy sender từ JWT. Schema từ chối trường `senderId` trong payload và yêu cầu nội dung hoặc ít nhất một tệp. Nếu một trong hai phía đã chặn phía kia, API từ chối gửi.
 
 ### Tạo tin nhóm
 
-Payload giống direct nhưng thay `receiverId` bằng `groupId`. API tìm project theo `chatGroupId`, kiểm tra project chưa lưu trữ và sender còn là thành viên, sau đó lấy danh sách người nhận từ membership hiện hành.
+Payload giống direct nhưng thay `receiverId` bằng UUID `groupId` của kênh. API tra dự án sở hữu kênh, kiểm tra quyền gửi và lấy danh sách người nhận từ thành viên hiện tại. Gửi direct trả về một delivery, còn gửi nhóm trả về mảng delivery.
 
 ### Đồng bộ
 
 ```json
 {
   "items": [
-    { "message": {}, "status": "delivered" }
+    { "message": {}, "status": "received" }
   ],
   "nextCursor": "opaque-cursor",
   "hasMore": false
 }
 ```
 
-Cursor là giá trị opaque; client chỉ lưu và gửi lại, không tự phân tích. Mobile upsert từng item theo khóa message/delivery rồi mới lưu cursor mới. Endpoint có phân trang và client lặp đến khi `hasMore = false` hoặc đạt giới hạn an toàn.
+Client lưu cursor sau khi ghi trang vào SQLite và gửi lại nguyên giá trị ở lần gọi tiếp theo. `limit` mặc định là 100, cho phép từ 1 đến 200. App đọc tiếp khi `hasMore = true`, đến giới hạn số trang của một lượt đồng bộ.
 
 ### Xác nhận đọc
 
 ```json
-{ "messageIds": ["uuid-1", "uuid-2"] }
+{ "messageIds": ["0f6c9b1c-038a-4a25-b749-bc51df265da8"] }
 ```
 
 API chỉ đánh dấu các delivery có receiver là user hiện tại. User khác không thể xác nhận thay.
+
+### Thu hồi tin đã gửi
+
+`DELETE /chat/messages/:messageId` chỉ áp dụng cho tin do người gọi gửi. Khi đồng bộ, delivery đã thu hồi có `recalledAt`, nội dung rỗng và danh sách tệp rỗng. Với tin nhóm, API kiểm tra quyền ghi của kênh và gỡ ghim cùng giao dịch thu hồi.
 
 ## Attachment
 
@@ -116,14 +124,13 @@ Không có hàng đợi relay hoặc ACK từ peer. `delivered/read` là ACK ở
 
 ## Xóa và block
 
-Xóa hội thoại thêm user hiện tại vào `hiddenFor` và xóa cache SQLite phía họ. Người còn lại không mất lịch sử. Block là quan hệ có hướng trong `user_blocks`; server từ chối tin 1:1 mới nếu một trong hai chiều tồn tại. Block không tự xóa lịch sử cũ.
+Xóa hội thoại thêm user hiện tại vào `hiddenFor` và xóa lịch sử hội thoại phía họ trong SQLite. Phía còn lại vẫn giữ lịch sử. Khi một trong hai người chặn người kia, API từ chối tin 1:1 mới và giữ dữ liệu đã lưu.
 
 ## Lỗi chuẩn
 
-- `400`: schema/ID/cursor sai.
+- `400`: schema, ID hoặc cursor sai, hoặc tệp vượt giới hạn khai báo của API.
 - `401`: JWT thiếu hoặc hết hạn.
 - `403`: bị chặn, ngoài membership hoặc không có quyền tệp.
 - `404`: user/group/message/tệp không tồn tại hoặc bị che theo quyền.
 - `409`: message ID xung đột với nội dung khác hoặc version conflict.
-- `413`: file vượt giới hạn.
 - `423`: dự án đã lưu trữ.

@@ -1,12 +1,12 @@
 import { StyleSheet } from "react-native";
 
-import { colors } from "./theme.ts";
+import { colors, spacing } from "./theme.ts";
 
 export const styles = StyleSheet.create({
   container: { gap: 5 },
   label: { color: colors.text, fontSize: 13, fontWeight: "800" },
   field: {
-    minHeight: 46,
+    minHeight: spacing.control,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,

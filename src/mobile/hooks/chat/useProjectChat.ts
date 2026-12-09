@@ -1,3 +1,4 @@
+import { uiCopy } from "../../services/language.ts";
 import * as DocumentPicker from "expo-document-picker";
 import { type MutableRefObject } from "react";
 import { Alert } from "react-native";
@@ -64,7 +65,7 @@ export function useProjectChat({
   const selectProjectGroup = async (selected: ChatGroup) => {
     const currentProject = projectRef.current;
     if (!currentProject || selected.projectId !== currentProject._id)
-      throw new Error("Nhóm chat không thuộc dự án hiện tại.");
+      throw new Error(uiCopy("Nhóm chat không thuộc dự án hiện tại."));
     setGroup(selected);
     setGroupConversationOpen(true);
     try {
@@ -108,10 +109,10 @@ export function useProjectChat({
   const createProjectGroup = async (name: string) => {
     const currentProject = projectRef.current;
     const value = name.trim();
-    if (!currentProject) throw new Error("Hãy mở một dự án trước.");
-    if (!value) throw new Error("Hãy nhập tên nhóm.");
+    if (!currentProject) throw new Error(uiCopy("Hãy mở một dự án trước."));
+    if (!value) throw new Error(uiCopy("Hãy nhập tên nhóm."));
     if (currentProject.archived)
-      throw new Error("Dự án đã lưu trữ chỉ được xem.");
+      throw new Error(uiCopy("Dự án đã lưu trữ chỉ được xem."));
     const created = await createProjectChatGroup(currentProject._id, value);
     setProjectGroups([...groups, created]);
     setGroup(created);
@@ -130,8 +131,8 @@ export function useProjectChat({
   const deleteProjectGroup = async (selected: ChatGroup) => {
     const currentProject = projectRef.current;
     if (!currentProject || selected.projectId !== currentProject._id)
-      throw new Error("Nhóm chat không thuộc dự án hiện tại.");
-    if (selected.isDefault) throw new Error("Không thể xóa nhóm Chung.");
+      throw new Error(uiCopy("Nhóm chat không thuộc dự án hiện tại."));
+    if (selected.isDefault) throw new Error(uiCopy("Không thể xóa nhóm Chung."));
     await deleteProjectChatGroup(currentProject._id, selected.id);
     const remaining = groups.filter((row) => row.id !== selected.id);
     const fallback = setProjectGroups(remaining);
@@ -172,17 +173,17 @@ export function useProjectChat({
     const local = store.current;
     const senderId = user?._id;
     if (!selectedGroup || selectedGroup.id !== expectedGroupId || !local || !senderId)
-      throw new Error("Nhóm chưa sẵn sàng");
+      throw new Error(uiCopy("Nhóm chưa sẵn sàng"));
     const currentProject = projectRef.current;
     if (!currentProject || currentProject.archived)
-      throw new Error("Dự án đã lưu trữ chỉ được xem.");
+      throw new Error(uiCopy("Dự án đã lưu trữ chỉ được xem."));
     const currentGroup = await ensureGroup();
-    if (!currentGroup) throw new Error("Nhóm chưa sẵn sàng");
+    if (!currentGroup) throw new Error(uiCopy("Nhóm chưa sẵn sàng"));
     if (currentGroup.id !== expectedGroupId || groupRef.current?.id !== expectedGroupId || store.current !== local)
-      throw new Error("Kênh vừa thay đổi. Tin nhắn vẫn nằm trong bản nháp.");
+      throw new Error(uiCopy("Kênh vừa thay đổi. Tin nhắn vẫn nằm trong bản nháp."));
     const input = createPersistentInput(body, attachments);
     const recipients = currentGroup.members.filter((id) => id !== senderId);
-    if (!recipients.length) throw new Error("Nhóm chưa có người nhận khác.");
+    if (!recipients.length) throw new Error(uiCopy("Nhóm chưa có người nhận khác."));
     for (const receiverId of recipients) {
       const message: ChatMessage = {
         ...input,
@@ -207,7 +208,7 @@ export function useProjectChat({
     } catch (caught) {
       if (caught instanceof ApiError) throw caught;
       setLogs((current) => [
-        "Tin nhóm đã lưu trên thiết bị và sẽ tự gửi khi API hoạt động lại.",
+        uiCopy("Tin nhóm đã lưu trên thiết bị và sẽ tự gửi khi API hoạt động lại."),
         ...current,
       ].slice(0, 100));
     }
@@ -215,16 +216,16 @@ export function useProjectChat({
   };
 
   const sendChat = async () => {
-    if (!messageBody.trim()) throw new Error("Hãy nhập tin nhắn.");
+    if (!messageBody.trim()) throw new Error(uiCopy("Hãy nhập tin nhắn."));
     const id = groupRef.current?.id;
-    if (!id) throw new Error("Kênh chưa sẵn sàng.");
+    if (!id) throw new Error(uiCopy("Kênh chưa sẵn sàng."));
     await queueGroupMessage(id, messageBody);
     clearSentGroupDraft(id, messageBody);
   };
 
   const pickAndSendGroupAttachments = async () => {
     const selectedGroup = groupRef.current;
-    if (!selectedGroup) throw new Error("Nhóm chưa sẵn sàng.");
+    if (!selectedGroup) throw new Error(uiCopy("Nhóm chưa sẵn sàng."));
     if (groupUploading) return;
     const result = await DocumentPicker.getDocumentAsync({
       multiple: true,
@@ -237,7 +238,7 @@ export function useProjectChat({
       result.assets,
     );
     if (validationError) {
-      Alert.alert("Không thể gửi tệp", validationError);
+      Alert.alert(uiCopy("Không thể gửi tệp"), validationError);
       return;
     }
     setGroupUploading(true);

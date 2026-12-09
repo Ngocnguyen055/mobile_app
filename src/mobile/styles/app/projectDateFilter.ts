@@ -181,5 +181,4 @@ export const projectDateFilterStyles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "800",
   },
-  projectDate: { color: colors.textSoft, fontSize: 11 }
 });

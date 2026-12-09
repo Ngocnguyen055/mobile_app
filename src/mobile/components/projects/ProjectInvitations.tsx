@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../services/language.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { getIncomingInvitations, respondToProjectInvitation, type IncomingInvitation } from "../../services/api/projects.ts";
@@ -6,11 +7,16 @@ import { colors } from "../../styles/theme.ts";
 import Button from "../ui/Button.tsx";
 import Icon from "../ui/Icon.tsx";
 
-export default function ProjectInvitations({ onJoined }: {
+export default function ProjectInvitations({ onJoined, onPendingChange, invitationId, initiallyExpanded = false }: {
+  onPendingChange?: (pending: boolean) => void;
+  invitationId?: string;
+  initiallyExpanded?: boolean;
   onJoined: (kind: IncomingInvitation["project"]["kind"]) => Promise<unknown>;
 }) {
+  const uiCopy = useUiCopy();
   const [rows, setRows] = useState<IncomingInvitation[]>([]);
-  const [expanded, setExpanded] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [expanded, setExpanded] = useState(initiallyExpanded);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -23,10 +29,11 @@ export default function ProjectInvitations({ onJoined }: {
       const invitations = await getIncomingInvitations();
       if (sequence.current === request) {
         setRows(invitations);
+        setLoaded(true);
         setError("");
       }
     } catch {
-      if (sequence.current === request) setError("Chưa tải được lời mời.");
+      if (sequence.current === request) setError(uiCopy("Chưa tải được lời mời."));
     }
   }, []);
 
@@ -37,6 +44,19 @@ export default function ProjectInvitations({ onJoined }: {
     }, 15_000);
     return () => { sequence.current++; clearInterval(timer); };
   }, [load]);
+
+  useEffect(() => {
+    onPendingChange?.(rows.length > 0);
+  }, [rows.length, onPendingChange]);
+
+  const linked = rows.find((row) => row._id === invitationId);
+  const ordered = linked ? [linked, ...rows.filter((row) => row._id !== linked._id)] : rows;
+  useEffect(() => {
+    if (invitationId) {
+      setExpanded(true);
+      void load();
+    }
+  }, [invitationId, load]);
 
   const respond = async (row: IncomingInvitation, accept: boolean) => {
     if (pending.current) return;
@@ -49,10 +69,10 @@ export default function ProjectInvitations({ onJoined }: {
       await respondToProjectInvitation(id, accept);
       sequence.current++;
       setRows((current) => current.filter((item) => item._id !== id));
-      setFeedback(accept ? "Bạn đã tham gia dự án." : "Đã từ chối lời mời.");
-      if (accept) await onJoined(row.project.kind).catch(() => setError("Đã tham gia. Hãy làm mới danh sách dự án."));
+      setFeedback(accept ? uiCopy("Bạn đã tham gia dự án.") : uiCopy("Đã từ chối lời mời."));
+      if (accept) await onJoined(row.project.kind).catch(() => setError(uiCopy("Đã tham gia. Hãy làm mới danh sách dự án.")));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Chưa xử lý được lời mời.");
+      setError(cause instanceof Error ? cause.message : uiCopy("Chưa xử lý được lời mời."));
     } finally {
       pending.current = "";
       setBusy("");
@@ -65,7 +85,7 @@ export default function ProjectInvitations({ onJoined }: {
         style={s.row}
         onPress={() => { setExpanded(!expanded); if (!expanded) void load(); }}>
         <Icon name="mail" size={18} color={colors.primaryDark} />
-        <Text style={[styles.strong, s.title]}>Lời mời dự án</Text>
+        <Text style={[styles.strong, s.title]}>{uiCopy("Lời mời dự án")}</Text>
         {!!rows.length && <Text style={s.count}>{rows.length}</Text>}
         <Icon name={expanded ? "chevron-up" : "chevron-down"} size={17} />
       </Pressable>
@@ -73,16 +93,17 @@ export default function ProjectInvitations({ onJoined }: {
         <View style={s.body}>
           {!!error && <Text style={styles.error}>{error}</Text>}
           {!!feedback && <Text style={styles.muted} accessibilityLiveRegion="polite">{feedback}</Text>}
-          {!rows.length && !error && !feedback && <Text style={styles.muted}>Chưa có lời mời đang chờ.</Text>}
-          {rows.map((row) => (
+          {loaded && !linked && !!invitationId && !feedback && <Text style={styles.muted}>{uiCopy("Liên kết đã hết hạn, đã được xử lý hoặc dành cho tài khoản khác.")}</Text>}
+          {!rows.length && !invitationId && !error && !feedback && <Text style={styles.muted}>{loaded ? uiCopy("Chưa có lời mời đang chờ.") : uiCopy("Đang tải lời mời…")}</Text>}
+          {ordered.map((row) => (
             <View key={row._id} style={s.item}>
               <Text style={styles.strong}>{row.project.name}</Text>
               <Text style={styles.muted}>
-                {row.invitedBy?.name || "Thành viên dự án"} mời bạn · {row.role === "manager" ? "Trưởng phòng" : row.project.parentProject ? "Dự án con" : row.project.kind === "hierarchical" ? "Phân cấp" : "Độc lập"}
+                {row.invitedBy?.name || uiCopy("Thành viên dự án")} {uiCopy("mời bạn ·")} {row.role === "manager" ? uiCopy("Người phụ trách") : row.project.parentProject ? uiCopy("Dự án con") : row.project.kind === "hierarchical" ? uiCopy("Dự án tổng") : uiCopy("Dự án")}
               </Text>
               <View style={s.actions}>
-                <Button label={busy === row._id ? "Đang xử lý…" : "Chấp nhận"} onPress={() => void respond(row, true)} disabled={!!busy} />
-                <Button label="Từ chối" onPress={() => void respond(row, false)} disabled={!!busy} secondary />
+                <Button label={busy === row._id ? uiCopy("Đang xử lý…") : uiCopy("Chấp nhận")} onPress={() => void respond(row, true)} disabled={!!busy} />
+                <Button label={uiCopy("Từ chối")} onPress={() => void respond(row, false)} disabled={!!busy} secondary />
               </View>
             </View>
           ))}

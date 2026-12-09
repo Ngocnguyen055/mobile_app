@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
-import { ScrollView } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Linking, ScrollView } from "react-native";
 import * as Notifications from "expo-notifications";
 import {
   reconcileEventReminders,
@@ -8,6 +8,8 @@ import {
 import AuthScreen from "./screens/AuthScreen.tsx";
 import { type MainView, type ProjectTab } from "./types/index.ts";
 import AppRouter from "./screens/AppRouter.tsx";
+import { LanguageContext, setUiLanguage, uiCopy } from "./services/language.ts";
+import AttachmentPreview, { type PreviewFile } from "./components/ui/AttachmentPreview.tsx";
 import { useChat } from "./hooks/useChat.ts";
 import { useAuth } from "./hooks/useAuth.ts";
 import { useReminders } from "./hooks/useReminders.ts";
@@ -32,9 +34,22 @@ Notifications.setNotificationHandler({
 
 export default function App() {
   const [error, setError] = useState("");
+  const [invitation, setInvitation] = useState<{ id: string } | null>(null);
+  const [previewFile, setPreviewFile] = useState<PreviewFile | null>(null);
   const [mainView, setCurrentView] = useState<MainView>("calendar");
   const [appPreferences, setAppPreferences] = useState(defaultAppPreferences);
+  const [languageReady, setLanguageReady] = useState(false);
   const preferenceSave = useRef(Promise.resolve());
+  useEffect(() => {
+    let active = true;
+    void loadAppPreferences().catch(() => defaultAppPreferences).then((preferences) => {
+      if (!active) return;
+      setUiLanguage(preferences.language);
+      setAppPreferences(preferences);
+      setLanguageReady(true);
+    });
+    return () => { active = false; };
+  }, []);
   const lastProjectsView = useRef<"projects" | "project">("projects");
   const setMainView = (view: MainView) => {
     if (view === "projects" || view === "project") lastProjectsView.current = view;
@@ -43,6 +58,7 @@ export default function App() {
   const { user, loading, authMode, setAuthMode, auth, clearAuth } = useAuth({
     onAuthenticated: async () => {
       const preferences = await loadAppPreferences().catch(() => defaultAppPreferences);
+      setUiLanguage(preferences.language);
       setAppPreferences(preferences);
       lastProjectsView.current = "projects";
       setMainView(preferences.startView);
@@ -57,6 +73,7 @@ export default function App() {
   });
   const workspaceController = useProjectWorkspace({
     currentUserId: user?._id,
+    onPreviewFile: setPreviewFile,
   });
   const { project, projectRef } = workspaceController;
   const calendarController = useCalendarEvents({
@@ -88,7 +105,7 @@ export default function App() {
     onReloadProject: (projectId, open) => loadProject(projectId, open),
     onReloadCalendar: () => loadCalendar(),
   });
-  const chatController = useChat({ user, projectRef, onError: setError });
+  const chatController = useChat({ user, projectRef, onError: setError, onPreviewFile: setPreviewFile });
   const projectCoordinator = useProjectCoordinator({
     projectsController,
     workspaceController,
@@ -124,6 +141,19 @@ export default function App() {
       setDrawerVisible,
     });
 
+  useEffect(() => {
+    const readLink = (url: string | null) => {
+      const id = url?.match(/^studentplanner:\/\/project-invitations\/([a-f\d]{24})\/?$/i)?.[1];
+      if (id) setInvitation({ id: id.toLowerCase() });
+    };
+    const subscription = Linking.addEventListener("url", ({ url }) => readLink(url));
+    void Linking.getInitialURL().then(readLink).catch(() => {});
+    return () => subscription.remove();
+  }, []);
+  useEffect(() => {
+    if (user && invitation) setMainView("notifications");
+  }, [user?._id, invitation]);
+
   useAppLifecycle({
     user,
     mainView,
@@ -151,7 +181,7 @@ export default function App() {
       const event = feed.events.find((item) => item._id === eventId);
       if (task) await tasksController.openTaskFromCalendar(task);
       else if (event) await openEventFromCalendar(event);
-      else throw new Error("Mục được nhắc không còn trong lịch của bạn.");
+      else throw new Error(uiCopy("Mục được nhắc không còn trong lịch của bạn."));
     });
   };
   useEffect(() => {
@@ -162,10 +192,11 @@ export default function App() {
     return () => subscription.remove();
   }, [userId]);
 
-  if (loading || (user && !reminderController.preferencesReady))
-    return <LoadingScreen />;
+  if (!languageReady || loading || (user && !reminderController.preferencesReady))
+    return <LanguageContext.Provider value={appPreferences.language}><LoadingScreen /></LanguageContext.Provider>;
   if (!user)
     return (
+      <LanguageContext.Provider value={appPreferences.language}>
       <AuthScreen
         mode={authMode}
         error={error}
@@ -175,11 +206,13 @@ export default function App() {
           run(() => auth({ mode: authMode, ...credentials }))
         }
       />
+      </LanguageContext.Provider>
     );
 
   const changeAppPreference = <Key extends keyof AppPreferences>(key: Key, value: AppPreferences[Key]) => {
     const save = preferenceSave.current.catch(() => undefined).then(async () => {
       await saveAppPreference(key, value);
+      if (key === "language" && (value === "en" || value === "vi")) setUiLanguage(value);
       setAppPreferences((current) => ({ ...current, [key]: value }));
     });
     preferenceSave.current = save;
@@ -187,6 +220,7 @@ export default function App() {
   };
 
   return (
+    <LanguageContext.Provider value={appPreferences.language}>
     <AppRouter
       user={user}
       appPreferences={appPreferences}
@@ -195,6 +229,7 @@ export default function App() {
       tab={tab}
       drawerVisible={drawerVisible}
       error={error}
+      invitationId={invitation?.id}
       contentScroll={contentScroll}
       projectsController={projectsController}
       workspaceController={workspaceController}
@@ -213,7 +248,13 @@ export default function App() {
       onProjectChanged={projectChanged}
       onOpenCalendarEvent={openEventFromCalendar}
       onOpenNotification={openNotification}
-      onLogout={logout}
+      onLogout={async () => {
+        setPreviewFile(null);
+        setInvitation(null);
+        await logout();
+      }}
     />
+    {previewFile?.userId === user._id && <AttachmentPreview key={previewFile.uri} file={previewFile} onClose={() => setPreviewFile(null)} />}
+    </LanguageContext.Provider>
   );
 }

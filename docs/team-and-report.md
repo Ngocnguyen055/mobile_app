@@ -24,17 +24,17 @@ Cả ba cùng review code và chạy kịch bản tích hợp. Người phụ tr
 1. Bài toán và người dùng mục tiêu.
 2. Yêu cầu chức năng và phi chức năng.
 3. Công nghệ và lý do chọn React Native/Expo development build, Express, MongoDB, SQLite.
-4. Kiến trúc Mobile → REST API → MongoDB và dữ liệu cục bộ.
+4. Kiến trúc Mobile → REST API → MongoDB, dữ liệu cục bộ, đồng bộ Google Calendar và gọi nhóm qua LiveKit.
 5. Mô hình dữ liệu và quan hệ dự án phân cấp.
 6. Phân quyền Giám đốc/Trưởng phòng/Nhân viên; kiểm tra quyền ở server.
-7. Luồng task, lịch Việt Nam và cập nhật reminder.
+7. Luồng công việc, ràng buộc, việc găng, tải theo tuần, lịch và lời nhắc.
 8. Thảo luận, bình luận, file và moderation.
 9. Chat 1:1/nhóm store-and-forward, outbox, cursor, chống trùng và trạng thái giao/đọc.
 10. Xử lý lỗi, conflict version, block và kiểm tra tệp.
 11. Chiến lược kiểm thử: unit/API/SQLite/thiết bị và các giới hạn của từng loại bằng chứng.
 12. Kết quả thực nghiệm thật: bảng test, ảnh emulator/điện thoại, log API/Mongo và phép đo hiệu năng.
 13. Hạn chế: polling foreground, chưa E2EE, GridFS/Atlas có giới hạn tổng dung lượng, chưa push/background.
-14. Hướng phát triển: Google Calendar OAuth, push notification, object storage, E2EE.
+14. Hướng phát triển gồm Microsoft Outlook, push notification, object storage và mã hóa đầu cuối.
 15. Phân công, bài học và kết luận.
 
 ## Nguyên tắc trình bày kết quả
@@ -43,7 +43,7 @@ Cả ba cùng review code và chạy kịch bản tích hợp. Người phụ tr
 - Typecheck, unit test và export JavaScript không chứng minh cùng một điều với cài APK.
 - Mock database không chứng minh transaction thật; cần replica set local hoặc Atlas test.
 - Một emulator không chứng minh luồng chat offline hai thiết bị.
-- Google Calendar là hướng phát triển, không mô tả như tính năng đã tích hợp.
+- Khi trình bày Google Calendar, nêu rõ phạm vi sự kiện đồng bộ hai chiều và quyền đọc nhiệm vụ từ Google Tasks. Nếu demo gọi nhóm, ghi rõ môi trường LiveKit đã dùng.
 
 ## Bằng chứng tối thiểu nên có
 

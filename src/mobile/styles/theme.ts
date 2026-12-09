@@ -8,13 +8,13 @@ export const colors = {
   primaryBorder: "#C2D4C0",
   accent: "#2E745F",
   accentSoft: "#DDEFE6",
-  background: "#F4F1E9",
-  surface: "#FFFCF7",
-  surfaceMuted: "#EDE9DE",
-  text: "#242923",
-  textSoft: "#595C51",
-  border: "#DDDACC",
-  borderStrong: "#C7C7B8",
+  background: "#F4F6F8",
+  surface: "#FFFFFF",
+  surfaceMuted: "#EEF2F5",
+  text: "#18252C",
+  textSoft: "#53616B",
+  border: "#E5E7EB",
+  borderStrong: "#C0CAD2",
   danger: "#A73E35",
   dangerDark: "#852D29",
   dangerSoft: "#F8E5DF",
@@ -39,8 +39,8 @@ export const tones = {
 } as const;
 
 export const displayFont = Platform.OS === "ios" ? "Georgia" : "serif";
-export const radius = { small: 8, control: 10, card: 14, panel: 20, pill: 99 } as const;
-export const spacing = { gutter: 16, section: 16, row: 12, control: Platform.OS === "android" ? 48 : 44 } as const;
+export const radius = { small: 8, control: 10, card: 16, panel: 20, pill: 99 } as const;
+export const spacing = { gutter: 16, section: 16, row: 12, control: 48 } as const;
 
 export const cardShadow = {
   shadowColor: colors.shadow,

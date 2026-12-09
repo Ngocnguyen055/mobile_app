@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 import { useEffect, useState } from "react";
 import {
   idOf,
@@ -72,7 +73,7 @@ export function useProjectManagement({
     })).then((entries) => {
       if (current) setReplacementCandidates(Object.fromEntries(entries));
     }).catch(() => {
-      if (current) setReplacementError("Chưa tải được thành viên dự án con. Hãy mở lại để thử lại.");
+      if (current) setReplacementError(uiCopy("Chưa tải được thành viên dự án con. Hãy mở lại để thử lại."));
     });
     return () => { current = false; };
   }, [project._id, project.version, remove?._id, currentUserId]);
@@ -134,7 +135,7 @@ export function useProjectManagement({
       ("managerId" in target ? target.manager?.name : undefined) ||
       members.find((candidate) => candidate._id === currentManagerId)?.name ||
       rootMembers.find((candidate) => candidate._id === currentManagerId)?.name ||
-      "Trưởng phòng hiện tại";
+      uiCopy("Người phụ trách hiện tại");
     setAppointmentError("");
     setManagerAppointment({ target, member, currentManagerName });
   };

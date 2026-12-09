@@ -1,5 +1,14 @@
+import { uiCopy } from "../services/language.ts";
 import type { CalendarEvent, Task } from "../types/api.ts";
-import { calendarDayBounds, dateKey } from "./calendar.ts";
+import { calendarDayBounds, dateKey, formatViDate, formatViDateTime, formatViTime, sameDay } from "./calendar.ts";
+
+export function calendarEventTimeLabel(event: CalendarEvent) {
+  if (event.googleTaskStatus) return uiCopy("Hạn {0}", formatViDate(event.startsAt));
+  if (event.kind === "project_deadline") return uiCopy("Hạn chót {0}", formatViDateTime(event.startsAt));
+  if (event.allDay) return uiCopy("Cả ngày");
+  const format = sameDay(event.startsAt, event.endsAt) ? formatViTime : formatViDateTime;
+  return `${format(event.startsAt)}–${format(event.endsAt)}`;
+}
 export function occursOn(event: CalendarEvent, day: Date) {
   const starts = dateKey(new Date(event.startsAt));
   const exclusiveEnd = Math.max(
@@ -29,9 +38,10 @@ export type CalendarTaskEntry = {
   endDay: string;
 };
 
-export type CalendarTaskOverlap = {
-  first: Task;
-  second: Task;
+type CalendarOverlapItem = { type: "task"; value: Task } | { type: "event"; value: CalendarEvent };
+type CalendarOverlap = {
+  first: CalendarOverlapItem;
+  second: CalendarOverlapItem;
   start: number;
   end: number;
 };
@@ -41,7 +51,6 @@ function timestamp(value?: string | null) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-/** Normalize once and keep the entries in start-time order for overlap detection. */
 export function calendarTaskEntries(tasks: readonly Task[]): CalendarTaskEntry[] {
   return tasks.flatMap((task) => {
     const startsAt = timestamp(task.startsAt);
@@ -80,36 +89,45 @@ export function calendarAgenda(
   ].sort((a, b) => a.time - b.time || a.type.localeCompare(b.type) || a.id.localeCompare(b.id));
 }
 
-function activeTaskIntervals(entries: readonly CalendarTaskEntry[], day: Date) {
+function calendarIntervals(tasks: readonly CalendarTaskEntry[], events: readonly CalendarEvent[], day: Date) {
   const bounds = calendarDayBounds(day);
-  return entries.flatMap(({ task, startsAt, dueAt }) => {
-    const archived = typeof task.project !== "string" && task.project?.archived;
-    if (archived || task.status === "done" || startsAt === null || dueAt === null) return [];
+  const intervals: { item: CalendarOverlapItem; start: number; end: number }[] = [];
+  const add = (item: CalendarOverlapItem, startsAt: number | null, endsAt: number | null) => {
+    const { project } = item.value;
+    if ((typeof project !== "string" && project?.archived) || startsAt === null || endsAt === null) return;
     const start = Math.max(bounds.start, startsAt);
-    const end = Math.min(bounds.end, dueAt);
-    return start < end ? [{ task, start, end }] : [];
-  });
+    const end = Math.min(bounds.end, endsAt);
+    if (start < end) intervals.push({ item, start, end });
+  };
+  for (const { task, startsAt, dueAt } of tasks) {
+    if (task.status !== "done") add({ type: "task", value: task }, startsAt, dueAt);
+  }
+  for (const event of events) {
+    if (event.allDay || event.kind === "project_deadline" || event.googleTaskStatus) continue;
+    add({ type: "event", value: event }, timestamp(event.startsAt), timestamp(event.endsAt));
+  }
+  return intervals.sort((a, b) => a.start - b.start);
 }
 
-export function hasCalendarTaskOverlap(entries: readonly CalendarTaskEntry[], day: Date) {
+export function hasCalendarOverlap(tasks: readonly CalendarTaskEntry[], events: readonly CalendarEvent[], day: Date) {
   let previousEnd = -Infinity;
-  for (const { start, end } of activeTaskIntervals(entries, day)) {
+  for (const { start, end } of calendarIntervals(tasks, events, day)) {
     if (start < previousEnd) return true;
     previousEnd = end;
   }
   return false;
 }
 
-export function calendarTaskOverlaps(entries: readonly CalendarTaskEntry[], day: Date): CalendarTaskOverlap[] {
-  const intervals = activeTaskIntervals(entries, day);
-  const overlaps: CalendarTaskOverlap[] = [];
+export function calendarOverlaps(tasks: readonly CalendarTaskEntry[], events: readonly CalendarEvent[], day: Date): CalendarOverlap[] {
+  const intervals = calendarIntervals(tasks, events, day);
+  const overlaps: CalendarOverlap[] = [];
   for (const [index, first] of intervals.entries()) {
     for (let next = index + 1; next < intervals.length; next += 1) {
       const second = intervals[next];
       if (second.start >= first.end) break;
       overlaps.push({
-        first: first.task,
-        second: second.task,
+        first: first.item,
+        second: second.item,
         start: second.start,
         end: Math.min(first.end, second.end),
       });

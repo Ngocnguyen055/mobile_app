@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../services/language.ts";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import type { useProjectManagement } from "../../hooks/useProjectManagement.ts";
 import { styles as s } from "../../styles/projectManagement.ts";
@@ -9,6 +10,7 @@ type Props = {
 };
 
 export default function ManagerAppointmentModal({ controller }: Props) {
+  const uiCopy = useUiCopy();
   const {
     appoint,
     children,
@@ -35,21 +37,21 @@ export default function ManagerAppointmentModal({ controller }: Props) {
       <View style={[s.overlay, managerAppointment && s.confirmationOverlay]}>
         {managerAppointment ? (
           <ProjectConfirmationDialog
-            title="Thay Trưởng phòng?"
+            title={uiCopy("Thay người phụ trách?")}
             subtitle={managerAppointment.target.name}
-            confirmLabel={busy ? "Đang lưu…" : "Xác nhận"}
+            confirmLabel={busy ? uiCopy("Đang lưu…") : uiCopy("Xác nhận")}
             busy={busy}
             onCancel={closeManagerAppointment}
             onConfirm={() => void confirmManagerAppointment()}
           >
             <View style={s.confirmationPeople}>
               <View style={s.confirmationPerson}>
-                <Text style={s.muted}>Hiện tại</Text>
+                <Text style={s.muted}>{uiCopy("Hiện tại")}</Text>
                 <Text style={s.strong}>{managerAppointment.currentManagerName}</Text>
               </View>
               <Text style={s.confirmationArrow} importantForAccessibility="no">→</Text>
               <View style={s.confirmationPerson}>
-                <Text style={s.muted}>Thay bằng</Text>
+                <Text style={s.muted}>{uiCopy("Thay bằng")}</Text>
                 <Text style={[s.strong, s.confirmationNewName]}>
                   {managerAppointment.member.name}
                 </Text>
@@ -60,11 +62,9 @@ export default function ManagerAppointmentModal({ controller }: Props) {
         ) : (
           <View style={s.modal} accessibilityViewIsModal>
             <ScrollView contentContainerStyle={s.modalContent}>
-              <Text style={s.heading}>
-                Bổ nhiệm {appoint?.name} làm Trưởng phòng
+              <Text style={s.heading}>{uiCopy("Bổ nhiệm") + " "}{appoint?.name} {uiCopy("làm người phụ trách")}
               </Text>
-              <Text style={s.muted}>
-                Chọn dự án con mà người này đã tham gia. Trưởng phòng có thể quản lý task và thành viên trong dự án đó.
+              <Text style={s.muted}>{uiCopy("Chọn dự án con. Người phụ trách sẽ được thêm vào dự án và có quyền quản lý công việc.")}
               </Text>
               {errorNotice}
               {appoint && children.map((child) => {
@@ -81,16 +81,16 @@ export default function ManagerAppointmentModal({ controller }: Props) {
                     <Text style={s.strong}>{child.name}</Text>
                     <Text style={s.muted}>
                       {child.manager?.name
-                        ? `Hiện tại: ${child.manager.name}`
+                        ? uiCopy("Hiện tại: {0}", child.manager.name)
                         : child.managerId
-                          ? "Đã có Trưởng phòng"
-                          : "Chưa có Trưởng phòng"}
-                      {child.archived ? " · Đã lưu trữ" : ""}
+                          ? uiCopy("Đã có người phụ trách")
+                          : uiCopy("Chưa có người phụ trách")}
+                      {child.archived ? uiCopy(" · Đã lưu trữ") : ""}
                     </Text>
                   </Pressable>
                 );
               })}
-              <Action title="Hủy" disabled={busy} onPress={closeManagerAppointment} />
+              <Action title={uiCopy("Hủy")} disabled={busy} onPress={closeManagerAppointment} />
             </ScrollView>
           </View>
         )}

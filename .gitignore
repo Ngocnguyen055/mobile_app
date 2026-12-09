@@ -1,11 +1,32 @@
 node_modules/
 .npm-cache/
+
+# Local configuration and credentials
 .env
+.env.*
+!.env.example
+/deploy/internet.env
+*.jks
+*.keystore
+
+# IDE, local tooling and presentation files
+/.idea/
+/.github/modernize/
+/docs/oral-defense-script.md
+/docs/three-device-test-guide.md
+/docs/previews/
+.daymate-local/
+
+# Build output and local data
 /app.json
 .expo/
 dist/
 coverage/
 *.log
 *.db
+*.db-shm
+*.db-wal
+*.apk
+*.aab
 android/
 ios/

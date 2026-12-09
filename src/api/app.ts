@@ -13,6 +13,8 @@ import { auth } from "./http/auth.ts";
 import { errorHandler } from "./http/errorHandler.ts";
 import { installNotificationRoutes } from "./notifications.ts";
 import { installProjectRoutes } from "./projectRoutes.ts";
+import { installProjectAnswerRoutes } from "./projects/answerRoutes.ts";
+import { installProjectInvitationLink } from "./projects/invitationRoutes.ts";
 import { installTaskRoutes } from "./tasks/routes.ts";
 
 /** Compose HTTP middleware and routes without opening a database or listening port. */
@@ -25,8 +27,10 @@ export function createApi(googleCalendar?: GoogleCalendarConfig) {
   );
   installAuthRoutes(app);
   installGoogleCalendarCallback(app, googleCalendar);
+  installProjectInvitationLink(app);
   app.use(auth);
   installProjectRoutes(app);
+  installProjectAnswerRoutes(app, !!googleCalendar);
   installDiscussionRoutes(app);
   installNotificationRoutes(app);
   installDirectChatRoutes(app);

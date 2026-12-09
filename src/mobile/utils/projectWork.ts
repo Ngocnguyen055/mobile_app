@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 import { taskProgressBlocks } from "../../shared/taskDependencyProgress.ts";
 import { effectiveTaskStatus, idOf } from "../domain/projectPolicy.ts";
 import type { ChatMessage } from "../domain/chat.ts";
@@ -14,7 +15,7 @@ export const projectWorkFilters = [
 ] as const;
 
 export type ProjectWorkFilter = typeof projectWorkFilters[number][0];
-export type ProjectTaskView = "board" | "people" | "dependencies";
+export type ProjectTaskView = "board" | "people" | "dependencies" | "workload";
 
 export function projectTaskInfo(task: Task, allTasks: ReadonlyMap<string, Task>, now: number) {
   const done = task.status === "done";
@@ -44,12 +45,12 @@ export function filterProjectWork(
 export function workDraftFromMessage(message: Pick<ChatMessage, "body" | "attachments">, channelName: string) {
   const body = message.body.trim();
   const files = message.attachments?.map((file) => file.name) ?? [];
-  const title = body.split(/\r?\n/, 1)[0]?.trim() || files[0] || "Công việc từ trao đổi";
+  const title = body.split(/\r?\n/, 1)[0]?.trim() || files[0] || uiCopy("Công việc từ trao đổi");
   return {
     title: title.slice(0, 120),
     description: [
-      `Tin nhắn từ kênh #${channelName}`,
-      files.length && `Tệp trong tin nhắn: ${files.join(", ")}`,
+      uiCopy("Tin nhắn từ kênh #{0}", channelName),
+      files.length && uiCopy("Tệp trong tin nhắn: {0}", files.join(", ")),
       body,
     ].filter(Boolean).join("\n\n").slice(0, 3000),
   };

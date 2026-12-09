@@ -3,6 +3,8 @@ import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { TokenVerifier } from "livekit-server-sdk";
+import type { CrossProjectLinks, CrossProjectTask } from "../src/shared/crossProjectLinks.ts";
+import type { ProjectAnswer } from "../src/shared/projectAnswers.ts";
 import type { SchedulePreview, ScheduleRevisionRow } from "../src/shared/taskSchedule.ts";
 import { createApi } from "../src/api/index.ts";
 import {
@@ -10,6 +12,8 @@ import {
   Project,
   ProjectMember,
   ProjectInvitation,
+  ChatThreadReply,
+  CrossProjectLink,
   ScheduleRevision,
   Task,
   Event,
@@ -23,12 +27,14 @@ import { runDeadlineNotifications } from "../src/api/notifications.ts";
 // Use an isolated database on the configured cluster. Never migrate or alter the app database.
 const uri = process.env.MONGO_URL;
 if (!uri) throw new Error("MONGO_URL is required");
-const testDatabase = `student_planner_verify_${Date.now()}_${randomUUID().slice(0, 8)}`;
+const testDatabase = `daymate_verify_${Date.now()}_${randomUUID().slice(0, 8)}`;
 const models = [
   User,
   Project,
   ProjectMember,
   ProjectInvitation,
+  ChatThreadReply,
+  CrossProjectLink,
   ScheduleRevision,
   Task,
   Event,
@@ -139,6 +145,9 @@ try {
   const retry = await ok(director, `/projects/${root._id}/invitations`, "POST", { userId: employee.user.id });
   const responsePath = `/project-invitations/${firstInvite._id}/respond`;
   assert(retry._id === firstInvite._id, "repeat invitations share the pending record");
+  const landing = await ok<string>(null, `/join/project/${firstInvite._id}`);
+  assert(landing.includes(`studentplanner://project-invitations/${firstInvite._id}`) && !landing.includes(root._id),
+    "invitation landing page opens the app without exposing project details");
   assert((await request(employee, `/projects/${root._id}`)).status === 403, "invitation alone grants no root access");
   assert((await request(outsider, responsePath, "POST", { accept: true })).status === 404, "only the named recipient can accept an invitation");
   await ok(employee, responsePath, "POST", { accept: false });
@@ -158,11 +167,12 @@ try {
     managerId: manager2.user.id,
     memberIds: [employee.user.id],
   });
-  assert((await request(manager, `/projects/${child._id}`)).status === 403, "pending manager cannot access child");
-  await acceptInvitation(manager, child._id);
-  await acceptInvitation(employee, child._id);
-  await acceptInvitation(manager2, child2._id);
-  await acceptInvitation(employee, child2._id);
+  assert((await ok(manager, `/projects/${child._id}`)).manager === manager.user.id, "appointed manager can access the child immediately");
+  assert((await ok(employee, `/projects/${child2._id}`))._id === child2._id, "assigned member can access child without invitation");
+  const eligible = await ok<Array<{ _id: string }>>(director, `/projects/${child._id}/member-candidates`);
+  assert(eligible.some(({ _id }) => _id === director.user.id), "creating a child does not add the director to it");
+  assert((await request(director, `/projects/${child._id}/members`, "POST", { userIds: [outsider.user.id] })).status === 400,
+    "only root members are eligible");
   assert(
     !!child.chatGroupId && child.chatGroupId !== root.chatGroupId,
     "child has its own persistent chat",
@@ -189,11 +199,11 @@ try {
   );
   assert(
     (
-      await request(manager, `/projects/${child._id}/invitations`, "POST", {
-        userId: outsider.user.id,
+      await request(manager, `/projects/${child._id}/members`, "POST", {
+        userIds: [manager2.user.id],
       })
-    ).status === 400,
-    "manager cannot add user outside root",
+    ).status === 403,
+    "manager cannot assign child members",
   );
   assert(
     (
@@ -222,6 +232,60 @@ try {
       .status === 403,
     "employee cannot create task",
   );
+  const permissionsPath = `/projects/${child._id}/members/${employee.user.id}/permissions`;
+  assert((await request(manager, permissionsPath, "PATCH", { manageResources: true })).status === 403,
+    "child lead cannot edit permission overrides");
+  await ok(director, permissionsPath, "PATCH", { manageResources: true });
+  const delegated = await ok<Row & { permissions: { manageResources: boolean; manageProject: boolean } }>(employee, `/projects/${child._id}`);
+  assert(delegated.permissions.manageResources && !delegated.permissions.manageProject, "owner can delegate a permission without promoting the member");
+  await ok(director, permissionsPath, "PATCH", { manageResources: false });
+  const updatesPath = `/projects/${child._id}/tasks`;
+  await ok(manager, `/projects/${child._id}`, "PATCH", { reviewRequired: true });
+  const delivery = await ok(manager, updatesPath, "POST", { ...draft, title: "Design delivery" });
+  const deliveryPath = `${updatesPath}/${delivery._id}`;
+  const ongoing = await ok(employee, deliveryPath, "PATCH", { version: delivery.version, status: "doing" });
+  assert((await request(employee, deliveryPath, "PATCH", { version: ongoing.version, status: "done" })).status === 403, "worker cannot bypass review");
+  const submitted = await ok(employee, deliveryPath, "PATCH", { version: ongoing.version, status: "review", workflowNote: "https://example.test/design" });
+  assert((await request(employee, deliveryPath, "PATCH", { version: submitted.version, status: "done" })).status === 403, "worker cannot approve own delivery");
+  const returned = await ok(manager, deliveryPath, "PATCH", { version: submitted.version, status: "changes", workflowNote: "Update the color contrast" });
+  const resumed = await ok(employee, deliveryPath, "PATCH", { version: returned.version, status: "doing" });
+  const resubmitted = await ok(employee, deliveryPath, "PATCH", { version: resumed.version, status: "review", workflowNote: "Updated the color contrast" });
+  const followUp = await ok(manager, updatesPath, "POST", {
+    ...draft, startsAt: draft.dueAt, dueAt: new Date(Date.now() + 7200000).toISOString(),
+    title: "Follow-up delivery", dependencies: [{ predecessorId: delivery._id, type: "FS" }],
+  });
+  const approved = await ok<Row & { status: string }>(manager, deliveryPath, "PATCH", { version: resubmitted.version, status: "done" });
+  assert(approved.status === "done", "reviewer can request changes and approve the resubmission");
+  const inbox = await ok<Array<{ type: string; entityId?: string }>>(employee, "/notifications");
+  assert(inbox.some((item) => item.type === "task_dependency_completed" && item.entityId === followUp._id),
+    "assignee can open a dependent task from the completion notification");
+  await ok(manager, `/projects/${child._id}`, "PATCH", { reviewRequired: false });
+  const siblingTaskPath = `/projects/${child2._id}/tasks`;
+  const crossSource = await ok(manager2, siblingTaskPath, "POST", { ...draft, title: "Cross branch milestone" });
+  const linkPath = `${updatesPath}/${followUp._id}/cross-project-links`;
+  const linkInput = { sourceProjectId: child2._id, sourceTaskId: crossSource._id };
+  assert((await request(director, linkPath, "POST", linkInput)).status === 403, "cross-project tracking starts disabled");
+  assert((await request(manager, `/projects/${child._id}`, "PATCH", { allowCrossProjectLinks: true })).status === 403,
+    "only the portfolio owner configures cross-project links");
+  await ok(director, `/projects/${root._id}`, "PATCH", { allowCrossProjectLinks: true });
+  const restrictedCandidates = await ok<CrossProjectTask[]>(manager, `${linkPath}/candidates`);
+  assert(!restrictedCandidates.some((row) => row._id === crossSource._id),
+    "candidate picker excludes sibling projects the lead cannot read");
+  await ok(director, linkPath, "POST", linkInput);
+  await ok(director, linkPath, "POST", linkInput);
+  const memberLinks = await ok<CrossProjectLinks>(employee, linkPath);
+  const restrictedLinks = await ok<CrossProjectLinks>(manager, linkPath);
+  assert(memberLinks.links.length === 1 && memberLinks.links[0].predecessor?.title === "Cross branch milestone" &&
+    restrictedLinks.links[0]?.predecessor === null, "cross-project links are idempotent and redact inaccessible source details");
+  const latestFollowUp = await Task.findById(followUp._id).orFail();
+  await ok(employee, `${updatesPath}/${followUp._id}`, "PATCH", { version: latestFollowUp.version, status: "doing" });
+  await ok(manager2, `${siblingTaskPath}/${crossSource._id}`, "PATCH", { version: crossSource.version, status: "done" });
+  const linkedInbox = await ok<Array<{ type: string; entityId?: string; title: string }>>(employee, "/notifications");
+  assert(linkedInbox.some((item) => item.entityId === followUp._id && item.type === "task_dependency_completed" && item.title.includes("dự án khác")),
+    "cross-project completion notifies downstream assignee without forcing a task transition");
+  await ok(director, `${linkPath}/${memberLinks.links[0]._id}`, "DELETE");
+  assert(!(await ok<CrossProjectLinks>(employee, linkPath)).links.length, "a cross-project link can be removed");
+  await ok(director, `/projects/${root._id}`, "PATCH", { allowCrossProjectLinks: false });
   let task = await ok(manager, `/projects/${child._id}/tasks`, "POST", draft);
   task = await ok(
     employee,
@@ -277,15 +341,15 @@ try {
   form.append(
     "files",
     new Blob(["attachment content"], { type: "text/plain" }),
-    "evidence.txt",
+    "Tệp bằng chứng.txt",
   );
-  const post = await ok<Row & { attachments: Row[] }>(
+  const post = await ok<Row & { attachments: { _id: string; name: string }[] }>(
     employee,
     `/projects/${child._id}/discussions`,
     "POST",
     form,
   );
-  assert(post.attachments.length === 1, "post stores attachment atomically");
+  assert(post.attachments.length === 1 && post.attachments[0].name === "Tệp bằng chứng.txt", "multipart attachment preserves the original Vietnamese filename");
   assert(
     (
       await request(
@@ -315,8 +379,12 @@ try {
     "PATCH",
     { hidden: true },
   );
+  const chatText = "Confidential pre-membership meeting notes";
+  await ok(manager, "/chat/messages/group", "POST", {
+    messageId: randomUUID(), groupId: child.chatGroupId, sessionId: randomUUID(), timestamp: Date.now(), sequence: 0, body: chatText,
+  });
   // A current ordinary member must not access hidden post files; director/author can.
-  await inviteToProject(director, manager2, child._id);
+  await ok(director, `/projects/${child._id}/members`, "POST", { userIds: [manager2.user.id] });
   assert(
     (
       await request(
@@ -326,6 +394,20 @@ try {
     ).status === 404,
     "hidden attachment denied to non-author non-moderator",
   );
+  const qaPath = `/projects/${child._id}/answers`;
+  assert((await request(outsider, qaPath, "POST", { question: "Attached discussion" })).status === 403,
+    "project Q&A denies users outside the project");
+  const hiddenAnswer = await ok<ProjectAnswer>(manager2, qaPath, "POST", { question: "Tìm file bằng chứng" });
+  assert(hiddenAnswer.sources.every((source) => source.id !== post.attachments[0]._id && source.id !== post._id),
+    "project Q&A excludes hidden posts and their documents");
+  const visibleAnswer = await ok<ProjectAnswer>(manager, qaPath, "POST", { question: "Tìm file bằng chứng" });
+  assert(visibleAnswer.sources.some((source) => source.id === post.attachments[0]._id),
+    "project Q&A returns matching documents within moderator visibility");
+  const newMemberAnswer = await ok<ProjectAnswer>(manager2, qaPath, "POST", { question: "pre-membership meeting" });
+  const existingMemberAnswer = await ok<ProjectAnswer>(employee, qaPath, "POST", { question: "pre-membership meeting" });
+  assert(!newMemberAnswer.sources.some((source) => source.excerpt === chatText) &&
+    existingMemberAnswer.sources.some((source) => source.excerpt === chatText),
+    "project Q&A matches the message visibility of chat sync");
   await ok(
     manager,
     `/projects/${child._id}/discussions/${post._id}/visibility`,
@@ -562,7 +644,7 @@ try {
   assert(!vacant.manager, "a child project can be created without an appointed manager");
   const selfManaged = await ok(director, `/projects/${vacant._id}/manager`, "PUT", { userId: director.user.id });
   assert(selfManaged.manager === director.user.id && selfManaged.members?.some((member) => member._id === director.user.id && member.role === "DIRECTOR"), "self-appointment preserves the director role");
-  await inviteToProject(director, employee, vacant._id);
+  await ok(director, `/projects/${vacant._id}/members`, "POST", { userIds: [employee.user.id] });
   const changedLead = await ok(director, `/projects/${vacant._id}/manager`, "PUT", { userId: employee.user.id });
   assert(changedLead.manager === employee.user.id && changedLead.members?.some((member) => member._id === director.user.id && member.role === "DIRECTOR"), "the director can hand off the branch without losing the director role");
   assert((await request(employee, `/projects/${vacant._id}`, "DELETE")).status === 404, "the child manager cannot delete a director-owned project");
@@ -579,6 +661,7 @@ try {
   await ok(director, `/projects/${vacant._id}/restore-deleted`, "PATCH");
   assert((await request(employee, `/projects/${vacant._id}`)).status === 200, "restoring the child recovers its membership");
 
+  await ok(director, `/projects/${child._id}/members`, "POST", { userIds: [director.user.id] });
   const payload = { messageId: randomUUID(), groupId: child.chatGroupId, sessionId: randomUUID(), timestamp: Date.now(), sequence: 0, body: "Attachment recall verification" };
   const recallAttachment = new FormData();
   recallAttachment.append("groupId", child.chatGroupId);
@@ -588,6 +671,12 @@ try {
   await ok(director, "/chat/messages/group", "POST", message);
   const pinsPath = `/projects/${child._id}/chat-groups/${child.chatGroupId}/pins`;
   await ok(director, `${pinsPath}/${payload.messageId}/${director.user.id}`, "PUT");
+  const thread = `/projects/${child._id}/chat-groups/${child.chatGroupId}/threads/${payload.messageId}/${director.user.id}`;
+  const replyData = { body: "Verification thread reply", clientId: randomUUID() };
+  const firstReply = await ok<{ id: string }>(employee, thread, "POST", replyData);
+  const retriedReply = await ok<{ id: string }>(employee, thread, "POST", replyData);
+  assert(firstReply.id === retriedReply.id && (await ok<unknown[]>(director, thread)).length === 1, "retries are idempotent and a channel member can read replies");
+  assert((await request(outsider, thread)).status === 403, "thread replies preserve project membership boundaries");
   const messagePath = `/chat/messages/${payload.messageId}`;
   assert((await request(employee, messagePath, "DELETE")).status === 404, "a recipient cannot recall the sender's message");
   await ok(director, messagePath, "DELETE");
@@ -597,7 +686,51 @@ try {
   const tombstone = chat.items.find(({ message }) => message.messageId === payload.messageId)?.message;
   assert(!!tombstone?.recalledAt && !tombstone.body && !tombstone.attachments.length, "recall sync removes contents for the recipient and repeated send does not restore them");
   assert(!(await ok<unknown[]>(employee, pinsPath)).length, "recall removes the pin from the whole channel");
+  assert((await request(employee, thread)).status === 404, "recalling a message makes its replies unavailable");
   assert((await request(employee, `/chat/attachments/${file.id}`)).status === 404, "recalled attachment cannot be fetched again");
+  const accessPath = `/projects/${otherWork._id}/access`;
+  const patchAccess = async (members: Array<{ userId: string; [key: string]: string | boolean }>) => {
+    const scope = await ok(director, `/projects/${otherWork._id}`);
+    await ok(director, accessPath, "PATCH", { version: scope.version, members });
+  };
+  const memberRoute = `/projects/${otherWork._id}/members/${employee.user.id}`;
+  const alternativeInvite = `/projects/${otherWork._id}/invitations`;
+  const inviteInput = { userId: outsider.user.id };
+  assert((await request(employee, alternativeInvite, "POST", inviteInput)).status === 403, "ordinary member cannot invite by default");
+  await patchAccess([{ userId: employee.user.id, inviteMembers: true, leaveProject: false, deleteEvents: false, manageChannels: true }]);
+  const forbiddenLeave = await ok(employee, `/projects/${otherWork._id}`);
+  assert((await request(employee, memberRoute, "DELETE", { version: forbiddenLeave.version })).status === 403, "owner can disable leaving for one member");
+  await inviteToProject(employee, outsider, otherWork._id);
+  assert((await request(employee, `/projects/${otherWork._id}/members/${outsider.user.id}`, "DELETE", {})).status === 403,
+    "granting invitations does not grant power to remove another member");
+  const teamEvent = await ok(employee, `/projects/${otherWork._id}/events`, "POST", {
+    title: "Permission verification event", startsAt: scheduleAt(17), endsAt: scheduleAt(18),
+  });
+  assert((await request(employee, `/projects/${otherWork._id}/events/${teamEvent._id}`, "DELETE")).status === 403,
+    "event deletion can be disabled while event creation remains enabled");
+  const channel = await ok<{ id: string }>(employee, `/projects/${otherWork._id}/chat-groups`, "POST", { name: "Delegated channel" });
+  assert(!!channel.id && (await request(employee, `/projects/${otherWork._id}`, "PATCH", { name: "Denied rename" })).status === 403,
+    "granting channel management does not grant editing the project");
+  await patchAccess([{ userId: employee.user.id, leaveProject: true }]);
+  const memberVersion = await ok(employee, `/projects/${otherWork._id}`);
+  await ok(employee, memberRoute, "DELETE", { version: memberVersion.version });
+  assert((await request(employee, `/projects/${otherWork._id}`)).status === 403 &&
+    !(await Task.findById(sharedOverlap._id))?.assignee, "leaving revokes membership and clears task assignment");
+
+  const leadAccess = `/projects/${vacant._id}/access`;
+  const beforeLead = await ok(director, `/projects/${vacant._id}`);
+  await ok(director, leadAccess, "PATCH", { version: beforeLead.version, leadId: null,
+    members: [{ userId: employee.user.id, moderate: false, pinMessages: true }] });
+  const editedLead = await ok<Row & { permissions: { moderate: boolean; pinMessages: boolean } }>(employee, `/projects/${vacant._id}`);
+  assert(!editedLead.manager && !editedLead.permissions.moderate && editedLead.permissions.pinMessages,
+    "role and permissions save together and pinning stays separate from moderation");
+  if (process.env.DAYMATE_TEST_AI === "1") {
+    await ok(director, `/projects/${vacant._id}/tasks`, "POST", { title: "Thiết kế banner do Lan phụ trách", assignee: employee.user.id });
+    const inferred = await ok<ProjectAnswer>(director, `/projects/${vacant._id}/answers`, "POST",
+      { question: "Theo tiêu đề, ai phụ trách thiết kế banner?", language: "vi" });
+    assert(inferred.generation === "answered" && Boolean(inferred.answer?.includes("Lan")) && inferred.sources.length > 0,
+      "the local AI answers a project question with evidence");
+  }
   console.log(
     `Hierarchy API verification passed: ${checks} checks. Data used an isolated temporary database.`,
   );
@@ -607,7 +740,7 @@ try {
   try {
     if (
       mongoose.connection.db?.databaseName === testDatabase &&
-      testDatabase.startsWith("student_planner_verify_")
+      testDatabase.startsWith("daymate_verify_")
     ) {
       await mongoose.connection.dropDatabase();
       console.log("Temporary verification database removed.");

@@ -13,10 +13,12 @@ import {
 } from "../projectAccess.ts";
 
 import { projectId, touchScope, transaction } from "./mutations.ts";
+import { installChatThreadRoutes } from "./chatThreadRoutes.ts";
 import { installProjectChatPinRoutes } from "./chatPinRoutes.ts";
 import { chatGroupId, chatGroupInput } from "./schemas.ts";
 export function installProjectChatGroupRoutes(app: Express) {
   installProjectChatPinRoutes(app);
+  installChatThreadRoutes(app);
   // Kept for older clients; group identity is server owned and never overwritten by a client.
   app.post("/projects/:projectId/chat-group", async (req, res) => {
     const access = await projectAccess(projectId(req), req.userId!);
@@ -36,7 +38,7 @@ export function installProjectChatGroupRoutes(app: Express) {
     const id = await transaction(async (session) => {
       const access = await projectAccess(projectId(req), req.userId!, session);
       requireWritable(access);
-      requirePermission(access, "manageProject");
+      requirePermission(access, "manageChannels");
       const [created] = await ChatGroupRecord.create(
         [
           {
@@ -59,7 +61,7 @@ export function installProjectChatGroupRoutes(app: Express) {
       await transaction(async (session) => {
         const access = await projectAccess(projectId(req), req.userId!, session);
         requireWritable(access);
-        requirePermission(access, "manageProject");
+        requirePermission(access, "manageChannels");
         if (id === access.project.chatGroupId)
           throw new HttpError(409, "default chat group cannot be deleted");
         const deleted = await ChatGroupRecord.findOneAndUpdate(

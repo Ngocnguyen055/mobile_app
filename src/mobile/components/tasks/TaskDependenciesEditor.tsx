@@ -1,4 +1,5 @@
-﻿import { useState } from "react";
+import { useUiCopy } from "../../services/language.ts";
+import { useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { dependencyChoices, dependencyCondition, formatDependencyLag, parseTaskDependencies, type TaskDependencyDraft } from "../../domain/taskDependencies.ts";
 import { styles } from "../../styles/app.ts";
@@ -24,6 +25,7 @@ type Props = {
 const relationshipTypes = Object.keys(dependencyChoices) as TaskDependency["type"][];
 
 export default function TaskDependenciesEditor({ tasks, taskId, value, disabled, canAdd, onChange, onEditingChange }: Props) {
+  const uiCopy = useUiCopy();
   const [search, setSearch] = useState("");
   const [picking, setPicking] = useState(false);
   const [draft, setDraft] = useState<TaskDependencyDraft | null>(null);
@@ -54,16 +56,16 @@ export default function TaskDependenciesEditor({ tasks, taskId, value, disabled,
         : [...value, draft]);
       setDraft(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Kiểm tra lại thời gian chờ.");
+      setError(cause instanceof Error ? cause.message : uiCopy("Kiểm tra lại thời gian chờ."));
     }
   };
 
   return (
     <View style={styles.dependencySection}>
-      <Text style={styles.fieldLabel}>Ràng buộc tiến độ</Text>
-      {!value.length && !draft && !picking && <Text style={styles.muted}>Chọn công việc cần bắt đầu hoặc hoàn thành trước một mốc của việc này.</Text>}
+      <Text style={styles.fieldLabel}>{uiCopy("Ràng buộc tiến độ")}</Text>
+      {!value.length && !draft && !picking && <Text style={styles.muted}>{uiCopy("Chọn công việc cần bắt đầu hoặc hoàn thành trước một mốc của việc này.")}</Text>}
       {value.map((row) => {
-        const title = tasks.get(row.predecessorId)?.title || "công việc liên kết";
+        const title = tasks.get(row.predecessorId)?.title || uiCopy("công việc liên kết");
         const lag = Number(row.lagMinutes);
         return <View key={row.predecessorId} style={styles.dependencyEditorRow}>
           <View style={styles.projectTitleRow}>
@@ -73,21 +75,21 @@ export default function TaskDependenciesEditor({ tasks, taskId, value, disabled,
           <Text style={styles.strong}>{dependencyCondition(row.type, title)}</Text>
           {!!lag && <Text style={styles.muted}>{formatDependencyLag(lag)}</Text>}
           <View style={styles.wrap}>
-            {canAdd && <Button label="Đổi quan hệ" icon="edit-2" secondary disabled={disabled} onPress={() => edit(row)} />}
-            <Button label="Gỡ" icon="x" secondary disabled={disabled} onPress={() => {
+            {canAdd && <Button label={uiCopy("Đổi quan hệ")} icon="edit-2" secondary disabled={disabled} onPress={() => edit(row)} />}
+            <Button label={uiCopy("Gỡ")} icon="x" secondary disabled={disabled} onPress={() => {
               if (draft?.predecessorId === row.predecessorId) setDraft(null);
               onChange(value.filter((item) => item.predecessorId !== row.predecessorId));
             }} />
           </View>
         </View>;
       })}
-      {!canAdd && <Text style={styles.error}>Hãy gỡ ràng buộc hoặc chọn người phụ trách khác.</Text>}
+      {!canAdd && <Text style={styles.error}>{uiCopy("Hãy gỡ ràng buộc hoặc chọn người phụ trách khác.")}</Text>}
       {canAdd && !draft && !!available.length && <Button
-        label={picking ? "Đóng danh sách" : "Thêm ràng buộc"} icon={picking ? "x" : "link-2"} secondary disabled={disabled}
+        label={picking ? uiCopy("Đóng danh sách") : uiCopy("Thêm ràng buộc")} icon={picking ? "x" : "link-2"} secondary disabled={disabled}
         onPress={() => { setPicking(!picking); setSearch(""); }} />}
       {canAdd && !draft && picking && <View style={styles.dependencyEditorRow}>
-        <Text style={styles.strong}>Chọn công việc làm mốc</Text>
-        <TextField value={search} onChangeText={setSearch} placeholder="Tìm công việc trong dự án" editable={!disabled} />
+        <Text style={styles.strong}>{uiCopy("Chọn công việc làm mốc")}</Text>
+        <TextField value={search} onChangeText={setSearch} placeholder={uiCopy("Tìm công việc trong dự án")} editable={!disabled} />
         <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={styles.assigneeOptions}>
           {results.map((task) => <Pressable key={task._id} accessibilityRole="button" disabled={disabled} style={styles.assigneeOption}
             onPress={() => edit({ predecessorId: task._id, type: "FS", lagMinutes: "" })}>
@@ -97,12 +99,12 @@ export default function TaskDependenciesEditor({ tasks, taskId, value, disabled,
             </View>
             <Icon name="chevron-right" size={17} />
           </Pressable>)}
-          {!results.length && <Text style={styles.muted}>Không tìm thấy công việc phù hợp.</Text>}
+          {!results.length && <Text style={styles.muted}>{uiCopy("Không tìm thấy công việc phù hợp.")}</Text>}
         </ScrollView>
       </View>}
       {canAdd && draft && <View style={styles.dependencyEditorRow}>
-        <Text style={styles.strong}>Chọn cách hai việc liên kết</Text>
-        <Text style={styles.muted}>Công việc làm mốc · {tasks.get(draft.predecessorId)?.title}</Text>
+        <Text style={styles.strong}>{uiCopy("Chọn cách hai việc liên kết")}</Text>
+        <Text style={styles.muted}>{uiCopy("Công việc làm mốc ·") + " "}{tasks.get(draft.predecessorId)?.title}</Text>
         <View accessibilityRole="radiogroup">
           {relationshipTypes.map((type) => {
             const active = draft.type === type;
@@ -111,23 +113,23 @@ export default function TaskDependenciesEditor({ tasks, taskId, value, disabled,
               style={[styles.assigneeOption, active && { backgroundColor: colors.primarySoft }]}>
               <Icon name={active ? "check-circle" : "circle"} size={18} color={active ? colors.primaryDark : colors.textSoft} />
               <View style={styles.assigneeOptionCopy}>
-                <Text style={styles.strong}>{dependencyChoices[type].label}</Text>
-                <Text style={styles.muted}>{dependencyChoices[type].example}</Text>
+                <Text style={styles.strong}>{uiCopy(dependencyChoices[type].label)}</Text>
+                <Text style={styles.muted}>{uiCopy(dependencyChoices[type].example)}</Text>
               </View>
               <Text style={styles.muted}>{type}</Text>
             </Pressable>;
           })}
         </View>
-        <Button label={advanced ? "Ẩn thời gian chờ" : "Điều chỉnh thời gian chờ"} icon="clock" secondary disabled={disabled} onPress={() => setAdvanced(!advanced)} />
+        <Button label={advanced ? uiCopy("Ẩn thời gian chờ") : uiCopy("Điều chỉnh thời gian chờ")} icon="clock" secondary disabled={disabled} onPress={() => setAdvanced(!advanced)} />
         {advanced && <>
-          <Text style={styles.muted}>Nhập phút. Ví dụ 30 để chờ thêm nửa giờ hoặc −15 để cho phép mốc đến sớm 15 phút.</Text>
-          <TextInput accessibilityLabel="Độ lệch theo phút" editable={!disabled} keyboardType="numeric" placeholder="0" placeholderTextColor={colors.textSoft}
+          <Text style={styles.muted}>{uiCopy("Nhập phút. Ví dụ 30 để chờ thêm nửa giờ hoặc −15 để cho phép mốc đến sớm 15 phút.")}</Text>
+          <TextInput accessibilityLabel={uiCopy("Độ lệch theo phút")} editable={!disabled} keyboardType="numeric" placeholder="0" placeholderTextColor={colors.textSoft}
             style={styles.input} value={draft.lagMinutes} onChangeText={(lagMinutes) => { setDraft({ ...draft, lagMinutes }); setError(""); }} />
         </>}
         {!!error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
         <View style={styles.wrap}>
-          <Button label="Xác nhận ràng buộc" icon="check" disabled={disabled} onPress={confirm} />
-          <Button label="Hủy" secondary disabled={disabled} onPress={() => setDraft(null)} />
+          <Button label={uiCopy("Xác nhận ràng buộc")} icon="check" disabled={disabled} onPress={confirm} />
+          <Button label={uiCopy("Hủy")} secondary disabled={disabled} onPress={() => setDraft(null)} />
         </View>
       </View>}
     </View>

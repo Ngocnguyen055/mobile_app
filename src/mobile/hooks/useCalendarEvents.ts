@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 import { useRef, useState } from "react";
 import { getCalendar, putCalendarEvent, removeCalendarEvent } from "../services/api.ts";
 import { changeImportedGoogleEvent } from "../services/api/googleCalendar.ts";
@@ -85,20 +86,20 @@ export function useCalendarEvents({
       try {
         await syncEventReminder(saved);
       } catch (caught) {
-        warning = `Sự kiện đã lưu nhưng chưa đặt được nhắc hẹn: ${String(caught)}`;
+        warning = uiCopy("Sự kiện đã lưu nhưng chưa đặt được nhắc hẹn: {0}", String(caught));
       }
     }
     try {
       await loadCalendar();
     } catch (caught) {
-      warning ||= `Sự kiện đã lưu nhưng chưa tải lại được lịch: ${String(caught)}`;
+      warning ||= uiCopy("Sự kiện đã lưu nhưng chưa tải lại được lịch: {0}", String(caught));
     }
     const savedProjectId = calendarProjectId(saved.project) || draft.projectId;
     if (projectId && savedProjectId === projectId) {
       try {
         await onReloadProject(projectId);
       } catch (caught) {
-        warning ||= `Sự kiện đã lưu nhưng chưa tải lại được dự án: ${String(caught)}`;
+        warning ||= uiCopy("Sự kiện đã lưu nhưng chưa tải lại được dự án: {0}", String(caught));
       }
     }
     if (warning) onError(warning);
@@ -116,19 +117,19 @@ export function useCalendarEvents({
       try {
         await cancelEventReminder(event._id);
       } catch (caught) {
-        warning = `Sự kiện đã xóa nhưng chưa hủy được nhắc hẹn: ${String(caught)}`;
+        warning = uiCopy("Sự kiện đã xóa nhưng chưa hủy được nhắc hẹn: {0}", String(caught));
       }
     }
     try {
       await loadCalendar();
     } catch (caught) {
-      warning ||= `Sự kiện đã xóa nhưng chưa tải lại được lịch: ${String(caught)}`;
+      warning ||= uiCopy("Sự kiện đã xóa nhưng chưa tải lại được lịch: {0}", String(caught));
     }
     if (projectId && calendarProjectId(event.project) === projectId) {
       try {
         await onReloadProject(projectId);
       } catch (caught) {
-        warning ||= `Sự kiện đã xóa nhưng chưa tải lại được dự án: ${String(caught)}`;
+        warning ||= uiCopy("Sự kiện đã xóa nhưng chưa tải lại được dự án: {0}", String(caught));
       }
     }
     if (warning) onError(warning);

@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 import type { Project, User } from "../services/api.ts";
 
 export const PROJECTS_PER_PAGE = 10;
@@ -95,12 +96,12 @@ export function formatProjectDatePeriod(
   const start = new Date(range.start);
   const end = new Date(range.end - 1);
   if (filter === "day")
-    return current ? `Hôm nay · ${shortDate(start)}` : shortDate(start);
+    return current ? uiCopy("Hôm nay · {0}", shortDate(start)) : shortDate(start);
   if (filter === "week")
-    return `${current ? "Tuần hiện tại · " : ""}${shortDate(start, start.getFullYear() !== end.getFullYear())} – ${shortDate(end)}`;
+    return `${current ? uiCopy("Tuần hiện tại · ") : ""}${shortDate(start, start.getFullYear() !== end.getFullYear())} – ${shortDate(end)}`;
   if (filter === "month")
-    return `${current ? "Tháng hiện tại · " : "Tháng "}${padDatePart(start.getMonth() + 1)}/${start.getFullYear()}`;
-  return `${current ? "Năm hiện tại · " : "Năm "}${start.getFullYear()}`;
+    return `${current ? uiCopy("Tháng hiện tại · ") : uiCopy("Tháng ")}${padDatePart(start.getMonth() + 1)}/${start.getFullYear()}`;
+  return `${current ? uiCopy("Năm hiện tại · ") : uiCopy("Năm ")}${start.getFullYear()}`;
 }
 
 export function moveProjectDatePeriod(

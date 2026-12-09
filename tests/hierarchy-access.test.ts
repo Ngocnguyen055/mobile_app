@@ -90,7 +90,7 @@ describe("hierarchical access boundaries", () => {
     lookup([root(), child(), other]);
     const access = await projectAccess(childId, manager);
     expect(access.role).toBe("MANAGER");
-    expect(access.permissions.manageMembers).toBe(true);
+    expect(access.permissions.manageMembers).toBe(false);
     expect(access.permissions.appointManager).toBe(false);
     await expect(projectAccess(otherChildId, manager)).rejects.toMatchObject({
       status: 403,
@@ -109,9 +109,8 @@ describe("hierarchical access boundaries", () => {
     lookup([root(), child()]);
     const access = await projectAccess(childId, employee);
     expect(access.role).toBe("EMPLOYEE");
-    expect(
-      Object.values(access.permissions).every((value) => value === false),
-    ).toBe(true);
+    expect(access.permissions.leaveProject).toBe(true);
+    expect(Object.entries(access.permissions).every(([key, value]) => key === "leaveProject" || value === false)).toBe(true);
   });
   it("root removal revokes child access even with a stale child membership", async () => {
     const project = root();

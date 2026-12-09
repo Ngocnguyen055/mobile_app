@@ -1,5 +1,12 @@
-import type { Progress, Project, User } from "../../types/api.ts";
-import { api, json } from "./client.ts";
+import { groundedAssistantFlow, type ProjectAnswer, type ProjectAnswerExchange } from "../../../shared/projectAnswers.ts";
+import type { MemberPermissions, Progress, Project, User } from "../../types/api.ts";
+import { API_URL, api, json } from "./client.ts";
+
+export const askDayMate = (
+  projectId: string | null, question: string, language: "en" | "vi", history: string[] = [], preferredName?: string,
+  context: ProjectAnswerExchange[] = [],
+) => api<ProjectAnswer>(projectId ? `/projects/${projectId}/answers` : "/assistant/answers",
+  json("POST", { question, language, history, preferredName, context, flow: groundedAssistantFlow }));
 
 export const listProjects = () => api<Project[]>("/projects");
 export const getProject = (projectId: string) =>
@@ -28,8 +35,10 @@ export function createChildProject(
 export function updateProject(
   projectId: string,
   input: {
-    name: string;
-    description: string;
+    name?: string;
+    description?: string;
+    reviewRequired?: boolean;
+    allowCrossProjectLinks?: boolean;
     version: number
   },
 ) {
@@ -45,10 +54,18 @@ export type OutgoingInvitation = Invitation & { recipient: User };
 
 export const searchProjectCandidates = (projectId: string, query: string, signal?: AbortSignal) =>
   api<User[]>(`/projects/${projectId}/member-candidates?q=${encodeURIComponent(query)}`, { signal });
+export const addProjectMembers = (projectId: string, userIds: string[]) =>
+  api<{ added: number }>(`/projects/${projectId}/members`, json("POST", { userIds }));
 export const getProjectInvitations = (projectId: string) =>
   api<OutgoingInvitation[]>(`/projects/${projectId}/invitations`);
 export const inviteProjectMember = (projectId: string, userId: string) =>
   api<Invitation>(`/projects/${projectId}/invitations`, json("POST", { userId }));
+export function projectInvitationLink(id: string) {
+  const host = new URL(API_URL).hostname;
+  if (["localhost", "127.0.0.1", "10.0.2.2"].includes(host))
+    return `studentplanner://project-invitations/${id}`;
+  return `${API_URL.replace(/\/+$/, "")}/join/project/${id}`;
+}
 export const revokeProjectInvitation = (projectId: string, id: string) =>
   api<{ ok: true }>(`/projects/${projectId}/invitations/${id}`, json("DELETE"));
 export const getIncomingInvitations = () => api<IncomingInvitation[]>("/project-invitations");
@@ -72,6 +89,12 @@ export function removeProjectMember(
     json("DELETE", input),
   );
 }
+
+export const updateProjectAccess = (projectId: string, data: {
+  version: number;
+  leadId?: string | null;
+  members: Array<{ userId: string } & Partial<MemberPermissions>>;
+}) => api<{ ok: true }>(`/projects/${projectId}/access`, json("PATCH", data));
 
 export function appointProjectManager(projectId: string, userId: string, version: number) {
   return api<Project>(`/projects/${projectId}/manager`, json("PUT", { userId, version }));

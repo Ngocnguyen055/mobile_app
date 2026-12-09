@@ -1,6 +1,7 @@
+import { useUiCopy } from "../../services/language.ts";
 import Icon from "../ui/Icon.tsx";
 import IconButton from "../ui/IconButton.tsx";
-import React, { memo } from "react";
+import { memo } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -37,6 +38,7 @@ function DirectInfoModal({
   onToggleBlock,
   onDeleteConversation,
 }: DirectInfoModalProps) {
+  const uiCopy = useUiCopy();
   const attachments = directMessagesForContact(
     messages,
     currentUserId,
@@ -63,7 +65,7 @@ function DirectInfoModal({
     >
       <View style={styles.chatInfoOverlay}>
         <Pressable
-          accessibilityLabel="Đóng thông tin cuộc trò chuyện"
+          accessibilityLabel={uiCopy("Đóng thông tin cuộc trò chuyện")}
           onPress={onClose}
           style={styles.chatInfoBackdrop}
         />
@@ -74,16 +76,15 @@ function DirectInfoModal({
               <Text style={styles.contextTitle}>{contact.name}</Text>
               <Text style={styles.contextSubtitle}>{contact.email}</Text>
             </View>
-            <IconButton icon="x" label="Đóng thông tin" onPress={onClose} />
+            <IconButton icon="x" label={uiCopy("Đóng thông tin")} onPress={onClose} />
           </View>
           <ScrollView
             contentContainerStyle={styles.chatInfoContent}
             nestedScrollEnabled
           >
-            <Text style={styles.heading}>Ảnh đã gửi</Text>
+            <Text style={styles.heading}>{uiCopy("Ảnh đã gửi")}</Text>
             {!images.length && (
-              <Text style={styles.muted}>
-                Chưa có ảnh trong cuộc trò chuyện.
+              <Text style={styles.muted}>{uiCopy("Chưa có ảnh trong cuộc trò chuyện.")}
               </Text>
             )}
             {!!images.length && (
@@ -91,7 +92,7 @@ function DirectInfoModal({
                 {images.map((attachment) => (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Mở ảnh ${attachment.name}`}
+                    accessibilityLabel={uiCopy("Mở ảnh {0}", attachment.name)}
                     key={`info-image-${attachment.id}`}
                     onPress={() => onDownload(attachment)}
                     style={styles.chatImageTile}
@@ -109,16 +110,15 @@ function DirectInfoModal({
                 ))}
               </View>
             )}
-            <Text style={styles.heading}>Tệp đã gửi</Text>
+            <Text style={styles.heading}>{uiCopy("Tệp đã gửi")}</Text>
             {!files.length && (
-              <Text style={styles.muted}>
-                Chưa có tệp trong cuộc trò chuyện.
+              <Text style={styles.muted}>{uiCopy("Chưa có tệp trong cuộc trò chuyện.")}
               </Text>
             )}
             {files.map((attachment) => (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Tải tệp ${attachment.name}`}
+                accessibilityLabel={uiCopy("Tải tệp {0}", attachment.name)}
                 key={`info-file-${attachment.id}`}
                 onPress={() => onDownload(attachment)}
                 style={styles.chatInfoFile}
@@ -137,7 +137,7 @@ function DirectInfoModal({
             ))}
             <View style={styles.chatInfoActions}>
               <Button
-                label={blocked ? "Bỏ chặn người dùng" : "Chặn người dùng"}
+                label={blocked ? uiCopy("Bỏ chặn người dùng") : uiCopy("Chặn người dùng")}
                 onPress={onToggleBlock}
                 secondary
               />
@@ -146,7 +146,7 @@ function DirectInfoModal({
                 onPress={onDeleteConversation}
                 style={styles.deleteConversationButton}
               >
-                <Text style={styles.deleteConversationText}>Xóa đoạn chat</Text>
+                <Text style={styles.deleteConversationText}>{uiCopy("Xóa đoạn chat")}</Text>
               </Pressable>
             </View>
           </ScrollView>

@@ -40,7 +40,7 @@ export function useProjectCoordinator({
     chatController.setProjectGroups(loaded.chatGroups);
     if (open) {
       tasksController.resetTaskWorkspace();
-      onSelectProjectTab("overview");
+      onSelectProjectTab(loaded.project.kind === "hierarchical" && !loaded.project.parentProject ? "overview" : "chat");
       onOpenProjectView();
     }
     return loaded;
@@ -78,7 +78,7 @@ export function useProjectCoordinator({
       onSelectProjectTab("calendar");
       return;
     }
-    if (notification.type === "task_rescheduled") {
+    if (["task_rescheduled", "task_dependency_completed", "task_updated", "task_assigned"].includes(notification.type)) {
       const task = tasks.find((row) => row._id === notification.entityId);
       if (task) {
         await tasksController.openTaskInList(task);

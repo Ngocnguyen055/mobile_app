@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../services/language.ts";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -35,6 +36,7 @@ type Props = {
   selectedDay: Date
 };
 export default function EventEditorModal({ editor, selectedDay }: Props) {
+  const uiCopy = useUiCopy();
   const {
     editing,
     inProject,
@@ -42,6 +44,8 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
     setKind,
     note,
     setNote,
+    location,
+    setLocation,
     editorVisible,
     title,
     setTitle,
@@ -60,7 +64,7 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
   } = editor;
   const deadline = kind === "project_deadline";
   const fromGoogle = editing?.source === "google";
-  const itemName = deadline ? "mốc deadline" : "sự kiện";
+  const itemName = deadline ? uiCopy("mốc deadline") : uiCopy("sự kiện");
   return (<Modal
     animationType="slide"
     hardwareAccelerated
@@ -71,29 +75,29 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
   >
     <KeyboardAvoidingView
       style={styles.modalBackdrop}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <View style={styles.modalSheet} accessibilityViewIsModal>
         <View style={styles.modalHandle} />
         <View style={styles.modalHeader}>
           <View style={styles.modalHeading}>
             <Text accessibilityRole="header" style={styles.editorTitle}>
-              {(editing ? "Sửa " : "Thêm ") + itemName}
+              {(editing ? uiCopy("Sửa ") : uiCopy("Thêm ")) + itemName}
             </Text>
             <Text style={styles.modalSubtitle}>
-              {fromGoogle ? "Lưu thay đổi vào Google Calendar" : editing
-                ? "Cập nhật nội dung và thời gian" : `Ngày ${formatViDate(selectedDay)}`}
+              {fromGoogle ? uiCopy("Lưu thay đổi vào Google Calendar") : editing
+                ? uiCopy("Cập nhật nội dung và thời gian") : uiCopy("Ngày {0}", formatViDate(selectedDay))}
             </Text>
           </View>
           <Pressable
-            accessibilityLabel="Đóng biểu mẫu sự kiện"
+            accessibilityLabel={uiCopy("Đóng biểu mẫu sự kiện")}
             accessibilityRole="button"
             disabled={saving}
             hitSlop={8}
             onPress={closeEditor}
             style={styles.closeButton}
           >
-            <Text style={styles.closeButtonText}>×</Text>
+            <Text style={styles.closeButtonText}>{uiCopy("×")}</Text>
           </Pressable>
         </View>
 
@@ -115,14 +119,14 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
           showsVerticalScrollIndicator={false}
         >
           {inProject && (
-            <SegmentedControl label="Loại mục trong lịch" options={itemKinds} value={kind} onChange={(value) => { if (!saving) setKind(value); }} />
+            <SegmentedControl label={uiCopy("Loại mục trong lịch")} options={itemKinds} value={kind} onChange={(value) => { if (!saving) setKind(value); }} />
           )}
-          <Text style={styles.fieldLabel}>{deadline ? "Tên mốc deadline" : "Nội dung sự kiện"}</Text>
+          <Text style={styles.fieldLabel}>{deadline ? uiCopy("Tên mốc deadline") : uiCopy("Nội dung sự kiện")}</Text>
           <TextInput
-            accessibilityLabel={deadline ? "Tên mốc deadline" : "Nội dung sự kiện"}
+            accessibilityLabel={deadline ? uiCopy("Tên mốc deadline") : uiCopy("Nội dung sự kiện")}
             value={title}
             onChangeText={setTitle}
-            placeholder={deadline ? "Ví dụ: Nộp bản báo cáo" : "Nhập nội dung sự kiện"}
+            placeholder={deadline ? uiCopy("Ví dụ: Nộp bản báo cáo") : uiCopy("Nhập nội dung sự kiện")}
             maxLength={120}
             editable={!saving}
             placeholderTextColor={colors.textSoft}
@@ -133,7 +137,7 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
             spellCheck
           />
           <NativeDateTimeField
-            label={deadline ? "Hạn chót" : "Bắt đầu"}
+            label={deadline ? uiCopy("Hạn chót") : uiCopy("Bắt đầu")}
             value={startsAt}
             onChange={setStartsAt}
             dateOnly={!deadline && allDay}
@@ -141,7 +145,7 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
           {!deadline && (
             <>
               <NativeDateTimeField
-                label="Kết thúc"
+                label={uiCopy("Kết thúc")}
                 value={endsAt}
                 onChange={setEndsAt}
                 dateOnly={allDay}
@@ -160,23 +164,38 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
                 <Text
                   style={[styles.chipText, allDay && styles.activeChipText]}
                 >
-                  {allDay ? "☑" : "☐"} Cả ngày
+                  {allDay ? "☑" : "☐"} {uiCopy("Cả ngày")}
                 </Text>
               </Pressable>
               {allDay && (
-                <Text style={styles.muted}>
-                  Giờ được lưu thành 00:00; ngày kết thúc là ngày kế tiếp.
+                <Text style={styles.muted}>{uiCopy("Giờ được lưu thành 00:00; ngày kết thúc là ngày kế tiếp.")}
                 </Text>
               )}
             </>
           )}
 
+          {!deadline && (
+            <>
+              <Text style={styles.fieldLabel}>{uiCopy("Địa điểm")}</Text>
+              <TextInput
+                accessibilityLabel={uiCopy("Địa điểm")}
+                placeholder={uiCopy("Ví dụ: Phòng B204")}
+                placeholderTextColor={colors.textSoft}
+                value={location}
+                onChangeText={setLocation}
+                style={styles.input}
+                maxLength={250}
+                editable={!saving}
+              />
+            </>
+          )}
+
           {!fromGoogle && (
             <>
-              <Text style={styles.fieldLabel}>Ghi chú</Text>
+              <Text style={styles.fieldLabel}>{uiCopy("Ghi chú")}</Text>
               <TextInput
-                accessibilityLabel="Ghi chú"
-                placeholder="Thêm nội dung nếu cần"
+                accessibilityLabel={uiCopy("Ghi chú")}
+                placeholder={uiCopy("Thêm nội dung nếu cần")}
                 placeholderTextColor={colors.textSoft}
                 value={note}
                 onChangeText={setNote}
@@ -189,8 +208,8 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
               <ReminderSelect
                 allowOff
                 value={eventOffsets[0] ?? null}
-                label={deadline ? "Nhắc deadline cho nhóm" : "Thời điểm thông báo"}
-                zeroLabel={deadline ? "Khi đến hạn" : undefined}
+                label={deadline ? uiCopy("Nhắc deadline cho nhóm") : uiCopy("Thời điểm thông báo")}
+                zeroLabel={deadline ? uiCopy("Khi đến hạn") : undefined}
                 onChange={(value) => setEventOffsets(value === null ? [] : [value])}
                 disabled={saving}
               />
@@ -209,7 +228,7 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
               saving && styles.disabled,
             ]}
           >
-            <Text style={styles.modalCancelText}>Hủy</Text>
+            <Text style={styles.modalCancelText}>{uiCopy("Hủy")}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -224,10 +243,10 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
           >
             <Text style={styles.modalSaveText}>
               {saving
-                ? "Đang lưu…"
+                ? uiCopy("Đang lưu…")
                 : editing
-                  ? "Lưu thay đổi"
-                  : "Tạo " + itemName}
+                  ? uiCopy("Lưu thay đổi")
+                  : uiCopy("Tạo ") + itemName}
             </Text>
           </Pressable>
         </SafeAreaView>

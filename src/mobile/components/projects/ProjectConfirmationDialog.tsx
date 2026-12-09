@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../services/language.ts";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { styles as s } from "../../styles/projectManagement.ts";
@@ -23,6 +24,7 @@ export default function ProjectConfirmationDialog({
   onCancel,
   onConfirm,
 }: Props) {
+  const uiCopy = useUiCopy();
   return (
     <View style={s.confirmationDialog} accessibilityViewIsModal>
       <ScrollView contentContainerStyle={s.confirmationContent}>
@@ -38,7 +40,7 @@ export default function ProjectConfirmationDialog({
             onPress={onCancel}
             style={[s.button, s.confirmationButton, s.confirmationCancel, busy && s.disabled]}
           >
-            <Text style={[s.buttonText, s.confirmationCancelText]}>Hủy</Text>
+            <Text style={[s.buttonText, s.confirmationCancelText]}>{uiCopy("Hủy")}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"

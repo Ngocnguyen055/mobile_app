@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 import type { ChatGroup, StoredMessage } from "../domain/chat.ts";
 import type { User } from "../types/api.ts";
 
@@ -39,19 +40,19 @@ export function latestGroupMessage(messages: StoredMessage[], groupId: string) {
 export function groupDeliveryLabel(rows: StoredMessage[], outgoing: boolean) {
   if (!outgoing || !rows.length) return undefined;
   const total = rows.length;
-  if (rows.every((row) => row.status === "read")) return `Đã xem ${total}/${total}`;
+  if (rows.every((row) => row.status === "read")) return uiCopy("Đã xem {0}/{1}", total, total);
 
   const failed = rows.filter((row) => row.status === "failed").length;
-  if (failed === total) return "Không giao được";
+  if (failed === total) return uiCopy("Không giao được");
   const sent = rows.some(
     (row) => row.status !== "pending" && row.status !== "failed",
   );
-  const status = sent ? "Đã gửi" : "Đang gửi";
-  return failed ? `${status} · ${failed} lỗi` : status;
+  const status = sent ? uiCopy("Đã gửi") : uiCopy("Đang gửi");
+  return failed ? uiCopy("{0} · {1} lỗi", status, failed) : status;
 }
 
 export function userName(members: User[], userId: string) {
-  return members.find((member) => member._id === userId)?.name || "Thành viên";
+  return members.find((member) => member._id === userId)?.name || uiCopy("Thành viên");
 }
 
 export function messagePreview(
@@ -59,13 +60,13 @@ export function messagePreview(
   members: User[],
   currentUserId: string,
 ) {
-  if (!row) return "Chưa có tin nhắn";
+  if (!row) return uiCopy("Chưa có tin nhắn");
   const message = row.message;
   const prefix =
     message.senderId === currentUserId
-      ? "Bạn: "
+      ? uiCopy("Bạn: ")
       : `${userName(members, message.senderId)}: `;
   if (message.attachments?.length)
     return `${prefix}📎 ${message.attachments[0].name}`;
-  return `${prefix}${message.recalledAt ? "Tin nhắn đã thu hồi" : message.body || "Tin nhắn mới"}`;
+  return `${prefix}${message.recalledAt ? uiCopy("Tin nhắn đã thu hồi") : message.body || uiCopy("Tin nhắn mới")}`;
 }

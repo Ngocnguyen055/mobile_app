@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { uiCopy, uiSystemCopy, useUiCopy } from "../services/language.ts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Pressable, Text, View } from "react-native";
+import ProjectInvitations from "../components/projects/ProjectInvitations.tsx";
 import EmptyState from "../components/ui/EmptyState.tsx";
 import Icon, { type IconName } from "../components/ui/Icon.tsx";
 import IconButton from "../components/ui/IconButton.tsx";
@@ -23,9 +25,11 @@ function notificationVisual(type: string): {
   icon: IconName;
   tone: NotificationTone;
 } {
+  if (type === "project_member_left") return { icon: "user-minus", tone: "member" };
   if (type === "project_member_added") return { icon: "user-plus", tone: "member" };
   if (type === "manager_appointed") return { icon: "star", tone: "member" };
   if (type === "task_deadline" || type === "project_deadline") return { icon: "clock", tone: "deadline" };
+  if (type === "task_dependency_completed") return { icon: "check-circle", tone: "task" };
   if (type === "task_updated") return { icon: "edit-3", tone: "task" };
   if (type === "task_assigned") return { icon: "check-square", tone: "task" };
   if (type === "task_rescheduled") return { icon: "calendar", tone: "task" };
@@ -50,19 +54,19 @@ function notificationProjectContext(
   project: InboxNotification["project"],
 ): { label: string; tone: ProjectContextTone; parentName: string } {
   if (!project)
-    return { label: "Dự án", tone: "default", parentName: "" };
+    return { label: uiCopy("Dự án"), tone: "default", parentName: "" };
   if (project.parentProject) {
     const parentName =
       typeof project.parentProject === "object"
         ? project.parentProject.name
         : "";
-    return { label: "Dự án con", tone: "child", parentName };
+    return { label: uiCopy("Dự án con"), tone: "child", parentName };
   }
   if (project.kind === "hierarchical")
-    return { label: "Dự án cha", tone: "parent", parentName: "" };
+    return { label: uiCopy("Dự án tổng"), tone: "parent", parentName: "" };
   if (project.kind === "independent")
-    return { label: "Dự án độc lập", tone: "independent", parentName: "" };
-  return { label: "Dự án", tone: "default", parentName: "" };
+    return { label: uiCopy("Dự án"), tone: "independent", parentName: "" };
+  return { label: uiCopy("Dự án"), tone: "default", parentName: "" };
 }
 
 function notificationDisplayTitle(
@@ -70,8 +74,8 @@ function notificationDisplayTitle(
   context: ReturnType<typeof notificationProjectContext>,
 ) {
   if (item.type !== "project_member_added" || !item.project)
-    return item.title;
-  return `Bạn được thêm vào ${context.label.toLocaleLowerCase("vi")} ${item.project.name}`;
+    return uiSystemCopy(item.title);
+  return uiCopy("Bạn được thêm vào {0} {1}", context.label.toLocaleLowerCase("vi"), item.project.name);
 }
 
 const projectContextStyle = {
@@ -94,24 +98,41 @@ export default function NotificationsScreen({
   onOpen,
   onError,
   onUnreadChange,
+  onInvitationPendingChange,
+  onInvitationJoined,
+  invitationId,
   filter,
   onFilterChange,
 }: {
   onOpen: (notification: InboxNotification) => Promise<unknown>;
   onError: (error: string) => void;
   onUnreadChange: (hasUnread: boolean) => void;
+  onInvitationPendingChange: (pending: boolean) => void;
+  onInvitationJoined: () => Promise<unknown>;
+  invitationId?: string;
   filter: NotificationFilter;
   onFilterChange: (filter: NotificationFilter) => void;
 }) {
+  const uiCopy = useUiCopy();
+  const [hasPendingInvites, setHasPendingInvites] = useState(false);
+  const updatePendingInvitations = useCallback((pending: boolean) => {
+    setHasPendingInvites(pending);
+    onInvitationPendingChange(pending);
+  }, [onInvitationPendingChange]);
   const [items, setItems] = useState<InboxNotification[]>([]);
   const [busy, setBusy] = useState(true);
   const [loaded, setLoaded] = useState(false);
+  const request = useRef(0);
+  const mutating = useRef(false);
   const update = (nextItems: InboxNotification[]) => {
     setItems(nextItems);
     onUnreadChange(nextItems.some((item) => !item.readAt));
   };
   const load = async () => {
-    update(await getNotifications());
+    const sequence = ++request.current;
+    const next = await getNotifications();
+    if (sequence !== request.current) return;
+    update(next);
     setLoaded(true);
   };
   const markRead = async (item: InboxNotification) => {
@@ -127,13 +148,16 @@ export default function NotificationsScreen({
     update(items.map((item) => item.readAt ? item : { ...item, readAt }));
   };
   const run = async (action: () => Promise<unknown>) => {
-    if (busy) return;
+    if (busy || mutating.current) return;
+    mutating.current = true;
+    request.current++;
     setBusy(true);
     try {
       await action();
     } catch (e) {
       onError(e instanceof Error ? e.message : String(e));
     } finally {
+      mutating.current = false;
       setBusy(false);
     }
   };
@@ -141,31 +165,36 @@ export default function NotificationsScreen({
     void load().catch((error: unknown) => {
       onError(error instanceof Error ? error.message : String(error));
     }).finally(() => setBusy(false));
+    const timer = setInterval(() => {
+      if (!mutating.current && AppState.currentState === "active") void load().catch(() => {});
+    }, 15_000);
+    return () => { request.current++; clearInterval(timer); };
   }, []);
   const unreadItems = items.filter((item) => !item.readAt);
   const visibleItems = filter === "unread" ? unreadItems : items;
   return (
     <>
-      <SegmentedControl label="Lọc thông báo" options={notificationFilters} value={filter} onChange={onFilterChange} />
+      <ProjectInvitations initiallyExpanded invitationId={invitationId} onJoined={onInvitationJoined} onPendingChange={updatePendingInvitations} />
+      <SegmentedControl label={uiCopy("Lọc thông báo")} options={notificationFilters} value={filter} onChange={onFilterChange} />
       <View style={s.toolbar}>
         <Text style={s.count} accessibilityLiveRegion="polite">
-          {loaded ? `${unreadItems.length} thông báo chưa đọc` : busy ? "Đang tải thông báo…" : "Chưa tải được thông báo"}
+          {loaded ? uiCopy("{0} thông báo chưa đọc", unreadItems.length) : busy ? uiCopy("Đang tải thông báo…") : uiCopy("Chưa tải được thông báo")}
         </Text>
         {unreadItems.length > 0 && <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Đánh dấu tất cả đã đọc"
+          accessibilityLabel={uiCopy("Đánh dấu tất cả đã đọc")}
           accessibilityState={{ disabled: busy }}
           disabled={busy}
           onPress={() => void run(markAllRead)}
           style={({ pressed }) => [s.markAction, (pressed || busy) && s.pressed]}
         >
-          <Text style={s.markActionLabel}>Đánh dấu đã đọc</Text>
+          <Text style={s.markActionLabel}>{uiCopy("Đánh dấu đã đọc")}</Text>
         </Pressable>}
-        <IconButton icon="refresh-cw" label="Làm mới thông báo" onPress={() => void run(load)} busy={busy} />
+        <IconButton icon="refresh-cw" label={uiCopy("Làm mới thông báo")} onPress={() => void run(load)} busy={busy} />
       </View>
-      {!loaded && busy && <ActivityIndicator accessibilityLabel="Đang tải thông báo" color={colors.primary} />}
-      {loaded && !items.length && <EmptyState icon="bell" title="Chưa có thông báo" />}
-      {!!items.length && !visibleItems.length && <EmptyState icon="check-circle" title="Bạn đã đọc hết thông báo" />}
+      {!loaded && busy && <ActivityIndicator accessibilityLabel={uiCopy("Đang tải thông báo")} color={colors.primary} />}
+      {loaded && !items.length && !hasPendingInvites && <EmptyState icon="bell" title={uiCopy("Chưa có thông báo")} />}
+      {!!items.length && !visibleItems.length && <EmptyState icon="check-circle" title={uiCopy("Bạn đã đọc hết thông báo")} />}
       {!!visibleItems.length && <View style={s.list}>{visibleItems.map((item, index) => {
         const visual = notificationVisual(item.type);
         const projectContext = notificationProjectContext(item.project);
@@ -176,7 +205,7 @@ export default function NotificationsScreen({
           <Pressable
             accessibilityRole="button"
             key={item._id}
-            accessibilityLabel={(item.readAt ? "" : "Chưa đọc. ") + notificationDisplayTitle(item, projectContext)}
+            accessibilityLabel={(item.readAt ? "" : uiCopy("Chưa đọc. ")) + notificationDisplayTitle(item, projectContext)}
             style={({ pressed }) => [s.card, index > 0 && s.divider, !item.readAt && s.unread, pressed && s.pressed]}
             disabled={busy}
             onPress={() => void run(() => markRead(item))}
@@ -191,7 +220,7 @@ export default function NotificationsScreen({
                 </Text>
                 {!item.readAt && <View style={s.unreadDot} />}
               </View>
-              {!!item.body && <Text style={s.text}>{item.body}</Text>}
+              {!!item.body && <Text style={s.text}>{uiSystemCopy(item.body)}</Text>}
               {taskStatus && (
                 <View style={s.taskStatusRow}>
                   <TaskStatusBadge
@@ -217,9 +246,9 @@ export default function NotificationsScreen({
                   </Text>
                 </View>
                 <Text style={[s.meta, s.projectMetaText]}>
-                  {item.project?.name || "Không còn truy cập được"}
+                  {item.project?.name || uiCopy("Không còn truy cập được")}
                   {projectContext.parentName
-                    ? ` · Thuộc ${projectContext.parentName}`
+                    ? uiCopy(" · Thuộc {0}", projectContext.parentName)
                     : ""}
                 </Text>
               </View>

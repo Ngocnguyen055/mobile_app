@@ -1,6 +1,8 @@
+import { useUiCopy } from "../../services/language.ts";
 import {
   Alert,
   Pressable,
+  Switch,
   Text,
   TextInput,
   View,
@@ -34,6 +36,7 @@ export default function ProjectManagementPanel({
   onError,
   onDeleted,
 }: Props) {
+  const uiCopy = useUiCopy();
   const controller = useProjectManagement({ project, currentUserId, onChanged, onError });
   const {
     root,
@@ -52,31 +55,31 @@ export default function ProjectManagementPanel({
     requestManagerAppointment,
   } = controller;
 
-  if (section === "members") return <ProjectMembersPanel project={project} currentUserId={currentUserId} controller={controller} />;
+  if (section === "members") return <ProjectMembersPanel project={project} currentUserId={currentUserId} controller={controller} onChanged={onChanged} onLeft={onDeleted} />;
   const managerCandidate = rootMembers.find(
     (member) => member._id === manager,
   );
   return (
     <>
-      <Text style={s.heading}>Quản lý dự án</Text>
+      <Text style={s.heading}>{uiCopy("Quản lý dự án")}</Text>
       <Text style={s.muted}>
-        {roleLabels[project.myRole]} ·{" "}
-        {project.archived ? "Đã lưu trữ · chỉ xem" : "Đang hoạt động"}
+        {uiCopy(roleLabels[project.myRole])} ·{" "}
+        {project.archived ? uiCopy("Đã lưu trữ · chỉ xem") : uiCopy("Đang hoạt động")}
       </Text>
       {project.parentProject && (
         <Action
-          title="Mở dự án tổng"
+          title={uiCopy("Mở dự án tổng")}
           onPress={() => onOpenProject(project.rootProject)}
         />
       )}
       {project.permissions.manageProject && writable && (
         <View style={s.card}>
-          <Text style={s.strong}>Thông tin dự án</Text>
+          <Text style={s.strong}>{uiCopy("Thông tin dự án")}</Text>
           <TextInput
             style={s.input}
             value={projectName}
             onChangeText={setProjectName}
-            placeholder="Tên dự án"
+            placeholder={uiCopy("Tên dự án")}
             placeholderTextColor="#64748b"
           />
           <TextInput
@@ -84,11 +87,11 @@ export default function ProjectManagementPanel({
             value={description}
             onChangeText={setDescription}
             multiline
-            placeholder="Mô tả"
+            placeholder={uiCopy("Mô tả")}
             placeholderTextColor="#64748b"
           />
           <Action
-            title="Lưu thông tin"
+            title={uiCopy("Lưu thông tin")}
             disabled={busy || !projectName.trim()}
             onPress={() =>
               void run(() =>
@@ -98,24 +101,38 @@ export default function ProjectManagementPanel({
           />
         </View>
       )}
+      {project.permissions.createChildren && writable && (
+        <View style={s.card}>
+          <Text style={s.heading}>{uiCopy("Liên kết giữa các dự án con")}</Text>
+          <Text style={s.muted}>{uiCopy("Cho phép theo dõi công việc ở nhánh khác và nhận thông báo khi việc đó hoàn thành.")}</Text>
+          <Switch accessibilityLabel={uiCopy("Cho phép liên kết giữa các dự án con")} value={!!project.allowCrossProjectLinks} disabled={busy}
+            onValueChange={(allowCrossProjectLinks) => void run(() => updateProject(project._id, { allowCrossProjectLinks, version: project.version }))} />
+        </View>
+      )}
+      {project.permissions.manageProject && writable && (
+        <View style={s.card}>
+          <Text style={s.heading}>{uiCopy("Duyệt công việc")}</Text>
+          <Text style={s.muted}>{uiCopy("Yêu cầu nộp kết quả và duyệt trước khi đóng công việc.")}</Text>
+          <Switch accessibilityLabel={uiCopy("Yêu cầu duyệt công việc")} value={!!project.reviewRequired} disabled={busy}
+            onValueChange={(reviewRequired) => void run(() => updateProject(project._id, { reviewRequired, version: project.version }))} />
+        </View>
+      )}
       {project.permissions.appointManager &&
         project.parentProject &&
         writable && (
           <View style={s.card}>
-            <Text style={s.heading}>Bổ nhiệm / thay Trưởng phòng</Text>
-            <Text style={s.muted}>
-              Thay người quản lý cũng hủy vai trò Trưởng phòng của người cũ.
-              Chọn một người đã tham gia dự án con hoặc Giám đốc kiêm nhiệm.
+            <Text style={s.heading}>{uiCopy("Chỉ định người phụ trách")}</Text>
+            <Text style={s.muted}>{uiCopy("Chọn người từ dự án tổng. Người được chỉ định sẽ tham gia dự án con và có quyền quản lý công việc.")}
             </Text>
             <MemberDropdown
-              users={controller.members}
+              users={rootMembers}
               value={manager}
               onChange={setManager}
               disabled={busy}
               loading={!root}
             />
             <Action
-              title="Lưu Trưởng phòng"
+              title={uiCopy("Lưu người phụ trách")}
               disabled={busy || !managerCandidate || manager === idOf(project.manager)}
               onPress={() => {
                 if (managerCandidate)
@@ -127,12 +144,12 @@ export default function ProjectManagementPanel({
       {project.permissions.manageProject && (
         <View style={s.card}>
           <Text style={s.heading}>
-            {project.archived ? "Khôi phục dự án" : "Lưu trữ dự án"}
+            {project.archived ? uiCopy("Khôi phục dự án") : uiCopy("Lưu trữ dự án")}
           </Text>
           <Text style={s.text}>
             {project.parentProject
-              ? "Dự án đã lưu trữ chỉ được xem."
-              : "Lưu trữ dự án tổng sẽ lưu trữ toàn bộ dự án con. Khi khôi phục, bạn chọn có khôi phục các dự án con hay không."}
+              ? uiCopy("Dự án đã lưu trữ chỉ được xem.")
+              : uiCopy("Lưu trữ dự án tổng sẽ lưu trữ toàn bộ dự án con. Khi khôi phục, bạn chọn có khôi phục các dự án con hay không.")}
           </Text>
           {project.archived &&
             !project.parentProject &&
@@ -142,21 +159,21 @@ export default function ProjectManagementPanel({
                 onPress={() => setRestoreChildren(!restoreChildren)}
               >
                 <Text style={s.text}>
-                  {restoreChildren ? "☑" : "☐"} Khôi phục cả các dự án con
+                  {restoreChildren ? "☑" : "☐"} {uiCopy("Khôi phục cả các dự án con")}
                 </Text>
               </Pressable>
             )}
           <Action
-            title={project.archived ? "Khôi phục" : "Lưu trữ"}
+            title={project.archived ? uiCopy("Khôi phục") : uiCopy("Lưu trữ")}
             disabled={busy}
             onPress={() =>
               Alert.alert(
-                project.archived ? "Khôi phục dự án?" : "Lưu trữ dự án?",
+                project.archived ? uiCopy("Khôi phục dự án?") : uiCopy("Lưu trữ dự án?"),
                 project.name,
                 [
-                  { text: "Hủy" },
+                  { text: uiCopy("Hủy") },
                   {
-                    text: "Xác nhận",
+                    text: uiCopy("Xác nhận"),
                     onPress: () =>
                       void run(() =>
                         archiveProject(project._id, { archived: !project.archived, restoreChildren, version: project.version }),
@@ -170,14 +187,14 @@ export default function ProjectManagementPanel({
       )}
       {project.owner === currentUserId && onDeleted && (
         <View style={s.card}>
-          <Text style={s.strong}>Thùng rác</Text>
-          <Text style={s.muted}>Bạn có thể khôi phục dự án trong Thùng rác ở danh sách dự án.</Text>
-          <Action title="Xóa dự án" danger disabled={busy} onPress={() => Alert.alert(
-            "Đưa dự án vào Thùng rác?",
+          <Text style={s.strong}>{uiCopy("Thùng rác")}</Text>
+          <Text style={s.muted}>{uiCopy("Bạn có thể khôi phục dự án trong Thùng rác ở danh sách dự án.")}</Text>
+          <Action title={uiCopy("Xóa dự án")} danger disabled={busy} onPress={() => Alert.alert(
+            uiCopy("Đưa dự án vào Thùng rác?"),
             project.kind === "hierarchical" && !project.parentProject
-              ? "Dự án tổng và các dự án con sẽ được ẩn đến khi bạn khôi phục dự án tổng."
+              ? uiCopy("Dự án tổng và các dự án con sẽ được ẩn đến khi bạn khôi phục dự án tổng.")
               : project.name,
-            [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => void run(async () => {
+            [{ text: uiCopy("Hủy"), style: "cancel" }, { text: uiCopy("Xóa"), style: "destructive", onPress: () => void run(async () => {
               await trashProject(project);
               onDeleted();
             }, undefined, false) }],

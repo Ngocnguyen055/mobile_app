@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../services/language.ts";
 import {
   Modal,
   ScrollView,
@@ -15,6 +16,7 @@ type Props = {
   controller: ReturnType<typeof useProjectManagement>
 };
 export default function MemberManagementModals({ controller }: Props) {
+  const uiCopy = useUiCopy();
   const {
     remove,
     setRemove,
@@ -44,17 +46,13 @@ export default function MemberManagementModals({ controller }: Props) {
             contentContainerStyle={s.modalContent}
             keyboardShouldPersistTaps="handled"
           >
-            <Text style={s.heading}>Xóa {remove?.name} khỏi dự án?</Text>
-            <Text style={s.text}>
-              Người này sẽ mất quyền truy cập và bị loại khỏi nhóm chat.
-              Lịch sử chat đã lưu trên thiết bị của họ vẫn còn. Khi xóa khỏi
-              dự án tổng, thành viên cũng bị loại khỏi mọi dự án con.
+            <Text style={s.heading}>{uiCopy("Xóa") + " "}{remove?.name} {uiCopy("khỏi dự án?")}</Text>
+            <Text style={s.text}>{uiCopy("Người này sẽ mất quyền truy cập và bị loại khỏi nhóm chat. Lịch sử chat đã lưu trên thiết bị của họ vẫn còn. Khi xóa khỏi dự án tổng, thành viên cũng bị loại khỏi mọi dự án con.")}
             </Text>
             {!!replacementError && <Text style={s.memberErrorText}>{replacementError}</Text>}
             {requiredReplacements.map((managed) => (
               <View key={managed._id} style={s.card}>
-                <Text style={s.strong}>
-                  Trưởng phòng thay thế: {managed.name}
+                <Text style={s.strong}>{uiCopy("người phụ trách thay thế:") + " "}{managed.name}
                 </Text>
                 <MemberDropdown
                   users={replacementCandidates[managed._id] || []}
@@ -67,27 +65,24 @@ export default function MemberManagementModals({ controller }: Props) {
                   }
                   disabled={busy}
                   loading={!replacementError && !replacementCandidates[managed._id]}
-                  label={`Chọn Trưởng phòng thay thế cho ${managed.name}`}
+                  label={uiCopy("Chọn người phụ trách thay thế cho {0}", managed.name)}
                 />
                 {replacementCandidates[managed._id]?.length === 0 && (
-                  <Text style={s.muted}>Hãy mời người thay thế vào dự án con và đợi họ chấp nhận.</Text>
+                  <Text style={s.muted}>{uiCopy("Hãy mời người thay thế vào dự án con và đợi họ chấp nhận.")}</Text>
                 )}
               </View>
             ))}
-            <Text style={s.strong}>Task đang được giao</Text>
-            <Text style={s.muted}>
-              Không chọn thì task chuyển thành chưa phân công. Nếu chuyển
-              giao, người nhận phải thuộc tất cả các dự án bị ảnh hưởng; hệ
-              thống sẽ báo lỗi nếu thiếu quyền tham gia.
+            <Text style={s.strong}>{uiCopy("Task đang được giao")}</Text>
+            <Text style={s.muted}>{uiCopy("Không chọn thì task chuyển thành chưa phân công. Nếu chuyển giao, người nhận phải thuộc tất cả các dự án bị ảnh hưởng; hệ thống sẽ báo lỗi nếu thiếu quyền tham gia.")}
             </Text>
             <Picker
               users={members.filter((m) => m._id !== remove?._id)}
               value={reassign}
               onChange={setReassign}
-              emptyLabel="Chưa phân công"
+              emptyLabel={uiCopy("Chưa phân công")}
             />
             <Action
-              title={busy ? "Đang xử lý…" : "Xác nhận xóa"}
+              title={busy ? uiCopy("Đang xử lý…") : uiCopy("Xác nhận xóa")}
               disabled={
                 busy ||
                 requiredReplacements.some((p) => !replacements[p._id])
@@ -95,7 +90,7 @@ export default function MemberManagementModals({ controller }: Props) {
               onPress={() => void run(removeMember)}
             />
             <Action
-              title="Hủy"
+              title={uiCopy("Hủy")}
               disabled={busy}
               onPress={() => setRemove(null)}
             />

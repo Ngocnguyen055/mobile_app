@@ -1,3 +1,4 @@
+import { useLanguage, useUiCopy } from "../../services/language.ts";
 import {
   Pressable,
   Text,
@@ -6,6 +7,7 @@ import {
 import { styles } from "../../styles/calendar.ts";
 import type { CalendarEvent } from "../../types/api.ts";
 import {
+  ENGLISH_WEEKDAY_LABELS,
   WEEKDAY_LABELS,
   buildMonthGrid,
   buildWeekDays,
@@ -16,7 +18,7 @@ import {
 } from "../../utils/calendar.ts";
 
 import {
-  hasCalendarTaskOverlap,
+  hasCalendarOverlap,
   occursBetween,
   occursOn,
   taskOccursBetween,
@@ -40,6 +42,9 @@ export default function CalendarGrid({
   setSelectedDay,
   setMode,
 }: Props) {
+  const uiCopy = useUiCopy();
+  const { language } = useLanguage();
+  const weekdays = language === "en" ? ENGLISH_WEEKDAY_LABELS : WEEKDAY_LABELS;
   const cells =
     mode === "year"
       ? []
@@ -56,7 +61,7 @@ export default function CalendarGrid({
   return (<>
     {(mode === "week" || mode === "month") && (
       <View style={styles.weekHeader}>
-        {WEEKDAY_LABELS.map((label, index) => (
+        {weekdays.map((label, index) => (
           <Text
             key={label}
             style={[styles.weekLabel, index === 6 && styles.sunday]}
@@ -82,7 +87,7 @@ export default function CalendarGrid({
             <Pressable
               key={monthKey}
               accessibilityRole="button"
-              accessibilityLabel={`Tháng ${index + 1}, ${taskItems.length} công việc, ${eventItems.length - deadlines} sự kiện, ${deadlines} mốc deadline`}
+              accessibilityLabel={uiCopy("Tháng {0}, {1} công việc, {2} sự kiện, {3} mốc deadline", index + 1, taskItems.length, eventItems.length - deadlines, deadlines)}
               onPress={() => {
                 setSelectedDay(month);
                 setMode("month");
@@ -97,8 +102,7 @@ export default function CalendarGrid({
                   styles.yearMonthText,
                   currentMonth && styles.yearCurrentMonthText,
                 ]}
-              >
-                Tháng {index + 1}
+              >{uiCopy("Tháng") + " "}{index + 1}
               </Text>
               <View style={styles.dotRow}>
                 {!!taskItems.length && <Text style={styles.dot}>●</Text>}
@@ -126,13 +130,13 @@ export default function CalendarGrid({
           const overdue = taskItems.some(({ task, dueAt, endDay }) =>
             task.status !== "done" && dueAt !== null && dueAt < now && endDay === dayKey,
           );
-          const overlap = showTaskOverlaps && taskItems.length > 1 && hasCalendarTaskOverlap(taskItems, day);
+          const overlap = hasCalendarOverlap(showTaskOverlaps ? taskItems : [], eventItems, day);
           return (
             <Pressable
               key={dayKey}
               accessibilityRole="button"
               accessibilityState={{ selected: isSelected }}
-              accessibilityLabel={`${formatViDate(day)}, ${taskItems.length} công việc, ${eventItems.length - deadlines} sự kiện, ${deadlines} mốc deadline${overlap ? ", có việc trùng giờ" : ""}`}
+              accessibilityLabel={uiCopy("{0}, {1} công việc, {2} sự kiện, {3} mốc deadline{4}", formatViDate(day), taskItems.length, eventItems.length - deadlines, deadlines, overlap ? uiCopy(", có lịch trùng giờ") : "")}
               onPress={() => setSelectedDay(day)}
               style={[
                 styles.dayCell,

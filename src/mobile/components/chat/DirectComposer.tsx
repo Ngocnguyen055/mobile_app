@@ -1,4 +1,5 @@
-import React, { memo } from "react";
+import { useUiCopy } from "../../services/language.ts";
+import { memo } from "react";
 import { ActivityIndicator, Pressable, TextInput, View } from "react-native";
 
 import type { ChatContact } from "../../services/api.ts";
@@ -28,6 +29,7 @@ function DirectComposer({
   onSend,
   onAttach,
 }: DirectComposerProps) {
+  const uiCopy = useUiCopy();
   const canSend = !blocked && canSendDirect(body, contact.id, sending);
   const canAttach = !blocked && !sending && !uploading;
 
@@ -35,7 +37,7 @@ function DirectComposer({
     <View style={styles.chatComposer}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Gửi ảnh hoặc tệp"
+        accessibilityLabel={uiCopy("Gửi ảnh hoặc tệp")}
         disabled={!canAttach}
         onPress={onAttach}
         style={[styles.chatAttachmentButton, !canAttach && styles.disabled]}
@@ -45,14 +47,14 @@ function DirectComposer({
           : <Icon name="paperclip" color={colors.primaryDark} size={19} />}
       </Pressable>
       <TextInput
-        accessibilityLabel={`Tin nhắn gửi ${contact.name}`}
+        accessibilityLabel={uiCopy("Tin nhắn gửi {0}", contact.name)}
         style={styles.chatComposerInput}
         value={body}
         onChangeText={onBodyChange}
         placeholder={
           blocked
-            ? "Bạn đã chặn người dùng này"
-            : "Nhắn tin"
+            ? uiCopy("Bạn đã chặn người dùng này")
+            : uiCopy("Nhắn tin")
         }
         placeholderTextColor={colors.textSoft}
         maxLength={4000}
@@ -64,7 +66,7 @@ function DirectComposer({
       />
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Gửi tin nhắn riêng"
+        accessibilityLabel={uiCopy("Gửi tin nhắn riêng")}
         disabled={!canSend}
         onPress={onSend}
         style={({ pressed }) => [styles.chatSendButton, !canSend && styles.disabled, pressed && styles.pressed]}

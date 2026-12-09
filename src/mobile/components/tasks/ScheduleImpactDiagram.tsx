@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../services/language.ts";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { ScheduleFlowNode, SchedulePreview } from "../../../shared/taskSchedule.ts";
@@ -43,11 +44,13 @@ function diagramLayout(nodes: readonly ScheduleFlowNode[], viewport: number) {
   return { positions, cardWidth, width, height };
 }
 
-export default function ScheduleImpactDiagram({ preview, members, onSelect }: {
+export default function ScheduleImpactDiagram({ preview, members, selectedTaskId, onSelect }: {
   preview: SchedulePreview;
   members: ReadonlyMap<string, string>;
+  selectedTaskId: string | null;
   onSelect: (taskId: string) => void;
 }) {
+  const uiCopy = useUiCopy();
   const [viewport, setViewport] = useState(300);
   const { positions, cardWidth, width, height } = diagramLayout(preview.flow, viewport);
   const moves = new Map(preview.moves.map((move) => [move.taskId, move]));
@@ -62,9 +65,9 @@ export default function ScheduleImpactDiagram({ preview, members, onSelect }: {
   return <View style={s.panel} onLayout={({ nativeEvent }) => setViewport(nativeEvent.layout.width)}>
     <View style={s.heading}>
       <Icon name="git-merge" size={21} color={colors.primaryDark} />
-      <Text accessibilityRole="header" style={s.title}>Chuỗi tác động</Text>
+      <Text accessibilityRole="header" style={s.title}>{uiCopy("Chuỗi tác động")}</Text>
     </View>
-    <Text style={s.hint}>{width > viewport + 2 ? "Vuốt ngang để xem các nhánh. Chạm vào một việc để xem lịch." : "Chạm vào một việc để xem lịch và điều kiện liên kết."}</Text>
+    <Text style={s.hint}>{width > viewport + 2 ? uiCopy("Vuốt ngang để xem các nhánh. Chạm vào một việc để xem lịch.") : uiCopy("Chạm vào một việc để xem lịch và điều kiện liên kết.")}</Text>
     <ScrollView horizontal nestedScrollEnabled scrollEnabled={width > viewport + 2} showsHorizontalScrollIndicator={width > viewport + 2}>
       <View style={{ width, height }}>
         {edges.map(({ node, link, from, to }, index) => {
@@ -95,15 +98,16 @@ export default function ScheduleImpactDiagram({ preview, members, onSelect }: {
           const mode = moves.get(node.taskId)?.mode;
           const error = flagged.has(node.taskId);
           const overlap = conflicts.has(node.taskId);
-          const label = error ? "Cần chỉnh" : root ? "Việc gốc" : mode === "manual" ? "Sửa tay" : mode ? "Đổi lịch" : "Giữ lịch";
+          const label = error ? uiCopy("Cần chỉnh") : root ? uiCopy("Việc gốc") : mode === "manual" ? uiCopy("Sửa tay") : mode ? uiCopy("Đổi lịch") : uiCopy("Giữ lịch");
           const finish = node.window.dueAt ? formatViDateTime(node.window.dueAt).replace(/\/\d{4}(?= )/, "") : "";
           return <Pressable key={node.taskId} onPress={() => onSelect(node.taskId)} accessibilityRole="button"
-            accessibilityLabel={`${node.title}. ${label}${finish ? `. Hạn ${finish}` : ""}${overlap ? ". Có trùng giờ" : ""}. Xem chi tiết lịch`}
-            style={({ pressed }) => [s.node, root && s.root, mode && s.moved, error && s.issue, pressed && s.pressed, { left: x, top: y, width: cardWidth }]}>
+            accessibilityState={{ selected: selectedTaskId === node.taskId }}
+            accessibilityLabel={uiCopy("{0}. {1}{2}{3}. Xem chi tiết lịch", node.title, label, finish ? uiCopy(". Hạn {0}", finish) : "", overlap ? uiCopy(". Có trùng giờ") : "")}
+            style={({ pressed }) => [s.node, root && s.root, mode && s.moved, selectedTaskId === node.taskId && s.selected, error && s.issue, pressed && s.pressed, { left: x, top: y, width: cardWidth }]}>
             <View style={s.meta}>
               <Text numberOfLines={1} style={[s.state, root && s.rootMeta]}>{label}</Text>
               {overlap && <Icon name="clock" size={13} color={root ? colors.highlight : tones.ochre.ink} />}
-              {!!finish && <Text numberOfLines={1} style={[s.finish, root && s.rootMeta]}>{cardWidth >= 190 ? `Hạn ${finish}` : finish}</Text>}
+              {!!finish && <Text numberOfLines={1} style={[s.finish, root && s.rootMeta]}>{cardWidth >= 190 ? uiCopy("Hạn {0}", finish) : finish}</Text>}
             </View>
             <Text numberOfLines={2} style={[s.nodeTitle, root && s.rootTitle]}>{node.title}</Text>
             {!!node.assigneeId && !!members.get(node.assigneeId) && <Text numberOfLines={1} style={[s.person, root && s.rootMeta]}>{members.get(node.assigneeId)}</Text>}
@@ -123,6 +127,7 @@ const s = StyleSheet.create({
   root: { backgroundColor: colors.workspace, borderColor: colors.workspace },
   moved: { backgroundColor: tones.leaf.paper, borderColor: colors.primaryBorder },
   issue: { borderColor: colors.danger, borderWidth: 2 },
+  selected: { borderColor: colors.accent, borderWidth: 2 },
   pressed: { opacity: 0.76 },
   meta: { flexDirection: "row", alignItems: "center", gap: 4 },
   state: { fontSize: 10, fontWeight: "700", color: colors.primaryDark },

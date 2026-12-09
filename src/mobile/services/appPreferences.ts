@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import type { AppLanguage } from "./language.ts";
 import type { MainView } from "../types/index.ts";
 import type { CalendarMode } from "../utils/calendar.ts";
 
@@ -15,21 +16,25 @@ export const calendarModeOptions = [
 export type AppPreferences = {
   startView: (typeof startViewOptions)[number][0];
   calendarMode: CalendarMode;
+  language: AppLanguage;
 };
 
-export const defaultAppPreferences: AppPreferences = { startView: "calendar", calendarMode: "month" };
+export const defaultAppPreferences: AppPreferences = { startView: "calendar", calendarMode: "month", language: "vi" };
 
 const preferenceKeys = {
   startView: "app-start-view",
+  language: "app-language",
   calendarMode: "app-calendar-mode",
 } satisfies Record<keyof AppPreferences, string>;
 
 export async function loadAppPreferences(): Promise<AppPreferences> {
-  const [startView, calendarMode] = await Promise.all([
+  const [startView, calendarMode, language] = await Promise.all([
     SecureStore.getItemAsync(preferenceKeys.startView),
     SecureStore.getItemAsync(preferenceKeys.calendarMode),
+    SecureStore.getItemAsync(preferenceKeys.language),
   ]);
   return {
+    language: language === "en" ? "en" : "vi",
     startView: startViewOptions.find(([value]) => value === startView)?.[0] ?? defaultAppPreferences.startView,
     calendarMode: calendarModeOptions.find(([value]) => value === calendarMode)?.[0] ?? defaultAppPreferences.calendarMode,
   };

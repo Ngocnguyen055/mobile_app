@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Linking } from "react-native";
 import {
@@ -73,7 +74,7 @@ export function useGoogleCalendar({ userId, visible, calendarVisible, openAccoun
       const updated = await action();
       if (updated) setStatus(updated);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Không thể kết nối Google Calendar.");
+      setError(cause instanceof Error ? cause.message : uiCopy("Không thể kết nối Google Calendar."));
     } finally {
       setBusy(false);
       actionInProgress.current = false;
@@ -92,7 +93,7 @@ export function useGoogleCalendar({ userId, visible, calendarVisible, openAccoun
       if (ticket) {
         await run(() => completeGoogleCalendarConnection(ticket));
       } else {
-        setError("Chưa cấp quyền Google Calendar. Bạn có thể thử kết nối lại.");
+        setError(uiCopy("Chưa cấp quyền Google Calendar. Bạn có thể thử kết nối lại."));
       }
     };
     const subscription = Linking.addEventListener("url", ({ url }) => void handle(url));

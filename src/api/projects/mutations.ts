@@ -95,8 +95,6 @@ export async function appoint(
   const directorId = idOf(access.root.owner);
   if (!projectMemberIds(access.root).includes(userId))
     throw new HttpError(400, "manager must belong to root project");
-  if (!projectMemberIds(access.project).includes(userId))
-    throw new HttpError(400, "Người được bổ nhiệm cần chấp nhận lời mời vào dự án con trước.");
   if (idOf(access.project.manager) === userId) return;
   if (access.project.manager && idOf(access.project.manager) !== directorId) {
     await ProjectMember.updateOne(

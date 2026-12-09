@@ -1,3 +1,4 @@
+import { uiCopy } from "../../services/language.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { ChannelPin, ChatGroup, ChatMessage } from "../../domain/chat.ts";
@@ -25,7 +26,7 @@ export function useChannelPins(channel: ChatGroup | null) {
       }
     } catch {
       if (request === revision.current && active.current?.id === current.id)
-        setState({ id: current.id, loading: false, error: "Chưa tải được tin ghim trong kênh." });
+        setState({ id: current.id, loading: false, error: uiCopy("Chưa tải được tin ghim trong kênh.") });
     }
   }, []);
 

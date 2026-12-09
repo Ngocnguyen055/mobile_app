@@ -14,6 +14,7 @@ export type EventDraft = {
   reminderOffsets: number[];
   projectId: string | null;
   note?: string;
+  location?: string;
   kind?: CalendarEventKind;
 };
 
@@ -26,6 +27,16 @@ export type MainView =
   | "account"
   | "notifications";
 
+export const appViewLabels: Record<MainView, readonly [string, string]> = {
+  calendar: ["Lịch của tôi", "My calendar"],
+  myTasks: ["Việc của tôi", "My tasks"],
+  projects: ["Dự án", "Projects"],
+  project: ["Dự án", "Project"],
+  messages: ["Tin nhắn", "Messages"],
+  account: ["Cá nhân", "Account"],
+  notifications: ["Thông báo", "Inbox"],
+};
+
 export type ProjectTab =
   | "overview"
   | "children"
@@ -33,7 +44,9 @@ export type ProjectTab =
   | "calendar"
   | "progress"
   | "chat"
+  | "documents"
   | "discussion"
+  | "answers"
   | "resources"
   | "members"
   | "management";
@@ -45,7 +58,9 @@ export const projectTabLabels: Record<ProjectTab, string> = {
   calendar: "Lịch",
   progress: "Tiến độ",
   chat: "Trao đổi",
+  documents: "Tài liệu",
   discussion: "Thảo luận",
+  answers: "Hỏi về dự án",
   resources: "Nguồn lực",
   members: "Thành viên",
   management: "Quản lý",

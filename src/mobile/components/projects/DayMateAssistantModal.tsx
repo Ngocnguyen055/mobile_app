@@ -1,0 +1,74 @@
+import { useState } from "react";
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import type { ProjectAnswer, ProjectAnswerSource } from "../../../shared/projectAnswers.ts";
+import { useLanguage } from "../../services/language.ts";
+import { colors } from "../../styles/theme.ts";
+import type { Project } from "../../types/api.ts";
+import Icon from "../ui/Icon.tsx";
+import ProjectAnswers, { type ProjectAnswerTurn } from "./ProjectAnswers.tsx";
+
+export type AssistantScope = { projectId: string | null } | null;
+
+export default function DayMateAssistantModal({ scope, projects, onClose, onScope, onSource, onDraft }: {
+  scope: AssistantScope;
+  projects: readonly Project[];
+  onClose: () => void;
+  onScope: (projectId: string | null) => void;
+  onSource: (source: ProjectAnswerSource, projectId: string | null) => void;
+  onDraft: (draft: NonNullable<ProjectAnswer["taskDraft"]>, projectId: string) => void;
+}) {
+  const { t } = useLanguage();
+  const [sessions, setSessions] = useState<Record<string, ProjectAnswerTurn[]>>({});
+  const [picking, setPicking] = useState(false);
+  const projectId = scope?.projectId ?? null;
+  const key = projectId ?? "daymate";
+  const app = t("Toàn bộ DayMate", "All DayMate");
+  const projectNames = new Map(projects.map(({ _id, name }) => [_id, name]));
+  const label = projectId ? projectNames.get(projectId) ?? t("Dự án đang chọn", "Selected project") : app;
+  const choose = (id: string | null) => { setPicking(false); onScope(id); };
+  const close = () => { setPicking(false); onClose(); };
+
+  return <Modal visible={!!scope} onRequestClose={picking ? () => setPicking(false) : close}
+    animationType="slide" presentationStyle="fullScreen" hardwareAccelerated>
+    <SafeAreaView style={s.safe} accessibilityViewIsModal>
+      {/* The Android modal window already resizes when the keyboard opens. */}
+      <KeyboardAvoidingView style={s.content} behavior={Platform.OS === "ios" ? "padding" : undefined}
+        enabled={Platform.OS === "ios"}>
+        <ProjectAnswers key={key} projectId={projectId} turns={sessions[key] ?? []}
+          onUpdate={(update) => setSessions((current) => ({ ...current, [key]: update(current[key] ?? []) }))}
+          onOpenSource={(source) => onSource(source, projectId)}
+          onOpenTaskDraft={projectId ? (draft) => onDraft(draft, projectId) : undefined} onClose={close}
+          scopePicker={<View style={s.scope}>
+            <Pressable style={s.row} accessibilityRole="button" accessibilityState={{ expanded: picking }}
+              accessibilityLabel={t(`Phạm vi hỏi đáp: ${label}`, `Assistant scope: ${label}`)}
+              onPress={() => { Keyboard.dismiss(); setPicking((open) => !open); }}>
+              <Icon name={projectId ? "folder" : "layers"} color={colors.primaryDark} size={17} />
+              <Text style={s.label} numberOfLines={1}>{label}</Text>
+              <Icon name={picking ? "chevron-up" : "chevron-down"} color={colors.textSoft} size={16} />
+            </Pressable>
+            {picking && <ScrollView accessibilityLabel={t("Chọn phạm vi", "Choose scope")} keyboardShouldPersistTaps="handled" style={s.options}>
+              {[{ id: null, name: app }, ...projects.map((project) => ({
+                id: project._id,
+                name: [project.parentProject ? projectNames.get(project.parentProject) : "", project.name].filter(Boolean).join(" / "),
+              }))].map(({ id, name }) => <Pressable key={id ?? "daymate"} style={s.row} accessibilityRole="button"
+                accessibilityState={{ selected: id === projectId }} onPress={() => choose(id)}>
+                <Text style={s.label}>{name}</Text>
+                {id === projectId && <Icon name="check" color={colors.primaryDark} size={16} />}
+              </Pressable>)}
+            </ScrollView>}
+          </View>}
+        />
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  </Modal>;
+}
+
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.surface },
+  content: { flex: 1, width: "100%", maxWidth: 860, alignSelf: "center" },
+  scope: { paddingHorizontal: 12, paddingVertical: 6, backgroundColor: colors.surface, borderBottomWidth: 1, borderColor: colors.border },
+  row: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8 },
+  label: { flex: 1, color: colors.text, fontWeight: "600" },
+  options: { maxHeight: 210, borderTopWidth: 1, borderColor: colors.border },
+});

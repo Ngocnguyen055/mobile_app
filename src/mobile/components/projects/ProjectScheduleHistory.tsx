@@ -1,3 +1,4 @@
+import { uiCopy, useUiCopy } from "../../services/language.ts";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ScheduleRevisionRow, ScheduleWindow } from "../../../shared/taskSchedule.ts";
@@ -10,11 +11,12 @@ import Button from "../ui/Button.tsx";
 import EmptyState from "../ui/EmptyState.tsx";
 import Icon from "../ui/Icon.tsx";
 
-const dateLabel = (value?: string | null) => value ? formatViDateTime(value) : "Chưa có mốc";
+const dateLabel = (value?: string | null) => value ? formatViDateTime(value) : uiCopy("Chưa có mốc");
 const range = (value: ScheduleWindow) => `${dateLabel(value.startsAt)} → ${dateLabel(value.dueAt)}`;
 const labels = { root: "Việc gốc", manual: "Sửa tay", automatic: "Dời theo ràng buộc" };
 
 export default function ProjectScheduleHistory({ projectId }: { projectId: string }) {
+  const uiCopy = useUiCopy();
   const [rows, setRows] = useState<ScheduleRevisionRow[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [next, setNext] = useState<string | null>(null);
@@ -29,7 +31,7 @@ export default function ProjectScheduleHistory({ projectId }: { projectId: strin
       setRows(page.items);
       setNext(page.next);
     }).catch((caught: unknown) => {
-      if (active) setError(caught instanceof Error ? caught.message : "Chưa tải được lịch sử.");
+      if (active) setError(caught instanceof Error ? caught.message : uiCopy("Chưa tải được lịch sử."));
     }).finally(() => { if (active) setWaiting(false); });
     return () => { active = false; };
   }, [projectId, requestId]);
@@ -43,7 +45,7 @@ export default function ProjectScheduleHistory({ projectId }: { projectId: strin
       setRows((current) => [...current, ...page.items]);
       setNext(page.next);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Chưa tải được lịch sử.");
+      setError(caught instanceof Error ? caught.message : uiCopy("Chưa tải được lịch sử."));
     } finally {
       setWaiting(false);
     }
@@ -53,39 +55,39 @@ export default function ProjectScheduleHistory({ projectId }: { projectId: strin
     <View style={s.header}>
       <Icon name="clock" color={tones.plum.ink} size={24} />
       <View style={styles.contactText}>
-        <Text accessibilityRole="header" style={s.heading}>Lịch sử đổi lịch</Text>
-        <Text style={styles.muted}>Các thay đổi đã áp dụng từ màn xem tác động.</Text>
+        <Text accessibilityRole="header" style={s.heading}>{uiCopy("Lịch sử đổi lịch")}</Text>
+        <Text style={styles.muted}>{uiCopy("Các thay đổi đã áp dụng từ màn xem tác động.")}</Text>
       </View>
     </View>
     {!!error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
-    {!rows.length && (waiting ? <Text style={styles.muted}>Đang tải lịch sử…</Text> : error ?
-      <Button label="Thử lại" onPress={() => { setWaiting(true); setError(""); refresh((id) => id + 1); }} secondary /> :
-      <EmptyState icon="clock" title="Chưa có lần đổi lịch nào" description="Sau khi áp dụng bản xem tác động, lần thay đổi sẽ xuất hiện ở đây." />)}
+    {!rows.length && (waiting ? <Text style={styles.muted}>{uiCopy("Đang tải lịch sử…")}</Text> : error ?
+      <Button label={uiCopy("Thử lại")} onPress={() => { setWaiting(true); setError(""); refresh((id) => id + 1); }} secondary /> :
+      <EmptyState icon="clock" title={uiCopy("Chưa có lần đổi lịch nào")} description={uiCopy("Sau khi áp dụng bản xem tác động, lần thay đổi sẽ xuất hiện ở đây.")} />)}
     {rows.map((row) => <View key={row._id} style={s.card}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: expanded === row._id }} style={s.row}
         onPress={() => setExpanded(expanded === row._id ? null : row._id)}>
         <View style={styles.contactText}>
           <Text style={styles.strong}>{row.taskTitle}</Text>
-          <Text style={styles.muted}>{row.actor?.name ?? "Thành viên"} · {dateLabel(row.createdAt)}</Text>
-          {row.finishBefore !== row.finishAfter && <Text style={s.milestone}>Mốc kết thúc · {dateLabel(row.finishBefore)} → {dateLabel(row.finishAfter)}</Text>}
+          <Text style={styles.muted}>{row.actor?.name ?? uiCopy("Thành viên")} · {dateLabel(row.createdAt)}</Text>
+          {row.finishBefore !== row.finishAfter && <Text style={s.milestone}>{uiCopy("Mốc kết thúc ·") + " "}{dateLabel(row.finishBefore)} → {dateLabel(row.finishAfter)}</Text>}
         </View>
         <Icon name={expanded === row._id ? "chevron-up" : "chevron-down"} size={18} />
       </Pressable>
       {expanded === row._id && <>
         {row.changes.map((change) => <View key={change.taskId} style={s.detail}>
-          <Text style={styles.strong}>{change.title} · {labels[change.mode]}</Text>
-          <Text style={styles.muted}>Trước · {range(change.before)}</Text>
+          <Text style={styles.strong}>{change.title} · {uiCopy(labels[change.mode])}</Text>
+          <Text style={styles.muted}>{uiCopy("Trước ·") + " "}{range(change.before)}</Text>
           <Text style={styles.muted}>Sau · {range(change.after)}</Text>
         </View>)}
-        {([ ["Gỡ", row.linksRemoved], ["Thêm", row.linksAdded] ] as const).flatMap(([action, links]) => links.map((link) => (
+        {([ [uiCopy("Gỡ"), row.linksRemoved], [uiCopy("Thêm"), row.linksAdded] ] as const).flatMap(([action, links]) => links.map((link) => (
           <Text key={`${action}-${link.predecessorId}-${link.type}-${link.lagMinutes}`} style={styles.muted}>
-            {action} {link.type} với {link.title}{link.lagMinutes ? ` · ${formatDependencyLag(link.lagMinutes)}` : ""}
+            {action} {link.type} {uiCopy("với")} {link.title}{link.lagMinutes ? ` · ${formatDependencyLag(link.lagMinutes)}` : ""}
           </Text>
         )))}
-        {!!row.conflictCount && <Text style={s.milestone}>{row.conflictCount} khoảng trùng giờ đã được chấp nhận</Text>}
+        {!!row.conflictCount && <Text style={s.milestone}>{row.conflictCount} {uiCopy("khoảng trùng giờ đã được chấp nhận")}</Text>}
       </>}
     </View>)}
-    {!!next && <Button label={waiting ? "Đang tải…" : "Xem các lần trước"} disabled={waiting} secondary onPress={() => void loadMore()} />}
+    {!!next && <Button label={waiting ? uiCopy("Đang tải…") : uiCopy("Xem các lần trước")} disabled={waiting} secondary onPress={() => void loadMore()} />}
   </>;
 }
 

@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({
   appoint: vi.fn(async (_projectId: string, _userId: string, _version: number) => undefined),
 }));
 
-vi.mock("react", () => ({
+vi.mock("react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("react")>(),
   useState: (initial: unknown) => {
     const index = mocks.renderIndex++;
     if (!(index in mocks.state)) mocks.state[index] = initial;

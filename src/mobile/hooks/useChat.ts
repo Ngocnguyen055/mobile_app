@@ -1,4 +1,5 @@
-import * as Sharing from "expo-sharing";
+import { uiCopy } from "../services/language.ts";
+import type { PreviewFile } from "../components/ui/AttachmentPreview.tsx";
 import { type MutableRefObject } from "react";
 import { Alert } from "react-native";
 import {
@@ -16,10 +17,11 @@ type UseChatOptions = {
   user: User | null;
   projectRef: MutableRefObject<Project | null>;
   onError: (message: string) => void;
+  onPreviewFile: (file: PreviewFile) => void;
 };
 
 /** Compose chat flows while retaining the controller used by screens. */
-export function useChat({ user, projectRef, onError }: UseChatOptions) {
+export function useChat({ user, projectRef, onError, onPreviewFile }: UseChatOptions) {
   const state = useChatState();
   const sync = useChatSync({ state, user });
   const direct = useDirectChat({ state, sync, user, onError });
@@ -78,15 +80,15 @@ export function useChat({ user, projectRef, onError }: UseChatOptions) {
     pickAndSendGroupAttachments,
   } = projectChat;
   const downloadChatAttachment = async (attachment: ChatAttachment) => {
-    if (!user?._id) throw new Error("Bạn cần đăng nhập để mở tệp.");
+    if (!user?._id) throw new Error(uiCopy("Bạn cần đăng nhập để mở tệp."));
     const uri = await ensureCachedChatAttachment(user._id, attachment);
-    await Sharing.shareAsync(uri, { mimeType: attachment.mime });
+    onPreviewFile({ userId: user._id, uri, name: attachment.name, mime: attachment.mime });
   };
   const confirmRecallMessage = (messageId: string) => Alert.alert(
-    "Thu hồi tin nhắn?",
-    "Nội dung và tệp sẽ được gỡ khỏi cuộc trò chuyện của mọi người sau khi đồng bộ.",
-    [{ text: "Hủy", style: "cancel" }, {
-      text: "Thu hồi", style: "destructive", onPress: () => { void (async () => {
+    uiCopy("Thu hồi tin nhắn?"),
+    uiCopy("Nội dung và tệp sẽ được gỡ khỏi cuộc trò chuyện của mọi người sau khi đồng bộ."),
+    [{ text: uiCopy("Hủy"), style: "cancel" }, {
+      text: uiCopy("Thu hồi"), style: "destructive", onPress: () => { void (async () => {
         try {
           const local = state.store.current;
           const rows = await recallStoredMessage(messageId);
@@ -94,7 +96,7 @@ export function useChat({ user, projectRef, onError }: UseChatOptions) {
           await Promise.all(rows.map((row) => local.put(row)));
           await sync.refreshChatViews();
         } catch (cause) {
-          onError(cause instanceof Error ? cause.message : "Chưa thu hồi được tin nhắn.");
+          onError(cause instanceof Error ? cause.message : uiCopy("Chưa thu hồi được tin nhắn."));
         }
       })(); },
     }],

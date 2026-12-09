@@ -1,4 +1,6 @@
 import mongoose, { type ClientSession } from "mongoose";
+import { adjustableMemberPermissions, type MemberPermissions, type ProjectRole } from "../shared/memberPermissions.ts";
+export { adjustableMemberPermissions, type ProjectRole } from "../shared/memberPermissions.ts";
 import {
   ChatGroupRecord,
   Project,
@@ -15,20 +17,16 @@ export class HttpError extends Error {
     super(message);
   }
 }
-export type ProjectRole =
-  "OWNER" | "MEMBER" | "DIRECTOR" | "MANAGER" | "EMPLOYEE";
 export type ProjectDocument = mongoose.HydratedDocument<
   mongoose.InferSchemaType<typeof Project.schema>
 >;
-export type ProjectPermissions = {
+export type ProjectPermissions = MemberPermissions & {
   manageMembers: boolean;
-  manageTasks: boolean;
   manageProject: boolean;
-  moderate: boolean;
-  manageResources: boolean;
   createChildren: boolean;
   appointManager: boolean;
 };
+type MemberPermissionOverrides = Partial<Record<typeof adjustableMemberPermissions[number], boolean | null>>;
 export type ProjectAccess = {
   project: ProjectDocument;
   root: ProjectDocument;
@@ -57,14 +55,32 @@ export function permissionsForProject(
   const manager = role === "MANAGER";
   const childManager = isChild && manager;
   return {
-    manageMembers: independent ? owner : director || manager,
+    manageMembers: independent ? owner : director || (!isChild && manager),
+    inviteMembers: !isChild && (independent ? owner : director || manager),
+    leaveProject: !owner && !director,
     manageTasks: independent ? true : director || childManager,
+    deleteEvents: independent ? true : director || childManager,
     manageProject: independent ? owner : director || childManager,
+    manageChannels: independent ? owner : director || childManager,
     moderate: independent ? owner : director || childManager,
+    pinMessages: independent ? owner : director || childManager,
     manageResources: independent ? owner : director || childManager,
+    manageWorkload: independent ? owner : director || childManager,
     createChildren: !independent && !isChild && director,
     appointManager: !independent && isChild && director,
   };
+}
+
+function withMemberOverrides(permissions: ProjectPermissions, overrides?: MemberPermissionOverrides | null, isChild = false) {
+  // Preserve the combined permission for existing rows until a specific override is saved.
+  permissions.deleteEvents = overrides?.manageTasks ?? permissions.deleteEvents;
+  permissions.pinMessages = overrides?.moderate ?? permissions.pinMessages;
+  permissions.manageWorkload = overrides?.manageResources ?? permissions.manageWorkload;
+  for (const key of adjustableMemberPermissions) {
+    if (typeof overrides?.[key] === "boolean") permissions[key] = overrides[key];
+  }
+  if (isChild) permissions.inviteMembers = false;
+  return permissions;
 }
 
 export async function projectAccess(
@@ -87,15 +103,16 @@ export async function projectAccess(
   if (!projectMemberIds(project).includes(userId) && !director)
     throw new HttpError(403, "project access denied");
   let role: ProjectRole;
-  if (independent) role = idOf(project.owner) === userId ? "OWNER" : "MEMBER";
-  else if (director) role = "DIRECTOR";
+  let overrides: MemberPermissionOverrides | null | undefined;
+  if (director) role = "DIRECTOR";
+  else if (independent && idOf(project.owner) === userId) role = "OWNER";
   else {
     const [membership, managesChild] = await Promise.all([
       ProjectMember.findOne({
         project: project._id,
         user: userId,
       }).session(session ?? null),
-      project.parentProject
+      independent || project.parentProject
         ? Promise.resolve(null)
         : Project.exists({
             parentProject: project._id,
@@ -104,7 +121,8 @@ export async function projectAccess(
           }).session(session ?? null),
     ]);
     // Manager mirror allows old schema hydration during the explicit migration only.
-    role =
+    overrides = membership?.permissionOverrides;
+    role = independent ? "MEMBER" :
       managesChild ||
       (project.parentProject &&
         membership?.role === "MANAGER" &&
@@ -116,11 +134,7 @@ export async function projectAccess(
     project,
     root,
     role,
-    permissions: permissionsForProject(
-      project.kind,
-      !!project.parentProject,
-      role,
-    ),
+    permissions: withMemberOverrides(permissionsForProject(project.kind, !!project.parentProject, role), overrides, Boolean(project.parentProject)),
     archived: !!project.archived || !!root.archived,
   };
 }
@@ -237,7 +251,12 @@ export async function projectDto(access: ProjectAccess) {
   ]);
   return {
     ...project.toObject(),
+    workloadCapacity: Object.fromEntries(ids.flatMap((id) => {
+      const minutes = project.workloadCapacity?.get(id);
+      return minutes === undefined ? [] : [[id, minutes]];
+    })),
     rootProject: idOf(root._id),
+    allowCrossProjectLinks: !!root.allowCrossProjectLinks,
     parentProject: project.parentProject ? idOf(project.parentProject) : null,
     kind: project.kind || "independent",
     archived,
@@ -245,20 +264,30 @@ export async function projectDto(access: ProjectAccess) {
     permissions,
     // Directory display only; never grants management rights on the root project.
     childManagerIds: childManagers.map(idOf),
-    members: users.map((user) => ({
-      _id: idOf(user._id),
-      name: user.name,
-      email: user.email,
-      role:
-        memberships.find((m) => idOf(m.user) === idOf(user._id))?.role ??
+    members: users.map((user) => {
+      const membership = memberships.find((m) => idOf(m.user) === idOf(user._id));
+      const memberRole = membership?.role ??
         (project.kind === "hierarchical"
-          ? idOf(user._id) === idOf(root.owner)
-            ? "DIRECTOR"
-            : "EMPLOYEE"
-          : idOf(user._id) === idOf(project.owner)
-            ? "OWNER"
-            : "MEMBER"),
-    })),
+          ? idOf(user._id) === idOf(root.owner) ? "DIRECTOR" : "EMPLOYEE"
+          : idOf(user._id) === idOf(project.owner) ? "OWNER" : "MEMBER");
+      const memberPermissions = withMemberOverrides(
+        permissionsForProject(project.kind, !!project.parentProject, memberRole),
+        membership?.permissionOverrides,
+        Boolean(project.parentProject),
+      );
+      return {
+        _id: idOf(user._id),
+        name: user.name,
+        email: user.email,
+        role: memberRole,
+        ...((role === "OWNER" || role === "DIRECTOR") && {
+          permissionOverrides: Object.fromEntries(adjustableMemberPermissions.flatMap((key) =>
+            typeof membership?.permissionOverrides?.[key] === "boolean" ? [[key, membership.permissionOverrides[key]]] : [],
+          )),
+          adjustablePermissions: Object.fromEntries(adjustableMemberPermissions.map((key) => [key, memberPermissions[key]])),
+        }),
+      };
+    }),
   };
 }
 

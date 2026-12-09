@@ -2,7 +2,6 @@ import type { Express } from "express";
 import { z } from "zod";
 import {
   Project,
-  ProjectInvitation,
   ProjectMember,
   Task,
   User,
@@ -29,7 +28,6 @@ import {
   transaction,
 } from "./mutations.ts";
 import { objectId, projectFields, version } from "./schemas.ts";
-import { invitationExpiration } from "./invitationRoutes.ts";
 export function installProjectCrudRoutes(app: Express) {
   app.get("/projects/trash", async (req, res) => {
     const projects = await Project.find({ owner: req.userId!, deletedAt: { $ne: null } })
@@ -119,7 +117,7 @@ export function installProjectCrudRoutes(app: Express) {
     );
     const [childTasks, managers] = children.length
       ? await Promise.all([
-        Task.find({ project: { $in: children.map((child) => child._id) } })
+        Task.find({ project: { $in: children.filter((child) => accessibleIds.has(child.id)).map((child) => child._id) } })
           .select("project status dueAt")
           .lean(),
         User.find({
@@ -135,9 +133,8 @@ export function installProjectCrudRoutes(app: Express) {
     return res.json({
       ...dto,
       children: children.map((child) => {
-        const tasks = childTasks.filter(
-          (task) => idOf(task.project) === child.id,
-        );
+        const accessible = accessibleIds.has(child.id);
+        const tasks = accessible ? childTasks.filter((task) => idOf(task.project) === child.id) : [];
         const done = tasks.filter((task) => task.status === "done").length;
         const overdue = tasks.filter(
           (task) => effectiveTaskStatus(task, now) === "overdue",
@@ -149,7 +146,7 @@ export function installProjectCrudRoutes(app: Express) {
         return {
           _id: child.id,
           name: child.name,
-          description: child.description || "",
+          description: accessible ? child.description || "" : "",
           managerId,
           manager: manager
             ? {
@@ -159,10 +156,10 @@ export function installProjectCrudRoutes(app: Express) {
               role: managerId === idOf(access.root.owner) ? "DIRECTOR" : "MANAGER",
             }
             : null,
-          memberCount: projectMemberIds(child).length,
+          memberCount: accessible ? projectMemberIds(child).length : 0,
           archived: !!child.archived || access.archived,
           version: child.version || 1,
-          accessible: accessibleIds.has(child.id),
+          accessible,
           managedByMe: managerId === req.userId,
           progress: {
             total: tasks.length,
@@ -203,24 +200,26 @@ export function installProjectCrudRoutes(app: Express) {
             kind: "hierarchical",
             parentProject: access.project._id,
             owner: access.root.owner,
-            ...(input.managerId === req.userId && { manager: input.managerId }),
-            members: [req.userId!],
+            manager: input.managerId,
+            members: ids,
           },
         ],
         { session },
       );
-      await ProjectMember.insertMany(
-        [{ project: child._id, user: req.userId!, role: "DIRECTOR" }],
-        { session },
-      );
-      await touchScope(access, session);
-      await ProjectInvitation.insertMany(ids.filter((id) => id !== req.userId).map((recipient) => ({
+      await ProjectMember.insertMany(ids.map((user) => ({
         project: child._id,
-        recipient,
-        invitedBy: req.userId,
-        role: recipient === input.managerId ? "manager" : "member",
-        expiresAt: invitationExpiration(),
+        user,
+        role: user === req.userId ? "DIRECTOR" : user === input.managerId ? "MANAGER" : "EMPLOYEE",
       })), { session });
+      await touchScope(access, session);
+      await emitNotification({
+        actorId: req.userId!,
+        recipientIds: ids,
+        projectId: child.id,
+        type: "project_member_added",
+        title: `Bạn đã được thêm vào ${child.name}`,
+        session,
+      });
       return child.id;
     });
     return res
@@ -232,6 +231,8 @@ export function installProjectCrudRoutes(app: Express) {
       .object({
         name: projectFields.name.optional(),
         description: z.string().max(2000).optional(),
+        reviewRequired: z.boolean().optional(),
+        allowCrossProjectLinks: z.boolean().optional(),
         version,
       })
       .strict()
@@ -241,6 +242,9 @@ export function installProjectCrudRoutes(app: Express) {
       requirePermission(access, "manageProject");
       requireWritable(access);
       checkVersion(access, input.version);
+      if (input.allowCrossProjectLinks !== undefined &&
+          (access.role !== "DIRECTOR" || access.project.parentProject))
+        throw new HttpError(403, "Chỉ chủ dự án tổng được bật liên kết giữa các dự án con.");
       const data = { ...input };
       delete data.version;
       await Project.updateOne(

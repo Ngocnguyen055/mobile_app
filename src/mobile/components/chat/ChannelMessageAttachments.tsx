@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../services/language.ts";
 import Icon from "../ui/Icon.tsx";
 import { Pressable, Text, View } from "react-native";
 import type { ChatAttachment } from "../../domain/chat.ts";
@@ -13,6 +14,7 @@ export default function ChannelMessageAttachments({
   currentUserId: string;
   onDownload: (attachment: ChatAttachment) => void;
 }) {
+  const uiCopy = useUiCopy();
   return (
     <>
       {attachments?.map((attachment) => {
@@ -21,7 +23,7 @@ export default function ChannelMessageAttachments({
           <Pressable
             key={attachment.id}
             accessibilityRole="button"
-            accessibilityLabel={`${image ? "Mở ảnh" : "Mở tệp"} ${attachment.name}`}
+            accessibilityLabel={`${image ? uiCopy("Mở ảnh") : uiCopy("Mở tệp")} ${attachment.name}`}
             onPress={() => onDownload(attachment)}
             style={image ? undefined : styles.fileAttachment}
           >

@@ -1,3 +1,4 @@
+import { uiCopy } from "../../services/language.ts";
 import * as DocumentPicker from "expo-document-picker";
 import { Alert } from "react-native";
 import {
@@ -79,7 +80,7 @@ export function useDirectChat({
 
   const rememberChatContact = async (contact: ChatContact) => {
     const local = store.current;
-    if (!local) throw new Error("Chat cá nhân chưa được khởi tạo.");
+    if (!local) throw new Error(uiCopy("Chat cá nhân chưa được khởi tạo."));
     await local.saveDirectContact({
       userId: contact.id,
       name: contact.name,
@@ -94,7 +95,7 @@ export function useDirectChat({
 
   const loadDirectConversations = async () => {
     const local = store.current;
-    if (!local) throw new Error("Chat cá nhân đang khởi tạo.");
+    if (!local) throw new Error(uiCopy("Chat cá nhân đang khởi tạo."));
     setChatContactsLoading(true);
     try {
       const [cachedContacts, history] = await Promise.all([
@@ -132,7 +133,7 @@ export function useDirectChat({
         setBlockedUserIds([...serverBlocked]);
       } catch (caught) {
         setError(
-          `Không đồng bộ được danh sách chặn; ứng dụng đang dùng dữ liệu trên máy: ${caught instanceof Error ? caught.message : String(caught)}`,
+          uiCopy("Không đồng bộ được danh sách chặn; ứng dụng đang dùng dữ liệu trên máy: {0}", caught instanceof Error ? caught.message : String(caught)),
         );
         setBlockedUserIds(await local.listDirectBlocked());
       }
@@ -199,7 +200,7 @@ export function useDirectChat({
 
   const openDirectConversation = async (contact: ChatContact) => {
     const local = store.current;
-    if (!local) throw new Error("Chat cá nhân chưa được khởi tạo.");
+    if (!local) throw new Error(uiCopy("Chat cá nhân chưa được khởi tạo."));
     await rememberChatContact(contact);
     const request = ++directOpenRequest.current;
     setDirectContact(contact);
@@ -238,7 +239,7 @@ export function useDirectChat({
     attachments: ChatAttachment[] = [],
   ) => {
     const local = store.current;
-    if (!local || !user) throw new Error("Chat cá nhân đang khởi tạo.");
+    if (!local || !user) throw new Error(uiCopy("Chat cá nhân đang khởi tạo."));
     const input = createPersistentInput(body, attachments);
     const message: ChatMessage = {
       ...input,
@@ -262,7 +263,7 @@ export function useDirectChat({
     } catch (caught) {
       if (caught instanceof ApiError) throw caught;
       setLogs((current) => [
-        "Tin nhắn đã lưu trên thiết bị và sẽ tự gửi khi API hoạt động lại.",
+        uiCopy("Tin nhắn đã lưu trên thiết bị và sẽ tự gửi khi API hoạt động lại."),
         ...current,
       ].slice(0, 100));
     }
@@ -271,13 +272,13 @@ export function useDirectChat({
 
   const sendDirectMessage = async () => {
     const contact = directContactRef.current;
-    if (!contact || !store.current) throw new Error("Hãy chọn người nhận.");
+    if (!contact || !store.current) throw new Error(uiCopy("Hãy chọn người nhận."));
     if (blockedUserIds.includes(contact.id))
-      throw new Error("Bạn đã chặn người dùng này.");
+      throw new Error(uiCopy("Bạn đã chặn người dùng này."));
     if (directSendingRef.current)
-      throw new Error("Tin nhắn trước đang được gửi.");
+      throw new Error(uiCopy("Tin nhắn trước đang được gửi."));
     if (!canSendDirect(directMessageBody, contact.id, false))
-      throw new Error("Tin nhắn phải có từ 1 đến 4000 ký tự.");
+      throw new Error(uiCopy("Tin nhắn phải có từ 1 đến 4000 ký tự."));
     const body = directMessageBody.trim();
     directSendingRef.current = true;
     setDirectSending(true);
@@ -296,7 +297,7 @@ export function useDirectChat({
 
   const changeDirectBlock = async (contact: ChatContact, blocked: boolean) => {
     const local = store.current;
-    if (!local) throw new Error("Chat cá nhân chưa được khởi tạo.");
+    if (!local) throw new Error(uiCopy("Chat cá nhân chưa được khởi tạo."));
     await setChatUserBlocked(contact.id, blocked);
     await local.setDirectBlocked(contact.id, blocked);
     setBlockedUserIds((current) =>
@@ -310,14 +311,14 @@ export function useDirectChat({
   const confirmChangeDirectBlock = (contact: ChatContact) => {
     const blocked = blockedUserIds.includes(contact.id);
     Alert.alert(
-      blocked ? "Bỏ chặn người dùng?" : "Chặn người dùng?",
+      blocked ? uiCopy("Bỏ chặn người dùng?") : uiCopy("Chặn người dùng?"),
       blocked
-        ? `Bạn sẽ có thể gửi và nhận tin nhắn với ${contact.name}.`
-        : `${contact.name} sẽ không thể gửi tin nhắn mới cho bạn. Lịch sử trên máy vẫn được giữ.`,
+        ? uiCopy("Bạn sẽ có thể gửi và nhận tin nhắn với {0}.", contact.name)
+        : uiCopy("{0} sẽ không thể gửi tin nhắn mới cho bạn. Lịch sử trên máy vẫn được giữ.", contact.name),
       [
-        { text: "Hủy" },
+        { text: uiCopy("Hủy") },
         {
-          text: blocked ? "Bỏ chặn" : "Chặn",
+          text: blocked ? uiCopy("Bỏ chặn") : uiCopy("Chặn"),
           style: blocked ? "default" : "destructive",
           onPress: () =>
             void execute(() => changeDirectBlock(contact, !blocked)),
@@ -328,7 +329,7 @@ export function useDirectChat({
 
   const deleteDirectConversation = async (contact: ChatContact) => {
     const local = store.current;
-    if (!local) throw new Error("Chat cá nhân chưa được khởi tạo.");
+    if (!local) throw new Error(uiCopy("Chat cá nhân chưa được khởi tạo."));
     await deleteStoredDirectConversation(contact.id);
     for (const item of await local.listChatOutbox())
       if (item.targetKind === "direct" && item.targetId === contact.id)
@@ -348,12 +349,12 @@ export function useDirectChat({
 
   const confirmDeleteDirectConversation = (contact: ChatContact) =>
     Alert.alert(
-      "Xóa đoạn chat?",
-      "Tin nhắn sẽ bị ẩn khỏi tài khoản và xóa khỏi thiết bị này. Thao tác không xóa lịch sử của người kia.",
+      uiCopy("Xóa đoạn chat?"),
+      uiCopy("Tin nhắn sẽ bị ẩn khỏi tài khoản và xóa khỏi thiết bị này. Thao tác không xóa lịch sử của người kia."),
       [
-        { text: "Hủy" },
+        { text: uiCopy("Hủy") },
         {
-          text: "Xóa",
+          text: uiCopy("Xóa"),
           style: "destructive",
           onPress: () => void execute(() => deleteDirectConversation(contact)),
         },
@@ -364,23 +365,23 @@ export function useDirectChat({
     const blocked = blockedUserIds.includes(contact.id);
     Alert.alert(contact.name, contact.email, [
       {
-        text: "Xóa đoạn chat",
+        text: uiCopy("Xóa đoạn chat"),
         style: "destructive",
         onPress: () => confirmDeleteDirectConversation(contact),
       },
       {
-        text: blocked ? "Bỏ chặn" : "Chặn",
+        text: blocked ? uiCopy("Bỏ chặn") : uiCopy("Chặn"),
         onPress: () => confirmChangeDirectBlock(contact),
       },
-      { text: "Hủy", style: "cancel" },
+      { text: uiCopy("Hủy"), style: "cancel" },
     ], { cancelable: true });
   };
 
   const pickAndSendDirectAttachments = async () => {
     const contact = directContactRef.current;
-    if (!contact || !store.current) throw new Error("Hãy chọn người nhận.");
+    if (!contact || !store.current) throw new Error(uiCopy("Hãy chọn người nhận."));
     if (blockedUserIds.includes(contact.id))
-      throw new Error("Bạn đã chặn người dùng này.");
+      throw new Error(uiCopy("Bạn đã chặn người dùng này."));
     if (directUploading) return;
     const result = await DocumentPicker.getDocumentAsync({
       multiple: true,
@@ -393,7 +394,7 @@ export function useDirectChat({
       result.assets,
     );
     if (validationError) {
-      Alert.alert("Không thể gửi tệp", validationError);
+      Alert.alert(uiCopy("Không thể gửi tệp"), validationError);
       return;
     }
     setDirectUploading(true);

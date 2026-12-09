@@ -28,8 +28,10 @@ const issueRetryInterval = 5 * 60_000;
 const writesPerSync = 25;
 const newEventId = () => randomUUID().replaceAll("-", "");
 const eventMissing = (error: unknown) => googleStatus(error, 404, 410);
-const eventSignature = (payload: object) =>
-  createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+// Preserve signatures from before location was stored when an event has no location.
+const eventSignature = (payload: object) => createHash("sha256")
+  .update(JSON.stringify(payload, (key, value: unknown) => key === "location" && value === "" ? undefined : value))
+  .digest("hex");
 
 class UnconfirmedCalendarCreation extends Error {}
 

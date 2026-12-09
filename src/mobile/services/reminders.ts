@@ -1,3 +1,4 @@
+import { uiCopy } from "./language.ts";
 import * as Notifications from "expo-notifications";
 import type { CalendarEvent, Task } from "../types/api.ts";
 import { db } from "./storage/database.ts";
@@ -68,8 +69,8 @@ export async function syncReminder(task: Pick<Task, "_id" | "title" | "status" |
       const when = deadline - offset;
       const id = await Notifications.scheduleNotificationAsync({
         content: {
-          title: (offset === 0 ? "Đến hạn: " : "Sắp đến hạn: ") + task.title,
-          body: "Hạn chót " + formatViDateTime(task.dueAt),
+          title: (offset === 0 ? uiCopy("Đến hạn: ") : uiCopy("Sắp đến hạn: ")) + task.title,
+          body: uiCopy("Hạn chót ") + formatViDateTime(task.dueAt),
           data: { taskId: task._id },
         },
         trigger: {
@@ -159,12 +160,12 @@ export async function syncEventReminder(event: CalendarEvent) {
     const id = await Notifications.scheduleNotificationAsync({
       content: {
         title:
-          deadline ? (offset === 0 ? "Deadline dự án: " : "Sắp đến hạn dự án: ") + event.title
-            : offset === 0 ? event.title : `Sắp diễn ra: ${event.title}`,
-        body: deadline ? "Hạn chót " + formatViDateTime(event.startsAt)
+          deadline ? (offset === 0 ? uiCopy("Deadline dự án: ") : uiCopy("Sắp đến hạn dự án: ")) + event.title
+            : offset === 0 ? event.title : uiCopy("Sắp diễn ra: {0}", event.title),
+        body: deadline ? uiCopy("Hạn chót ") + formatViDateTime(event.startsAt)
           : event.allDay
-            ? `Sự kiện ngày ${formatViDateTime(event.startsAt).slice(0, 10)}`
-            : `Bắt đầu lúc ${formatViDateTime(event.startsAt)}`,
+            ? uiCopy("Sự kiện ngày {0}", formatViDateTime(event.startsAt).slice(0, 10))
+            : uiCopy("Bắt đầu lúc {0}", formatViDateTime(event.startsAt)),
         data: { eventId: event._id },
       },
       trigger: {

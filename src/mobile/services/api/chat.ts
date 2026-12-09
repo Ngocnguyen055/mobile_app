@@ -1,7 +1,14 @@
-import type { ChannelPin, ChatAttachment, ChatGroup, ChatMessage, StoredMessage } from "../../domain/chat.ts";
+import type { ChannelPin, ChatAttachment, ChatGroup, ChatMessage, StoredMessage, ThreadReply } from "../../domain/chat.ts";
 import type { ChatContact } from "../../types/api.ts";
 import { API_URL, api, json } from "./client.ts";
 import { uploadAttachments, type UploadFile } from "./upload.ts";
+
+const threadPath = (group: ChatGroup, message: Pick<ChatMessage, "messageId" | "senderId">) =>
+  `/projects/${group.projectId}/chat-groups/${group.id}/threads/${message.messageId}/${message.senderId}`;
+export const getChannelReplies = (group: ChatGroup, message: ChatMessage) =>
+  api<ThreadReply[]>(threadPath(group, message));
+export const sendChannelReply = (group: ChatGroup, message: ChatMessage, body: string, clientId: string) =>
+  api<ThreadReply>(threadPath(group, message), json("POST", { body, clientId }));
 
 export const requestChannelCall = (channelId: string) =>
   api<{ url: string; token: string }>(`/chat/groups/${channelId}/call-token`, json("POST"));
@@ -20,9 +27,6 @@ export const setChannelPin = (
   `${channelPinsPath(channel)}/${message.messageId}/${message.senderId}`,
   json(pinned ? "PUT" : "DELETE"),
 );
-export async function loadChatContacts(): Promise<ChatContact[]> {
-  return api<ChatContact[]>("/contacts");
-}
 export async function searchChatUsers(email: string, signal?: AbortSignal): Promise<ChatContact[]> {
   return api<ChatContact[]>(
     `/users/search?email=${encodeURIComponent(email.trim())}`,

@@ -46,6 +46,11 @@ function integrationStatus(configured: boolean, connection?: CalendarConnection 
   };
 }
 
+export async function readGoogleCalendarStatus(configured: boolean, userId: string) {
+  const connection = configured ? await GoogleCalendarConnection.findOne({ user: userId }) : null;
+  return integrationStatus(configured, connection);
+}
+
 function callbackPage(ticket?: string) {
   const message = ticket
     ? "Quay lại DayMate để hoàn tất kết nối Google Calendar."
@@ -100,8 +105,7 @@ export function installGoogleCalendarCallback(app: Express, config?: GoogleCalen
 
 export function installGoogleCalendarRoutes(app: Express, config?: GoogleCalendarConfig) {
   app.get(integrationPath, async (req, res) => {
-    const connection = config ? await GoogleCalendarConnection.findOne({ user: req.userId }) : null;
-    res.json(integrationStatus(!!config, connection));
+    res.json(await readGoogleCalendarStatus(!!config, req.userId!));
   });
 
   app.post(`${integrationPath}/connect`, async (req, res) => {

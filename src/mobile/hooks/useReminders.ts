@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 import { useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import * as Notifications from "expo-notifications";
@@ -35,7 +36,7 @@ export function useReminders({
   useEffect(() => {
     void loadReminderPreferences().then(setPreferences).catch((caught) => {
       setPreferences(defaultReminderPreferences);
-      onError(`Nhắc nhở: ${String(caught)}`);
+      onError(uiCopy("Nhắc nhở: {0}", String(caught)));
     });
   }, []);
 
@@ -46,7 +47,7 @@ export function useReminders({
       try {
         if (request && Platform.OS === "android")
           await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
-            name: "Nhắc lịch và deadline",
+            name: uiCopy("Nhắc lịch và deadline"),
             importance: Notifications.AndroidImportance.HIGH,
           });
         const current = await Notifications.getPermissionsAsync();
@@ -58,7 +59,7 @@ export function useReminders({
       } catch (caught) {
         if (!active) return;
         setNotificationsReady(false);
-        onError(`Không thể chuẩn bị nhắc hẹn: ${String(caught)}`);
+        onError(uiCopy("Không thể chuẩn bị nhắc hẹn: {0}", String(caught)));
       }
     };
     const initialCheck = checkPermission(true);
@@ -89,7 +90,7 @@ export function useReminders({
           if (isCurrent()) await refreshRef.current(taskOffset, isCurrent);
         })
         .catch((caught) => {
-          if (isCurrent()) onError(`Nhắc nhở: ${String(caught)}`);
+          if (isCurrent()) onError(uiCopy("Nhắc nhở: {0}", String(caught)));
         })
         .finally(() => {
           queued = false;

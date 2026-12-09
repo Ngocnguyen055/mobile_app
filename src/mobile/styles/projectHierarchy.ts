@@ -1,12 +1,6 @@
 import { StyleSheet } from "react-native";
-import { colors, displayFont } from "./theme.ts";
+import { colors, displayFont, radius, spacing } from "./theme.ts";
 export const styles = StyleSheet.create({
-  cover: { minHeight: 143, padding: 16, justifyContent: "center", gap: 12 },
-  coverTitle: { maxWidth: "65%", color: colors.onWorkspace, fontFamily: displayFont, fontSize: 25, lineHeight: 31, fontWeight: "700" },
-  statsRow: { width: "63%", flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  stat: { minWidth: 67, gap: 1 },
-  statLabel: { color: colors.onWorkspace, fontSize: 12, lineHeight: 18 },
-  statValue: { color: colors.highlight, fontSize: 27, fontWeight: "800", fontVariant: ["tabular-nums"] },
   sectionHeading: {
     flexDirection: "row",
     alignItems: "center",
@@ -18,7 +12,7 @@ export const styles = StyleSheet.create({
   linkText: { color: colors.primaryDark, fontWeight: "800", paddingVertical: 10 },
   actionRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   primaryAction: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center", minHeight: 44, gap: 6,
+    flexDirection: "row", alignItems: "center", justifyContent: "center", minHeight: spacing.control, gap: 6,
     borderRadius: 9,
     backgroundColor: colors.primary,
     paddingHorizontal: 14,
@@ -26,7 +20,7 @@ export const styles = StyleSheet.create({
   },
   primaryActionText: { color: colors.onWorkspace, fontWeight: "800", flexShrink: 1 },
   secondaryAction: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center", minHeight: 44, gap: 6,
+    flexDirection: "row", alignItems: "center", justifyContent: "center", minHeight: spacing.control, gap: 6,
     borderWidth: 1,
     borderColor: colors.primaryBorder,
     backgroundColor: colors.primarySoft,
@@ -37,6 +31,8 @@ export const styles = StyleSheet.create({
   secondaryActionText: { color: colors.primaryDark, fontWeight: "800", flexShrink: 1 },
   filters: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   filter: {
+    minHeight: spacing.control,
+    justifyContent: "center",
     borderRadius: 18,
     backgroundColor: colors.surfaceMuted,
     paddingHorizontal: 12,
@@ -45,13 +41,11 @@ export const styles = StyleSheet.create({
   filterSelected: { backgroundColor: colors.primarySoft },
   filterText: { color: colors.textSoft, fontSize: 12, fontWeight: "700" },
   filterTextSelected: { color: colors.primaryDark },
-  progressList: { gap: 9 },
-  childList: { gap: 11 },
   childCard: {
     borderWidth: 1,
     borderLeftWidth: 4,
     borderColor: colors.border,
-    borderRadius: 11,
+    borderRadius: radius.card,
     backgroundColor: colors.surface,
     padding: 14,
     gap: 9,

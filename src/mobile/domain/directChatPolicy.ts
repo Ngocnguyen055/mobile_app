@@ -1,4 +1,4 @@
-// directChatPolicy.ts.
+import { uiCopy } from "../services/language.ts";
 import {
   isDirectMessageBetween,
   type MessageStatus,
@@ -50,7 +50,7 @@ export function directMessageStatusLabel(
   status: MessageStatus,
   outgoing: boolean,
 ) {
-  return outgoing ? outgoingStatusLabels[status] : undefined;
+  return outgoing ? uiCopy(outgoingStatusLabels[status]) : undefined;
 }
 
 export function canSendDirect(

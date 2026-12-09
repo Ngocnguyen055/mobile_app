@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 import * as FileSystem from "expo-file-system/legacy";
 
 import { attachmentValidationError } from "../domain/attachmentPolicy.ts";
@@ -23,6 +24,6 @@ export async function selectedAttachmentValidationError(
   );
   const unknown = resolved.find((file) => typeof file.size !== "number");
   if (unknown)
-    return `Không xác định được kích thước tệp “${unknown.name || "đã chọn"}”.`;
+    return uiCopy("Không xác định được kích thước tệp “{0}”.", unknown.name || uiCopy("đã chọn"));
   return attachmentValidationError(existingCount, resolved);
 }

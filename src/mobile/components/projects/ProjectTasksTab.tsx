@@ -1,5 +1,6 @@
-import React, { memo, useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useUiCopy } from "../../services/language.ts";
+import { memo, useMemo, useState } from "react";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import type { SchedulePreview } from "../../../shared/taskSchedule.ts";
 
 import type { Project, Task, User } from "../../services/api.ts";
@@ -14,6 +15,7 @@ import TaskEditor from "../tasks/TaskEditor.tsx";
 import TaskGroup from "../tasks/TaskGroup.tsx";
 import ProjectTaskBoard from "./ProjectTaskBoard.tsx";
 import ProjectDependencyPanel from "./ProjectDependencyPanel.tsx";
+import ProjectWorkloadPanel from "./ProjectWorkloadPanel.tsx";
 import Icon from "../ui/Icon.tsx";
 
 type ProjectTasksTabProps = {
@@ -35,6 +37,7 @@ type ProjectTasksTabProps = {
     editTask: Task | null;
     title: string;
     description: string;
+    estimate: string;
     startsAt: string;
     dueAt: string;
     assigneeId: string;
@@ -47,12 +50,14 @@ type ProjectTasksTabProps = {
   onGroupLayout: (groupKey: string, y: number) => void;
   onGroupBodyLayout: (groupKey: string, y: number) => void;
   onTaskLayout: (taskId: string, y: number) => void;
-  onChangeStatus: (task: Task, status: Task["status"]) => void;
+  onChangeStatus: (task: Task, status: Task["status"], note?: string) => void;
   onEditTask: (task: Task) => void;
   onOpenRelatedTask: (task: Task) => void;
   onDeleteTask: (task: Task) => void;
   onTaskTitleChange: (value: string) => void;
   onTaskDescriptionChange: (value: string) => void;
+  onTaskEstimateChange: (value: string) => void;
+  onSaveWorkloadCapacity: (memberId: string, minutes: number | null) => Promise<void>;
   onTaskStartsAtChange: (value: string) => void;
   onTaskDueAtChange: (value: string) => void;
   onTaskAssigneeChange: (value: string) => void;
@@ -86,6 +91,8 @@ function ProjectTasksTab({
   onDeleteTask,
   onTaskTitleChange,
   onTaskDescriptionChange,
+  onTaskEstimateChange,
+  onSaveWorkloadCapacity,
   onTaskStartsAtChange,
   onTaskDueAtChange,
   onTaskAssigneeChange,
@@ -94,7 +101,10 @@ function ProjectTasksTab({
   onDismissSchedulePreview,
   onSaveTask,
 }: ProjectTasksTabProps) {
+  const uiCopy = useUiCopy();
   const tasksById = useMemo(() => new Map(tasks.map((task) => [task._id, task])), [tasks]);
+  const { width } = useWindowDimensions();
+  const showTaskList = taskView === "board" || taskView === "people";
   const [showFilters, setShowFilters] = useState(false);
   const shown = filterProjectWork(tasks, tasksById, workFilter, currentUserId, Date.now());
   const visibleIds = new Set(shown.map((task) => task._id));
@@ -105,8 +115,8 @@ function ProjectTasksTab({
     <>
       <View style={styles.taskListTitleRow}>
         <View style={styles.contactText}>
-          <Text style={styles.pageTitle}>Công việc</Text>
-          <Text style={styles.muted}>{shown.length} / {tasks.length} công việc</Text>
+          <Text style={styles.pageTitle}>{uiCopy("Công việc")}</Text>
+          <Text style={styles.muted}>{shown.length} / {tasks.length} {uiCopy("công việc")}</Text>
         </View>
         {canCreateTask(project) && (
           <Pressable
@@ -115,45 +125,46 @@ function ProjectTasksTab({
             style={({ pressed }) => [styles.topCreateButton, pressed && styles.cardPressed]}
           >
             <Text style={styles.topCreateIcon}>＋</Text>
-            <Text style={styles.topCreateText}>Tạo việc</Text>
+            <Text style={styles.topCreateText}>{uiCopy("Tạo việc")}</Text>
           </Pressable>
         )}
       </View>
       <View style={w.viewChooser}>
-        {([["board", "Bảng", "columns"], ["people", "Theo người", "users"], ["dependencies", "Liên kết", "git-merge"]] as const).map(([mode, label, icon]) => (
+        {([["board", uiCopy("Bảng"), "columns"], ["people", uiCopy("Theo người"), "users"], ["dependencies", uiCopy("Liên kết"), "git-merge"], ["workload", uiCopy("Tải việc"), "clock"]] as const).map(([mode, label, icon]) => (
           <Pressable key={mode} accessibilityRole="tab" accessibilityState={{ selected: taskView === mode }}
             onPress={() => onViewChange(mode)}
-            style={[w.viewTab, taskView === mode && w.selectedView]}>
+            style={[w.viewTab, width < 550 && { flexDirection: "column", minHeight: 48 }, taskView === mode && w.selectedView]}>
             <Icon name={icon} size={15} />
             <Text style={[w.toolbarTabText, taskView === mode && w.activeToolbarText]}>{label}</Text>
           </Pressable>
         ))}
       </View>
-      {taskView !== "dependencies" && <View style={w.headingRow}>
-        <Text style={styles.muted}>{projectWorkFilters.find(([value]) => value === workFilter)?.[1]}</Text>
+      {showTaskList && <View style={w.headingRow}>
+        <Text style={styles.muted}>{uiCopy(projectWorkFilters.find(([value]) => value === workFilter)?.[1] ?? "")}</Text>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: showFilters }}
           onPress={() => setShowFilters((open) => !open)} style={styles.scopeChip}>
-          <Text style={styles.scopeChipText}>{showFilters ? "Ẩn bộ lọc" : "Lọc công việc"}</Text>
+          <Text style={styles.scopeChipText}>{showFilters ? uiCopy("Ẩn bộ lọc") : uiCopy("Lọc công việc")}</Text>
         </Pressable>
       </View>}
-      {taskView === "dependencies" && <ProjectDependencyPanel key={project._id} projectId={project._id} tasks={tasksById} onOpenTask={onOpenRelatedTask} />}
-      {showFilters && taskView !== "dependencies" && (
+      {taskView === "dependencies" && <ProjectDependencyPanel key={project._id} projectId={project._id} canCaptureBaseline={canCreateTask(project)} tasks={tasksById} onOpenTask={onOpenRelatedTask} />}
+      {taskView === "workload" && <ProjectWorkloadPanel key={project._id} project={project} tasks={tasks} members={members} onSaveCapacity={onSaveWorkloadCapacity} />}
+      {showFilters && showTaskList && (
         <View style={styles.wrap}>
           {projectWorkFilters.map(([filter, label]) => (
             <Pressable key={filter} accessibilityRole="radio" accessibilityState={{ checked: filter === workFilter }}
               onPress={() => onFilterChange(filter)} style={[styles.scopeChip, filter === workFilter && styles.activeScopeChip]}>
-              <Text style={[styles.scopeChipText, filter === workFilter && styles.activeScopeChipText]}>{label}</Text>
+              <Text style={[styles.scopeChipText, filter === workFilter && styles.activeScopeChipText]}>{uiCopy(label)}</Text>
             </Pressable>
           ))}
         </View>
       )}
       {taskView === "board" && (
         <ProjectTaskBoard tasks={shown} tasksById={tasksById} project={project} members={members}
-          currentUserId={currentUserId} onChangeStatus={onChangeStatus} onEditTask={onEditTask} onDeleteTask={onDeleteTask} />
+          currentUserId={currentUserId} onChangeStatus={onChangeStatus} onEditTask={onEditTask} onOpenRelatedTask={onOpenRelatedTask} onDeleteTask={onDeleteTask} />
       )}
       {taskView === "people" && !visibleGroups.length && (
         <View style={styles.emptyCard}>
-          <Text style={styles.strong}>{tasks.length ? "Không có công việc phù hợp" : "Chưa có công việc"}</Text>
+          <Text style={styles.strong}>{tasks.length ? uiCopy("Không có công việc phù hợp") : uiCopy("Chưa có công việc")}</Text>
         </View>
       )}
       {taskView === "people" && visibleGroups.map((group) => (
@@ -171,6 +182,7 @@ function ProjectTasksTab({
           onTaskLayout={onTaskLayout}
           onChangeStatus={onChangeStatus}
           onEditTask={onEditTask}
+          onOpenRelatedTask={onOpenRelatedTask}
           onDeleteTask={onDeleteTask}
         />
       ))}
@@ -184,6 +196,7 @@ function ProjectTasksTab({
         editTask={editor.editTask}
         title={editor.title}
         description={editor.description}
+        estimate={editor.estimate}
         startsAt={editor.startsAt}
         dueAt={editor.dueAt}
         assigneeId={editor.assigneeId}
@@ -193,6 +206,7 @@ function ProjectTasksTab({
         currentUserId={currentUserId}
         onTitleChange={onTaskTitleChange}
         onDescriptionChange={onTaskDescriptionChange}
+        onEstimateChange={onTaskEstimateChange}
         onStartsAtChange={onTaskStartsAtChange}
         onDueAtChange={onTaskDueAtChange}
         onAssigneeChange={onTaskAssigneeChange}

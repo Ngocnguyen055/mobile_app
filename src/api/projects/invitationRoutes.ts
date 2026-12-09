@@ -18,28 +18,48 @@ function checkRecipient(access: ProjectAccess, recipient: string) {
     throw new HttpError(400, "Người được mời cần tham gia dự án cha trước.");
 }
 
+export function installProjectInvitationLink(app: Express) {
+  app.get("/join/project/:invitationId", (req, res) => {
+    const { invitationId } = req.params;
+    if (!objectId.safeParse(invitationId).success) return res.sendStatus(404);
+    res.set({
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Robots-Tag": "noindex",
+      "Content-Security-Policy": "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    }).type("html").send(`<!doctype html><html lang="vi"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lời mời dự án DayMate</title><main><h1>Lời mời dự án</h1>
+<p>Đăng nhập vào DayMate bằng tài khoản đã được mời để đọc và trả lời trong Thông báo.</p>
+<a href="studentplanner://project-invitations/${invitationId}">Mở trong DayMate</a></main></html>`);
+  });
+}
+
 export function installProjectInvitationRoutes(app: Express) {
   app.get("/projects/:projectId/member-candidates", async (req, res) => {
     const access = await projectAccess(projectId(req), req.userId!);
     requireWritable(access);
-    requirePermission(access, "manageMembers");
-    const query = z.string().trim().min(2).max(120).parse(req.query.q);
-    const pending = await ProjectInvitation.distinct("recipient", { project: access.project._id, ...valid() });
+    const child = Boolean(access.project.parentProject);
+    requirePermission(access, child ? "manageMembers" : "inviteMembers");
+    const query = z.string().trim().min(child ? 0 : 2).max(120).parse(req.query.q ?? "");
+    const pending = child ? [] : await ProjectInvitation.distinct("recipient", { project: access.project._id, ...valid() });
     const pattern = new RegExp(quoteRegex(query), "i");
     const users = await User.find({
       _id: {
         $nin: [...projectMemberIds(access.project), ...pending],
         ...(access.project.parentProject && { $in: projectMemberIds(access.root) }),
       },
-      $or: [{ email: pattern }, { name: pattern }],
-    }).select("name email").sort({ name: 1, _id: 1 }).limit(12).lean();
+      ...(query && { $or: [{ email: pattern }, { name: pattern }] }),
+    }).select("name email").sort({ name: 1, _id: 1 }).limit(child ? 200 : 12).lean();
     res.json(users);
   });
 
   app.get(path, async (req, res) => {
     const access = await projectAccess(projectId(req), req.userId!);
-    requirePermission(access, "manageMembers");
-    const rows = await ProjectInvitation.find({ project: access.project._id, ...valid() })
+    requirePermission(access, access.project.parentProject ? "manageMembers" : "inviteMembers");
+    const rows = await ProjectInvitation.find({
+      project: access.project._id, ...valid(), ...(!access.permissions.manageMembers && { invitedBy: req.userId }),
+    })
       .select("recipient expiresAt role").populate("recipient", "name email").sort({ createdAt: -1 }).lean();
     res.json(rows.filter((row) => row.recipient));
   });
@@ -50,7 +70,9 @@ export function installProjectInvitationRoutes(app: Express) {
     const invite = await transaction(async (session) => {
       const access = await projectAccess(projectId(req), inviter, session);
       requireWritable(access);
-      requirePermission(access, "manageMembers");
+      requirePermission(access, access.project.parentProject ? "manageMembers" : "inviteMembers");
+      if (access.project.parentProject)
+        throw new HttpError(409, "Hãy thêm thành viên từ danh sách của dự án tổng.");
       checkRecipient(access, userId);
       await memberUser({ userId }, session);
       await touchScope(access, session);
@@ -66,34 +88,53 @@ export function installProjectInvitationRoutes(app: Express) {
     return res.status(201).json({ _id: invite.id, expiresAt: invite.expiresAt });
   });
 
-  // Older releases display the server's upgrade message instead of adding a member directly.
-  app.post("/projects/:projectId/members", async (req) => {
-    const access = await projectAccess(projectId(req), req.userId!);
-    requireWritable(access);
-    requirePermission(access, "manageMembers");
-    throw new HttpError(409, "Hãy cập nhật DayMate để gửi lời mời tham gia dự án.");
+  app.post("/projects/:projectId/members", async (req, res) => {
+    const { userIds } = z.object({ userIds: z.array(objectId.transform((id) => id.toLowerCase())).min(1).max(200) }).strict().parse(req.body);
+    const actorId = req.userId!;
+    const added = await transaction(async (session) => {
+      const access = await projectAccess(projectId(req), actorId, session);
+      requireWritable(access);
+      requirePermission(access, "manageMembers");
+      if (!access.project.parentProject)
+        throw new HttpError(409, "Hãy gửi lời mời để thêm thành viên vào dự án này.");
+      const eligible = new Set(projectMemberIds(access.root));
+      if (userIds.some((id) => !eligible.has(id)))
+        throw new HttpError(400, "Chỉ có thể thêm thành viên thuộc dự án tổng.");
+      const current = new Set(projectMemberIds(access.project));
+      const recipients = [...new Set(userIds)].filter((id) => !current.has(id));
+      if (!recipients.length) return 0;
+      await touchScope(access, session, true);
+      for (const recipient of recipients) {
+        await setMember(access.project, recipient, recipient === String(access.root.owner) ? "DIRECTOR" : "EMPLOYEE", session);
+        await ProjectInvitation.deleteOne({ project: access.project._id, recipient }, { session });
+      }
+      await emitNotification({
+        actorId,
+        recipientIds: recipients,
+        projectId: access.project.id,
+        type: "project_member_added",
+        title: `Bạn đã được thêm vào ${access.project.name}`,
+        session,
+      });
+      return recipients.length;
+    });
+    res.json({ added });
   });
 
   app.delete(`${path}/:invitationId`, async (req, res) => {
     const id = objectId.parse(req.params.invitationId);
     await transaction(async (session) => {
       const access = await projectAccess(projectId(req), req.userId!, session);
-      requirePermission(access, "manageMembers");
-      await ProjectInvitation.deleteOne({ _id: id, project: access.project._id }, { session });
+      requirePermission(access, access.project.parentProject ? "manageMembers" : "inviteMembers");
+      await ProjectInvitation.deleteOne({
+        _id: id, project: access.project._id, ...(!access.permissions.manageMembers && { invitedBy: req.userId }),
+      }, { session });
     });
     res.json({ ok: true });
   });
 
   app.get("/project-invitations", async (req, res) => {
-    const rows = await ProjectInvitation.find({ recipient: req.userId, ...valid() })
-      .select("project invitedBy expiresAt role")
-      .populate<{ project: { _id: string; name: string; kind: string; parentProject: string | null; archived: boolean } | null }>({
-        path: "project", select: "name kind parentProject archived", match: { deletedAt: null },
-      })
-      .populate("invitedBy", "name").sort({ createdAt: -1 }).lean();
-    const parentIds = rows.flatMap(({ project }) => project?.parentProject ? [project.parentProject] : []);
-    const hiddenParents = new Set((await Project.find({ _id: { $in: parentIds }, deletedAt: { $ne: null } }).distinct("_id")).map(String));
-    res.json(rows.filter((row) => row.project && !row.project.archived && !hiddenParents.has(String(row.project.parentProject))));
+    res.json(await readProjectInvitations(req.userId!));
   });
 
   app.post("/project-invitations/:invitationId/respond", async (req, res) => {
@@ -109,7 +150,7 @@ export function installProjectInvitationRoutes(app: Express) {
       const invite = await ProjectInvitation.findOne(selector).session(session);
       if (!invite) throw new HttpError(404, "Lời mời đã hết hạn hoặc đã được xử lý.");
       const access = await projectAccess(String(invite.project), String(invite.invitedBy), session);
-      requirePermission(access, "manageMembers");
+      requirePermission(access, access.project.parentProject ? "manageMembers" : "inviteMembers");
       requireWritable(access);
       await touchScope(access, session, true);
       checkRecipient(access, recipient);
@@ -128,4 +169,16 @@ export function installProjectInvitationRoutes(app: Express) {
     });
     res.json({ ok: true, projectId: joined });
   });
+}
+
+export async function readProjectInvitations(userId: string) {
+  const rows = await ProjectInvitation.find({ recipient: userId, ...valid() })
+    .select("project invitedBy expiresAt role")
+    .populate<{ project: { _id: string; name: string; kind: string; parentProject: string | null; archived: boolean } | null }>({
+      path: "project", select: "name kind parentProject archived", match: { deletedAt: null },
+    })
+    .populate("invitedBy", "name").sort({ createdAt: -1 }).lean();
+  const parentIds = rows.flatMap(({ project }) => project?.parentProject ? [project.parentProject] : []);
+  const hiddenParents = new Set((await Project.find({ _id: { $in: parentIds }, deletedAt: { $ne: null } }).distinct("_id")).map(String));
+  return rows.filter((row) => row.project && !row.project.archived && !hiddenParents.has(String(row.project.parentProject)));
 }

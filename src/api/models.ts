@@ -1,6 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 import { randomUUID } from "node:crypto";
-import { taskDependencyTypes } from "../shared/taskDependencyProgress.ts";
+import { taskDependencyTypes, taskWorkflowStatuses as taskStatuses } from "../shared/taskDependencyProgress.ts";
 
 const userSchema = new Schema(
   {
@@ -16,6 +16,8 @@ const projectSchema = new Schema(
     description: { type: String, default: "" },
     owner: { type: Schema.Types.ObjectId, ref: "User", required: true },
     members: [{ type: Schema.Types.ObjectId, ref: "User" }],
+    reviewRequired: { type: Boolean, default: false },
+    allowCrossProjectLinks: { type: Boolean, default: false },
     kind: {
       type: String,
       enum: ["independent", "hierarchical"],
@@ -32,6 +34,7 @@ const projectSchema = new Schema(
     version: { type: Number, default: 1 },
     plannedHours: { type: Number, default: 0 },
     actualHours: { type: Number, default: 0 },
+    workloadCapacity: { type: Map, of: Number },
     plannedBudget: { type: Number, default: 0 },
     spentBudget: { type: Number, default: 0 },
     currency: { type: String, default: "VND" },
@@ -48,6 +51,17 @@ const projectMemberSchema = new Schema(
   {
     project: { type: Schema.Types.ObjectId, ref: "Project", required: true },
     user: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    permissionOverrides: {
+      manageTasks: Boolean,
+      moderate: Boolean,
+      manageResources: Boolean,
+      inviteMembers: Boolean,
+      leaveProject: Boolean,
+      deleteEvents: Boolean,
+      manageChannels: Boolean,
+      pinMessages: Boolean,
+      manageWorkload: Boolean,
+    },
     role: {
       type: String,
       enum: ["OWNER", "MEMBER", "DIRECTOR", "MANAGER", "EMPLOYEE"],
@@ -80,7 +94,7 @@ const chatGroupSchema = new Schema(
 );
 chatGroupSchema.index({ groupId: 1 }, { unique: true });
 chatGroupSchema.index({ project: 1, deletedAt: 1, createdAt: 1 });
-export const taskStatuses = ["todo", "doing", "done"] as const;
+export { taskWorkflowStatuses as taskStatuses } from "../shared/taskDependencyProgress.ts";
 export type TaskStatus = (typeof taskStatuses)[number];
 
 const taskDependencySchema = new Schema(
@@ -100,8 +114,11 @@ const taskSchema = new Schema(
     assignee: { type: Schema.Types.ObjectId, ref: "User" },
     startsAt: Date,
     dueAt: Date,
+    estimatedMinutes: Number,
     startedAt: Date,
     completedAt: Date,
+    submission: String,
+    reviewNote: String,
     dependencies: { type: [taskDependencySchema], default: [] },
     status: { type: String, enum: taskStatuses, default: "todo" },
     version: { type: Number, default: 1 },
@@ -113,6 +130,18 @@ taskSchema.pre("validate", function () {
     this.invalidate("startsAt", "task start must be before due date");
 });
 const scheduleWindowSchema = new Schema({ startsAt: Date, dueAt: Date }, { _id: false });
+const scheduleBaselineTaskSchema = new Schema({
+  taskId: { type: Schema.Types.ObjectId, required: true },
+  title: { type: String, required: true },
+  startsAt: Date,
+  dueAt: Date,
+}, { _id: false });
+const scheduleBaselineSchema = new Schema({
+  _id: { type: Schema.Types.ObjectId, ref: "Project", required: true },
+  capturedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  capturedAt: { type: Date, required: true },
+  tasks: { type: [scheduleBaselineTaskSchema], required: true },
+});
 const scheduleRevisionTaskSchema = new Schema({
   taskId: { type: Schema.Types.ObjectId, required: true },
   title: { type: String, required: true },
@@ -145,6 +174,7 @@ const eventSchema = new Schema(
     startsAt: { type: Date, required: true },
     endsAt: { type: Date, required: true },
     note: { type: String, default: "" },
+    location: String,
     allDay: { type: Boolean, default: false },
     kind: { type: String, enum: ["event", "project_deadline"] },
     reminderOffsets: {
@@ -321,9 +351,31 @@ export const ProjectMember = mongoose.model(
 );
 export const ChatGroupRecord = mongoose.model("ChatGroup", chatGroupSchema);
 export const Task = mongoose.model("Task", taskSchema);
+const crossProjectLinkSchema = new Schema({
+  sourceProject: { type: Schema.Types.ObjectId, ref: "Project", required: true },
+  sourceTask: { type: Schema.Types.ObjectId, ref: "Task", required: true },
+  targetProject: { type: Schema.Types.ObjectId, ref: "Project", required: true },
+  targetTask: { type: Schema.Types.ObjectId, ref: "Task", required: true },
+}, { timestamps: true, collection: "cross_project_task_links" });
+crossProjectLinkSchema.index({ targetTask: 1, sourceTask: 1 }, { unique: true });
+crossProjectLinkSchema.index({ sourceTask: 1 });
+export const CrossProjectLink = mongoose.model("CrossProjectLink", crossProjectLinkSchema);
 export const ScheduleRevision = mongoose.model("ScheduleRevision", scheduleRevisionSchema);
+export const ScheduleBaseline = mongoose.model("ScheduleBaseline", scheduleBaselineSchema);
 export const Event = mongoose.model("Event", eventSchema);
 export const ProjectInvitation = mongoose.model("ProjectInvitation", projectInvitationSchema);
+const chatThreadReplySchema = new Schema({
+  project: { type: Schema.Types.ObjectId, ref: "Project", required: true },
+  groupId: { type: String, required: true },
+  messageId: { type: String, required: true },
+  sender: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  author: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  body: { type: String, required: true, maxlength: 3000 },
+  clientId: { type: String, required: true },
+  createdAt: { type: Date, default: Date.now },
+}, { collection: "chat_thread_replies" });
+chatThreadReplySchema.index({ project: 1, groupId: 1, messageId: 1, sender: 1, author: 1, clientId: 1 }, { unique: true });
+export const ChatThreadReply = mongoose.model("ChatThreadReply", chatThreadReplySchema);
 export const ChatChannelPin = mongoose.model("ChatChannelPin", chatPinSchema);
 export const Discussion = mongoose.model("Discussion", discussionSchema);
 export const Document = mongoose.model("Document", documentSchema);

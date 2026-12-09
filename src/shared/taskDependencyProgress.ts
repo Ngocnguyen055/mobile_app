@@ -1,7 +1,21 @@
 export const taskDependencyTypes = ["FS", "SS", "FF", "SF"] as const;
 export const taskDependencyBlockedCode = "TASK_DEPENDENCY_BLOCKED";
 export type TaskDependencyType = (typeof taskDependencyTypes)[number];
-export type TaskWorkflowStatus = "todo" | "doing" | "done";
+export const taskWorkflowStatuses = ["todo", "doing", "review", "changes", "done"] as const;
+export type TaskWorkflowStatus = (typeof taskWorkflowStatuses)[number];
+
+export function nextTaskStatuses(
+  status: TaskWorkflowStatus,
+  reviewRequired: boolean,
+  canReview: boolean,
+): readonly TaskWorkflowStatus[] {
+  if (status === "review") return canReview ? ["changes", "done"] : [];
+  if (status === "changes") return ["doing"];
+  if (!reviewRequired) return ["todo", "doing", "done"].filter((next) => next !== status) as TaskWorkflowStatus[];
+  if (status === "todo") return ["doing"];
+  if (status === "doing") return ["review"];
+  return canReview ? ["changes"] : [];
+}
 export type TaskDependency = {
   predecessorId: string;
   type: TaskDependencyType;
@@ -75,7 +89,7 @@ export function taskProgressBlocks(
       continue;
     }
 
-    const reached = predecessor.status === "done" || (source === "start" && predecessor.status === "doing");
+    const reached = predecessor.status === "done" || (source === "start" && predecessor.status !== "todo");
     const planned = predecessor[plannedMilestoneFields[source]];
     const actual = source === "start" ? predecessor.startedAt : predecessor.completedAt;
     if (reached && lagMinutes <= 0) continue;

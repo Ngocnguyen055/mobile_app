@@ -6,7 +6,6 @@ export const commonStyles = StyleSheet.create({
     backgroundColor: colors.surfaceMuted,
     borderRadius: 10,
   },
-  scopeRow: { flexDirection: "row", alignItems: "center", gap: 7 },
   scopeChip: {
     minHeight: spacing.control,
     borderWidth: 1,
@@ -54,7 +53,6 @@ export const commonStyles = StyleSheet.create({
     gap: 8,
   },
   error: { color: colors.dangerDark, flex: 1 },
-  errorClose: { color: colors.danger, fontWeight: "800" },
   input: {
     minHeight: 48,
     borderWidth: 1,
@@ -168,7 +166,6 @@ export const commonStyles = StyleSheet.create({
     margin: 2,
   },
   chipText: { color: colors.text },
-  activeTab: { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder },
   activeTabText: { color: colors.primaryDark, fontWeight: "800" },
   bar: {
     height: 10,
@@ -188,17 +185,6 @@ export const commonStyles = StyleSheet.create({
     padding: 10,
   },
   memberText: { flex: 1 },
-  refreshChatButton: { paddingHorizontal: 8, paddingVertical: 8 },
-  refreshChatText: { color: colors.primary, fontWeight: "800", fontSize: 12 },
-  longPressHint: {
-    color: colors.textSoft,
-    fontSize: 11,
-    textAlign: "center",
-    marginTop: 2,
-  },
-  presenceDot: { width: 11, height: 11, borderRadius: 6 },
-  presenceOnline: { backgroundColor: "#22c55e" },
-  presenceOffline: { backgroundColor: "#94a3b8" },
   emptyCard: {
     padding: 20,
     alignItems: "center",
@@ -208,7 +194,6 @@ export const commonStyles = StyleSheet.create({
     borderRadius: radius.card,
     gap: 6,
   },
-  activeNavItem: { backgroundColor: "#FAFAFF" },
   topCreateButton: {
     minHeight: 48,
     borderRadius: 15,
@@ -231,19 +216,9 @@ export const commonStyles = StyleSheet.create({
     lineHeight: 23,
   },
   topCreateText: { color: "#FFFFFF", fontSize: 15, fontWeight: "900" },
-  eyebrow: {
-    color: "#D9DCFF",
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 1.15,
-  },
-  textButton: { paddingHorizontal: 8, paddingVertical: 7 },
-  textButtonLabel: { color: colors.primary, fontWeight: "800", fontSize: 12 },
   cardPressed: { transform: [{ scale: 0.99 }], opacity: 0.9 },
-  cardArrow: { color: colors.primary, fontSize: 28, fontWeight: "400" },
   archivedPill: { backgroundColor: colors.surfaceMuted },
   archivedPillText: { color: colors.textSoft },
-  emptyIcon: { color: colors.primary, fontSize: 30 },
   modalOverlay: {
     flex: 1,
     justifyContent: "flex-end",
@@ -301,10 +276,4 @@ export const commonStyles = StyleSheet.create({
     marginTop: 5,
     ...cardShadow,
   },
-  sectionEyebrow: {
-    color: colors.primary,
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1.15,
-  }
 });

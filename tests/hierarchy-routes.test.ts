@@ -138,58 +138,30 @@ afterEach(async () => {
 });
 
 describe("project hierarchy mutations", () => {
-  it("reports when a member is already in the project", async () => {
-    vi.spyOn(User, "findOne").mockReturnValue(
-      query(
-        new User({
-          _id: manager,
-          name: "Manager",
-          email: "manager@example.test",
-          passwordHash: "hash",
-        }),
-      ) as unknown as ReturnType<typeof User.findOne>,
+  it("assigns selected root members once and skips current members", async () => {
+    vi.spyOn(ProjectInvitation, "deleteOne").mockResolvedValue({ acknowledged: true, deletedCount: 0 });
+    const response = await patch(`/projects/${childId}/members`, { userIds: [manager, employee, employee] }, "POST");
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ added: 1 });
+    expect(ProjectMember.updateOne).toHaveBeenCalledTimes(1);
+    expect(ProjectMember.updateOne).toHaveBeenCalledWith(
+      { project: current.project._id, user: employee }, { $set: { role: "EMPLOYEE" } }, { upsert: true, session },
     );
-
-    const response = await patch(
-      `/projects/${childId}/invitations`,
-      { userId: manager },
-      "POST",
-    );
-
-    expect(response.status).toBe(409);
-    await expect(response.json()).resolves.toEqual({
-      error: "Người này đã là thành viên dự án.",
-    });
+    expect(notifications.emitNotification).toHaveBeenCalledWith(expect.objectContaining({ recipientIds: [employee] }));
+  });
+  it("a manager cannot add a member to a child", async () => {
+    current.role = "MANAGER";
+    current.permissions = accessModule.permissionsForProject("hierarchical", true, "MANAGER");
+    const response = await patch(`/projects/${childId}/members`, { userIds: [employee] }, "POST");
+    expect(response.status).toBe(403);
     expect(ProjectMember.updateOne).not.toHaveBeenCalled();
   });
-
-  it("manager cannot invite someone outside root membership to a child", async () => {
-    current.role = "MANAGER";
-    current.permissions = accessModule.permissionsForProject(
-      "hierarchical",
-      true,
-      "MANAGER",
-    );
-    vi.spyOn(User, "findOne").mockReturnValue(
-      query(
-        new User({
-          _id: outsider,
-          name: "Out",
-          email: "out@example.test",
-          passwordHash: "hash",
-        }),
-      ) as unknown as ReturnType<typeof User.findOne>,
-    );
-    const response = await patch(
-      `/projects/${childId}/invitations`,
-      { userId: outsider },
-      "POST",
-    );
+  it("rejects an entire batch containing someone outside the root", async () => {
+    const response = await patch(`/projects/${childId}/members`, { userIds: [employee, outsider] }, "POST");
     expect(response.status).toBe(400);
     expect(ProjectMember.updateOne).not.toHaveBeenCalled();
   });
-  it("lets the director appoint a member of the child as its manager", async () => {
-    current.project.members.push(new mongoose.Types.ObjectId(employee));
+  it("lets the director appoint a root member directly as child manager", async () => {
     const response = await patch(
       `/projects/${childId}/manager`,
       { userId: employee, version: 4 },
@@ -306,6 +278,11 @@ describe("project hierarchy mutations", () => {
       { project: current.project._id, user: manager },
       { session },
     );
+    expect(Project.updateOne).toHaveBeenCalledWith(
+      { _id: current.project._id },
+      { $pull: { members: manager }, $unset: { [`workloadCapacity.${manager}`]: 1 } },
+      { session },
+    );
     expect(Task.updateMany).toHaveBeenCalledWith(
       { project: current.project._id, assignee: manager },
       { $set: { assignee: employee }, $inc: { version: 1 } },
@@ -419,8 +396,8 @@ describe("project hierarchy mutations", () => {
         _id: "200000000000000000000003",
         accessible: false,
         managerId: employee,
-        memberCount: 2,
-        progress: { percent: 0, overdue: 1 },
+        memberCount: 0,
+        progress: { percent: 0, overdue: 0 },
       },
     ]);
   });

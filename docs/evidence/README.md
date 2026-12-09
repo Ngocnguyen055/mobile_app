@@ -1,10 +1,8 @@
 # Bằng chứng kiểm thử
 
-Thư mục này chỉ giữ bằng chứng của ứng dụng Mobile hiện tại. Log cũ thuộc repository DS01/signaling/relay đã được loại bỏ để không dùng nhầm trong báo cáo.
+Mỗi tệp ghi lại kết quả của phiên bản DayMate tại ngày trong tên tệp. Ví dụ, các ảnh lịch tháng 9/2026 phản ánh giao diện của lần chụp đó.
 
-## Ảnh đã có
-
-- `mobile-cleanup-2026-11-01.txt`: typecheck, lint, 82 test, Android JavaScript export, Gradle debug APK và audit dependency sau khi tách Mobile-only; chưa chứng minh cài/chạy emulator hoặc Atlas.
+## Ảnh kiểm thử đã có
 
 - `mobile-login-2026-09-27.png`: development build mở trên Android emulator tới màn hình đăng nhập.
 - `calendar-event-create-modal-2026-09-28.png`: modal tạo sự kiện gần toàn màn hình.
@@ -30,6 +28,6 @@ Thư mục này chỉ giữ bằng chứng của ứng dụng Mobile hiện tạ
 - Export JavaScript không được ghi thành build/cài APK thành công.
 - Test mock không được ghi thành Atlas/transaction thật.
 - Chat offline cần ảnh/log của hai tài khoản trên hai thiết bị/emulator.
-- Google Calendar chỉ là hướng phát triển; không cần và không được tạo bằng chứng giả cho tính năng chưa có.
+- Khi kiểm tra Google Calendar, ghi lại quyền đã cấp, chiều đồng bộ và thời điểm mục xuất hiện trên hai lịch. Với cuộc gọi nhóm, ghi thiết bị, môi trường LiveKit và thao tác đã thử.
 
 Các bằng chứng còn thiếu được liệt kê trong [test-plan.md](../test-plan.md) và [demo-script.md](../demo-script.md).

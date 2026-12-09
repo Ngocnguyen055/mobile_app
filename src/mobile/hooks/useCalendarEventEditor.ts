@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 import { useEffect, useRef, useState } from "react";
 import type { ReminderOffset } from "../services/local.ts";
 import type { CalendarEvent, CalendarEventKind } from "../types/api.ts";
@@ -40,6 +41,7 @@ export function useCalendarEventEditor({
   const [endsAt, setEndsAt] = useState("");
   const [allDay, setAllDay] = useState(false);
   const [note, setNote] = useState("");
+  const [location, setLocation] = useState("");
   const [kind, setKindValue] = useState<CalendarEventKind>("event");
   const submitting = useRef(false);
   const setKind = (value: CalendarEventKind) => {
@@ -63,6 +65,7 @@ export function useCalendarEventEditor({
     setEndsAt("");
     setAllDay(false);
     setNote("");
+    setLocation("");
     setKindValue("event");
     setEventOffsets(defaultReminderOffsets);
     setEditorError("");
@@ -79,6 +82,7 @@ export function useCalendarEventEditor({
     setEndsAt(toViDateTimeInput(end));
     setAllDay(false);
     setNote("");
+    setLocation("");
     setKindValue("event");
     setEventOffsets(defaultReminderOffsets.slice(0, 1));
     setEditorError("");
@@ -93,6 +97,7 @@ export function useCalendarEventEditor({
     setEndsAt(toViDateTimeInput(event.endsAt));
     setAllDay(!!event.allDay);
     setNote(event.note ?? "");
+    setLocation(event.location ?? "");
     setKindValue(event.kind ?? "event");
     setEventOffsets((event.reminderOffsets ?? []) as ReminderOffset[]);
     setEditorError("");
@@ -120,7 +125,7 @@ export function useCalendarEventEditor({
     submitting.current = true;
     try {
       if (readOnly || !canManageEvents)
-        throw new Error("Lịch dự án này chỉ được xem.");
+        throw new Error(uiCopy("Lịch dự án này chỉ được xem."));
       setEditorError("");
       let start = parseViDateTime(startsAt);
       let end = kind === "project_deadline" ? new Date(+start + 1) : parseViDateTime(endsAt);
@@ -131,10 +136,11 @@ export function useCalendarEventEditor({
           end = new Date(start.getTime() + 86400000);
       }
       if (!title.trim())
-        throw new Error("Nội dung sự kiện không được để trống.");
+        throw new Error(uiCopy("Nội dung sự kiện không được để trống."));
       if (end <= start)
-        throw new Error("Thời gian kết thúc phải sau thời gian bắt đầu.");
+        throw new Error(uiCopy("Thời gian kết thúc phải sau thời gian bắt đầu."));
       setSaving(true);
+      const place = kind === "event" ? location.trim() : "";
       await onSaveEvent(editing, {
         title: title.trim(),
         startsAt: start.toISOString(),
@@ -143,6 +149,7 @@ export function useCalendarEventEditor({
         reminderOffsets: eventOffsets,
         kind,
         note: note.trim(),
+        ...(place !== (editing?.location ?? "") && { location: place }),
         projectId: fixedProjectId || null,
       });
       setSelectedDay(start);
@@ -166,6 +173,8 @@ export function useCalendarEventEditor({
     setKind,
     note,
     setNote,
+    location,
+    setLocation,
     editorVisible,
     title,
     setTitle,

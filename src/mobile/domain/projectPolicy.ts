@@ -9,9 +9,9 @@ import type {
 export const roleLabels: Record<ProjectRole, string> = {
   OWNER: "Chủ dự án",
   MEMBER: "Thành viên",
-  DIRECTOR: "Giám đốc",
-  MANAGER: "Trưởng phòng",
-  EMPLOYEE: "Nhân viên",
+  DIRECTOR: "Chủ dự án tổng",
+  MANAGER: "Người phụ trách",
+  EMPLOYEE: "Thành viên",
 };
 const memberNameOrder = new Intl.Collator("vi", {
   sensitivity: "base",
@@ -107,7 +107,9 @@ export function effectiveTaskStatus(
     : task.status;
 }
 export const taskStatusLabels = {
-  todo: "Chưa làm",
+  todo: "Cần làm",
+  review: "Chờ duyệt",
+  changes: "Cần sửa",
   doing: "Đang làm",
   done: "Hoàn thành",
   overdue: "Quá hạn",

@@ -1,14 +1,17 @@
 import type { TaskDependency, TaskWorkflowStatus } from "../../shared/taskDependencyProgress.ts";
 export type { TaskDependency } from "../../shared/taskDependencyProgress.ts";
 
-export type ProjectRole =
-  "OWNER" | "MEMBER" | "DIRECTOR" | "MANAGER" | "EMPLOYEE";
+import type { MemberPermissions } from "../../shared/memberPermissions.ts";
+import type { ProjectRole } from "../../shared/memberPermissions.ts";
+export type { MemberPermissions, ProjectRole } from "../../shared/memberPermissions.ts";
 export type User = {
   _id: string;
   id?: string;
   name: string;
   email: string;
   role?: ProjectRole;
+  adjustablePermissions?: MemberPermissions;
+  permissionOverrides?: Partial<MemberPermissions>;
 };
 export type ChatContact = {
   id: string;
@@ -50,9 +53,12 @@ export type Project = {
   members: (User | string)[];
   plannedHours: number;
   actualHours: number;
+  workloadCapacity?: Record<string, number>;
   plannedBudget: number;
   spentBudget: number;
   chatGroupId?: string;
+  reviewRequired?: boolean;
+  allowCrossProjectLinks?: boolean;
   kind: "independent" | "hierarchical";
   manager?: string | null;
   parentProject: string | null;
@@ -62,7 +68,7 @@ export type Project = {
   myRole: ProjectRole;
   version: number;
   archived: boolean;
-  permissions: {
+  permissions: Partial<MemberPermissions> & {
     manageMembers: boolean;
     manageTasks: boolean;
     manageProject: boolean;
@@ -82,8 +88,11 @@ export type Task = {
   assignee?: User | string;
   startsAt?: string | null;
   dueAt?: string | null;
+  estimatedMinutes?: number | null;
   startedAt?: string | null;
   completedAt?: string | null;
+  submission?: string;
+  reviewNote?: string;
   dependencies?: TaskDependency[];
   status: TaskWorkflowStatus;
   version: number;
@@ -97,6 +106,7 @@ export type CalendarEvent = {
   startsAt: string;
   endsAt: string;
   note: string;
+  location?: string | null;
   allDay: boolean;
   reminderOffsets: number[];
   kind?: CalendarEventKind;

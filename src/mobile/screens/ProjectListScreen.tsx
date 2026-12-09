@@ -1,3 +1,4 @@
+import { useLanguage, useUiCopy } from "../services/language.ts";
 import { memo, useState } from "react";
 import {
   Pressable,
@@ -17,6 +18,7 @@ import FeedNotice from "../components/ui/FeedNotice.tsx";
 import EmptyState from "../components/ui/EmptyState.tsx";
 import Icon from "../components/ui/Icon.tsx";
 import IconButton from "../components/ui/IconButton.tsx";
+import { CardGrid } from "../components/ui/Dashboard.tsx";
 import ProjectInvitations from "../components/projects/ProjectInvitations.tsx";
 import ProjectTrash from "../components/projects/ProjectTrash.tsx";
 import ProjectCover, { ProjectStamp } from "../components/projects/ProjectCover.tsx";
@@ -73,8 +75,8 @@ const ownershipOptions: ReadonlyArray<{
   ];
 
 const projectKinds = [
-  { value: "independent", label: "Độc lập", icon: "bookmark", tone: "plum" },
-  { value: "hierarchical", label: "Phân cấp", icon: "layers", tone: "leaf" },
+  { value: "independent", label: "Dự án", icon: "bookmark", tone: "plum" },
+  { value: "hierarchical", label: "Nhóm dự án", icon: "layers", tone: "leaf" },
 ] as const;
 
 function OwnerDetails({
@@ -84,15 +86,15 @@ function OwnerDetails({
   project: Project;
   currentUserId: string;
 }) {
+  const uiCopy = useUiCopy();
   if (project.owner === currentUserId) return null;
   const owner = projectOwnerDetails(project);
   return (
     <View style={styles.projectOwnerBlock}>
-      <Text numberOfLines={1} style={styles.projectOwnerName}>
-        Chủ dự án: {owner?.name || "Không xác định"}
+      <Text numberOfLines={1} style={styles.projectOwnerName}>{uiCopy("Chủ dự án:") + " "}{owner?.name || uiCopy("Không xác định")}
       </Text>
       <Text numberOfLines={1} style={styles.projectOwnerEmail}>
-        {owner?.email || "Chưa có email"}
+        {owner?.email || uiCopy("Chưa có email")}
       </Text>
     </View>
   );
@@ -127,6 +129,8 @@ function ProjectListScreen({
   onInvitationsChanged,
   onCreateProject,
 }: ProjectListScreenProps) {
+  const uiCopy = useUiCopy();
+  const { t } = useLanguage();
   const [filterExpanded, setFilterExpanded] = useState(false);
   const rootProjects = projects.filter((project) => !project.parentProject);
   const topLevelProjects = rootProjects.filter((project) => (project.kind || "independent") === kind);
@@ -155,16 +159,16 @@ function ProjectListScreen({
 
   return (
     <>
-      <View accessibilityRole="tablist" accessibilityLabel="Loại dự án" style={styles.projectKindTabs}>
+      <View accessibilityRole="tablist" accessibilityLabel={uiCopy("Loại dự án")} style={styles.projectKindTabs}>
         {projectKinds.map(({ value, label, icon, tone }) => {
           const selected = kind === value;
           const total = rootProjects.filter((project) => (project.kind || "independent") === value).length;
           return (
-            <Pressable key={value} accessibilityRole="tab" accessibilityLabel={label}
+            <Pressable key={value} accessibilityRole="tab" accessibilityLabel={uiCopy(label)}
               accessibilityState={{ selected }} onPress={() => { onKindChange(value); onPageChange(0); }}
               style={({ pressed }) => [styles.projectKindTab, selected && { backgroundColor: tones[tone].paper, borderBottomColor: tones[tone].ink }, pressed && styles.pressed]}>
               <Icon name={icon} size={17} color={selected ? tones[tone].ink : colors.textSoft} />
-              <Text style={[styles.projectKindTabLabel, selected && { color: tones[tone].ink }]}>{label}</Text>
+              <Text style={[styles.projectKindTabLabel, selected && { color: tones[tone].ink }]}>{uiCopy(label)}</Text>
               {status.ready && <Text style={[styles.projectKindCount, selected && { color: tones[tone].ink }]}>{total}</Text>}
             </Pressable>
           );
@@ -172,13 +176,15 @@ function ProjectListScreen({
       </View>
       <ProjectCover kind={kind} style={styles.projectCover}>
         <View style={styles.projectCoverContent}>
-          <Text accessibilityRole="header" style={styles.projectCoverTitle}>{kind === "independent" ? "Dự án độc lập" : "Dự án phân cấp"}</Text>
-          {status.ready && <Text style={styles.projectCoverSummary}>{activeProjects} dự án đang hoạt động</Text>}
+          <Text accessibilityRole="header" style={styles.projectCoverTitle}>{kind === "independent" ? uiCopy("Dự án") : uiCopy("Nhóm dự án")}</Text>
+          {status.ready && <Text style={styles.projectCoverSummary}>
+            {t(`${activeProjects} dự án đang hoạt động`, `${activeProjects} active project${activeProjects === 1 ? "" : "s"}`)}
+          </Text>}
           <Pressable accessibilityRole="button"
             onPress={() => { onProjectKindChange(kind); onOpenCreate(); }}
             style={({ pressed }) => [styles.projectCoverButton, { backgroundColor: tones[appearance.tone].paper }, pressed && styles.pressed]}>
             <Icon name="plus" color={tones[appearance.tone].ink} size={18} />
-            <Text style={[styles.projectCoverButtonLabel, { color: tones[appearance.tone].ink }]}>Tạo dự án</Text>
+            <Text style={[styles.projectCoverButtonLabel, { color: tones[appearance.tone].ink }]}>{uiCopy("Tạo dự án")}</Text>
           </Pressable>
         </View>
       </ProjectCover>
@@ -190,11 +196,11 @@ function ProjectListScreen({
       <View style={styles.projectSearchBox}>
         <Icon name="search" color={colors.primaryDark} size={18} />
         <TextInput
-          accessibilityLabel="Tìm kiếm dự án"
+          accessibilityLabel={uiCopy("Tìm kiếm dự án")}
           autoCapitalize="none"
           autoCorrect={false}
           onChangeText={onSearchChange}
-          placeholder="Tìm dự án..."
+          placeholder={uiCopy("Tìm dự án...")}
           placeholderTextColor={colors.textSoft}
           returnKeyType="search"
           style={styles.projectSearchInput}
@@ -203,7 +209,7 @@ function ProjectListScreen({
         {!!search && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Xóa nội dung tìm kiếm"
+            accessibilityLabel={uiCopy("Xóa nội dung tìm kiếm")}
             hitSlop={8}
             onPress={() => onSearchChange("")}
             style={styles.projectSearchClear}
@@ -216,14 +222,14 @@ function ProjectListScreen({
         <View style={styles.projectFilterDropdown}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Lọc theo quyền sở hữu: ${ownershipLabel}`}
+            accessibilityLabel={uiCopy("Lọc theo quyền sở hữu: {0}", uiCopy(ownershipLabel))}
             accessibilityState={{ expanded: filterExpanded }}
             onPress={() => setFilterExpanded((current) => !current)}
             style={styles.projectFilterButton}
           >
             <Icon name="sliders" size={15} color={colors.textSoft} />
             <Text numberOfLines={1} style={styles.projectFilterButtonText}>
-              {ownershipLabel}
+              {uiCopy(ownershipLabel)}
             </Text>
             <Icon name={filterExpanded ? "chevron-up" : "chevron-down"} size={16} />
           </Pressable>
@@ -251,7 +257,7 @@ function ProjectListScreen({
                         selected && styles.projectFilterOptionTextSelected,
                       ]}
                     >
-                      {option.label}
+                      {uiCopy(option.label)}
                     </Text>
                     {selected && <Text style={styles.projectFilterCheck}>✓</Text>}
                   </Pressable>
@@ -269,14 +275,14 @@ function ProjectListScreen({
         />
       </View>
       <View style={styles.sectionHeadingRow}>
-        <Text accessibilityRole="header" style={styles.projectSectionTitle}>Danh sách dự án</Text>
+        <Text accessibilityRole="header" style={styles.projectSectionTitle}>{uiCopy("Danh sách dự án")}</Text>
         <View style={styles.projectTitleRow}>
           <ProjectTrash onRestored={onRefresh} />
-          <IconButton icon="refresh-cw" label="Làm mới dự án" onPress={onRefresh} busy={status.refreshing} />
+          <IconButton icon="refresh-cw" label={uiCopy("Làm mới dự án")} onPress={onRefresh} busy={status.refreshing} />
         </View>
       </View>
-      <FeedNotice subject="danh sách dự án" status={status} onRetry={onRefresh} />
-      {pagination.items.map((item) => (
+      <FeedNotice subject={uiCopy("danh sách dự án")} status={status} onRetry={onRefresh} />
+      {!!pagination.items.length && <CardGrid columns={3} mobileColumns={1} minCardWidth={248}>{pagination.items.map((item) => (
         <Pressable
           key={item._id}
           accessibilityRole="button"
@@ -289,7 +295,7 @@ function ProjectListScreen({
           <ProjectStamp icon={appearance.icon} tone={appearance.tone} />
           <View style={styles.projectBody}>
             <Text style={styles.projectRowTitle}>{item.name}</Text>
-            <Text style={styles.muted}>{roleLabels[item.myRole]}{item.createdAt ? ` · ${formatViDate(item.createdAt)}` : ""}</Text>
+            <Text style={styles.muted}>{uiCopy(roleLabels[item.myRole])}{item.createdAt ? ` · ${formatViDate(item.createdAt)}` : ""}</Text>
             {!!item.description && (
               <Text numberOfLines={2} style={styles.projectDescription}>
                 {item.description}
@@ -305,22 +311,22 @@ function ProjectListScreen({
                   item.archived && styles.archivedPillText,
                 ]}
               >
-                {item.archived ? "Đã lưu trữ" : "Đang hoạt động"}
+                {item.archived ? uiCopy("Đã lưu trữ") : uiCopy("Đang hoạt động")}
               </Text>
             </View>
           </View>
           <Icon name="chevron-right" size={18} />
         </Pressable>
-      ))}
+      ))}</CardGrid>}
       {status.ready && !topLevelProjects.length && (
-        <EmptyState icon="folder" title="Chưa có dự án" description="Tạo dự án đầu tiên để bắt đầu cộng tác." />
+        <EmptyState icon="folder" title={uiCopy("Chưa có dự án")} description={uiCopy("Tạo dự án đầu tiên để bắt đầu cộng tác.")} />
       )}
       {!!topLevelProjects.length && !filteredProjects.length && (
         <EmptyState
           icon="search"
-          title="Không tìm thấy dự án"
-          description="Thử từ khóa khác hoặc xóa bộ lọc."
-          action={{ label: "Xóa bộ lọc", onPress: () => {
+          title={uiCopy("Không tìm thấy dự án")}
+          description={uiCopy("Thử từ khóa khác hoặc xóa bộ lọc.")}
+          action={{ label: uiCopy("Xóa bộ lọc"), onPress: () => {
             onSearchChange("");
             onOwnershipFilterChange("all");
             onDateFilterChange("all", "");
@@ -330,7 +336,7 @@ function ProjectListScreen({
       {filteredProjects.length > PROJECTS_PER_PAGE && (
         <View style={styles.pagination}>
           <Pressable
-            accessibilityLabel="Trang dự án trước"
+            accessibilityLabel={uiCopy("Trang dự án trước")}
             disabled={pagination.page === 0}
             onPress={() => onPageChange(Math.max(0, pagination.page - 1))}
             style={[
@@ -344,7 +350,7 @@ function ProjectListScreen({
             Trang {pagination.page + 1} / {pagination.pageCount}
           </Text>
           <Pressable
-            accessibilityLabel="Trang dự án tiếp theo"
+            accessibilityLabel={uiCopy("Trang dự án tiếp theo")}
             disabled={pagination.page >= pagination.pageCount - 1}
             onPress={() =>
               onPageChange(

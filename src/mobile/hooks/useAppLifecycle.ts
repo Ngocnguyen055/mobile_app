@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 import { useEffect } from "react";
 
 import type { User } from "../services/api.ts";
@@ -33,7 +34,7 @@ export function useAppLifecycle({
     void chatController
       .initializeChat(user, () => !active)
       .catch((caught) => {
-        if (active) onError(`Lịch sử chat: ${String(caught)}`);
+        if (active) onError(uiCopy("Lịch sử chat: {0}", String(caught)));
       });
     return () => {
       active = false;

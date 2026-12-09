@@ -1,4 +1,5 @@
-import React, { memo, useEffect, useState } from "react";
+import { useUiCopy } from "../../services/language.ts";
+import { memo, useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import type { Project, Task } from "../../services/api.ts";
@@ -19,8 +20,9 @@ type TaskGroupProps = {
   onGroupLayout: (groupKey: string, y: number) => void;
   onBodyLayout: (groupKey: string, y: number) => void;
   onTaskLayout: (taskId: string, y: number) => void;
-  onChangeStatus: (task: Task, status: Task["status"]) => void;
+  onChangeStatus: (task: Task, status: Task["status"], note?: string) => void;
   onEditTask: (task: Task) => void;
+  onOpenRelatedTask: (task: Task) => void;
   onDeleteTask: (task: Task) => void;
 };
 
@@ -37,8 +39,10 @@ function TaskGroup({
   onTaskLayout,
   onChangeStatus,
   onEditTask,
+  onOpenRelatedTask,
   onDeleteTask,
 }: TaskGroupProps) {
+  const uiCopy = useUiCopy();
   const [showAllTasks, setShowAllTasks] = useState(false);
   const containsFocusedTask = group.tasks.some(
     (task) => task._id === focusedTaskId,
@@ -97,12 +101,12 @@ function TaskGroup({
             <Text style={styles.taskGroupName}>{group.name}</Text>
             {group.isCurrentUser && (
               <View style={styles.meBadge}>
-                <Text style={styles.meBadgeText}>BẠN</Text>
+                <Text style={styles.meBadgeText}>{uiCopy("BẠN")}</Text>
               </View>
             )}
           </View>
           <Text style={styles.taskGroupMeta}>
-            {group.tasks.length} công việc
+            {group.tasks.length} {uiCopy("công việc")}
           </Text>
         </View>
         <View style={styles.taskGroupChevron}>
@@ -129,6 +133,7 @@ function TaskGroup({
               onLayout={onTaskLayout}
               onChangeStatus={onChangeStatus}
               onEdit={onEditTask}
+              onOpenRelatedTask={onOpenRelatedTask}
               onDelete={onDeleteTask}
             />
           ))}
@@ -144,8 +149,8 @@ function TaskGroup({
             >
               <Text style={styles.taskGroupMoreText}>
                 {showAllTasks
-                  ? "Thu gọn"
-                  : `Xem thêm ${hiddenTaskCount} task`}
+                  ? uiCopy("Thu gọn")
+                  : uiCopy("Xem thêm {0} task", hiddenTaskCount)}
               </Text>
               <Text style={styles.taskGroupMoreIcon}>
                 {showAllTasks ? "⌃" : "⌄"}

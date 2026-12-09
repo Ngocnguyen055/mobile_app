@@ -76,7 +76,7 @@ export function installProjectChatPinRoutes(app: Express) {
         { $setOnInsert: { record: record._id, pinnedBy: userId } },
         { session, upsert: true },
       );
-    }, "moderate");
+    }, "pinMessages");
     return res.status(204).end();
   });
 
@@ -86,7 +86,7 @@ export function installProjectChatPinRoutes(app: Express) {
     await withWritableProject(projectId(req), userId, async (access, session) => {
       await ensureChannel(access, key.groupId, userId, session);
       await ChatChannelPin.deleteOne(key, { session });
-    }, "moderate");
+    }, "pinMessages");
     return res.status(204).end();
   });
 }

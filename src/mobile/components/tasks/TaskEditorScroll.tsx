@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../services/language.ts";
 import { useRef, useState, type PropsWithChildren } from "react";
 import { ScrollView, View, type GestureResponderEvent } from "react-native";
 
@@ -8,6 +9,7 @@ function clamp(value: number, maximum: number) {
 }
 
 export default function TaskEditorScroll({ children }: PropsWithChildren) {
+  const uiCopy = useUiCopy();
   const scrollView = useRef<ScrollView>(null);
   const drag = useRef<{ pageY: number; thumbTop: number } | null>(null);
   const [viewportHeight, setViewportHeight] = useState(0);
@@ -56,6 +58,7 @@ export default function TaskEditorScroll({ children }: PropsWithChildren) {
         style={styles.taskEditorScrollView}
         contentContainerStyle={styles.taskEditorContent}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         nestedScrollEnabled
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
@@ -71,11 +74,11 @@ export default function TaskEditorScroll({ children }: PropsWithChildren) {
         <View
           accessible
           accessibilityRole="adjustable"
-          accessibilityLabel="Thanh cuộn biểu mẫu công việc"
+          accessibilityLabel={uiCopy("Thanh cuộn biểu mẫu công việc")}
           accessibilityValue={{ min: 0, max: 100, now: Math.round(fraction * 100) }}
           accessibilityActions={[
-            { name: "increment", label: "Cuộn xuống" },
-            { name: "decrement", label: "Cuộn lên" },
+            { name: "increment", label: uiCopy("Cuộn xuống") },
+            { name: "decrement", label: uiCopy("Cuộn lên") },
           ]}
           onAccessibilityAction={({ nativeEvent }) =>
             scrollTo(offset + (nativeEvent.actionName === "increment" ? viewportHeight : -viewportHeight))

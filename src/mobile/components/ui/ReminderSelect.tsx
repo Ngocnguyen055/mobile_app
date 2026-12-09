@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import { useUiCopy } from "../../services/language.ts";
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { ReminderOffset } from "../../services/local.ts";
 import { styles } from "../../styles/reminderSelect.ts";
@@ -22,13 +23,14 @@ type Props = {
 );
 
 export default function ReminderSelect(props: Props) {
-  const { value, disabled = false, label = "Thời điểm thông báo", zeroLabel = "Khi sự kiện bắt đầu" } = props;
+  const uiCopy = useUiCopy();
+  const { value, disabled = false, label = uiCopy("Thời điểm thông báo"), zeroLabel = uiCopy("Khi sự kiện bắt đầu") } = props;
   const [expanded, setExpanded] = useState(false);
   const options: Array<readonly [ReminderOffset | null, string]> = REMINDER_OPTIONS.map(
     ([offset, optionLabel]) =>
-      [offset, offset === 0 ? zeroLabel : optionLabel] as const,
+      [offset, offset === 0 ? zeroLabel : uiCopy(optionLabel)] as const,
   );
-  if (props.allowOff) options.push([null, "Không nhắc"]);
+  if (props.allowOff) options.push([null, uiCopy("Không nhắc")]);
   const selectedLabel =
     options.find(([offset]) => offset === value)?.[1] || zeroLabel;
 

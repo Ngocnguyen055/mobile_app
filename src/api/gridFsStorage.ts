@@ -12,6 +12,13 @@ import type { NextFunction, Request, Response } from "express";
 const bucketName = "uploads";
 const uploadDirectory = join(tmpdir(), "student-planner-uploads");
 
+// Busboy decodes plain multipart filename parameters as Latin-1.
+export function decodeMultipartFilename(filename: string) {
+  if (!/[\u0080-\u00ff]/.test(filename) || /[^\u0000-\u00ff]/.test(filename)) return filename;
+  const decoded = Buffer.from(filename, "latin1").toString("utf8");
+  return decoded.includes("\uFFFD") ? filename : decoded;
+}
+
 const diskStorage = multer.diskStorage({
   destination: (_req, _file, done) => {
     void mkdir(uploadDirectory, { recursive: true }).then(
@@ -19,7 +26,10 @@ const diskStorage = multer.diskStorage({
       (error) => done(error as Error, uploadDirectory),
     );
   },
-  filename: (_req, _file, done) => done(null, randomUUID()),
+  filename: (_req, file, done) => {
+    file.originalname = decodeMultipartFilename(file.originalname);
+    done(null, randomUUID());
+  },
 });
 
 export function temporaryUpload(limits: multer.Options["limits"]) {

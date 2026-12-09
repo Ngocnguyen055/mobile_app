@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../services/language.ts";
 import { Text, View } from "react-native";
 import { taskStatusLabels } from "../../domain/projectPolicy.ts";
 import { styles } from "../../styles/app.ts";
@@ -8,11 +9,12 @@ type Props = {
 };
 
 export default function TaskStatusBadge({ status, showCurrentLabel = false }: Props) {
+  const uiCopy = useUiCopy();
   return (
     <View
       style={[
         styles.taskStatusBadge,
-        status === "doing" && styles.taskStatusDoing,
+        (status === "doing" || status === "review" || status === "changes") && styles.taskStatusDoing,
         status === "done" && styles.taskStatusDone,
         status === "overdue" && styles.taskStatusOverdue,
       ]}
@@ -20,13 +22,13 @@ export default function TaskStatusBadge({ status, showCurrentLabel = false }: Pr
       <Text
         style={[
           styles.taskStatusText,
-          status === "doing" && styles.taskStatusDoingText,
+          (status === "doing" || status === "review" || status === "changes") && styles.taskStatusDoingText,
           status === "done" && styles.taskStatusDoneText,
           status === "overdue" && styles.taskStatusOverdueText,
         ]}
       >
-        {showCurrentLabel ? "Hiện tại · " : ""}
-        {taskStatusLabels[status]}
+        {showCurrentLabel ? uiCopy("Hiện tại · ") : ""}
+        {uiCopy(taskStatusLabels[status])}
       </Text>
     </View>
   );

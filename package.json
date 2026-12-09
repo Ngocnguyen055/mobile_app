@@ -1,5 +1,5 @@
 {
-  "name": "student-planner",
+  "name": "daymate",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -7,8 +7,11 @@
     "src/mobile"
   ],
   "scripts": {
-    "dev:api": "npm run dev -w @student-planner/api",
-    "dev:mobile": "npm run start -w @student-planner/mobile",
+    "dev:api": "npm run dev -w @daymate/api",
+    "dev:calls": "node scripts/run-local-calls.mjs",
+    "dev:ai": "node scripts/run-local-ai.mjs",
+    "predev:mobile": "node scripts/forward-calendar-callback.mjs --optional",
+    "dev:mobile": "npm run start -w @daymate/mobile",
     "typecheck": "tsc --noEmit -p src/api && tsc --noEmit -p src/mobile && tsc --noEmit -p scripts",
     "test": "vitest run",
     "test:calendar-api": "tsx scripts/verify-calendar.ts",
@@ -18,8 +21,10 @@
     "seed": "tsx scripts/seed.ts",
     "seed:demo": "tsx scripts/seed-demo-workspace.ts",
     "migrate:projects": "tsx scripts/migrate-projects.ts",
-    "android": "npm run android -w @student-planner/mobile",
-    "ios": "npm run ios -w @student-planner/mobile"
+    "preandroid": "node scripts/forward-calendar-callback.mjs --optional",
+    "android": "npm run android -w @daymate/mobile",
+    "android:calendar": "node scripts/forward-calendar-callback.mjs",
+    "ios": "npm run ios -w @daymate/mobile"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
 
+import { useLanguage, useUiCopy } from "../services/language.ts";
 import config from "../app.json";
 import GoogleCalendarCard from "../components/calendar/GoogleCalendarCard.tsx";
 import Icon, { type IconName } from "../components/ui/Icon.tsx";
+import { BentoCard, CardGrid } from "../components/ui/Dashboard.tsx";
 import ReminderSelect from "../components/ui/ReminderSelect.tsx";
 import type { useGoogleCalendar } from "../hooks/useGoogleCalendar.ts";
 import type { useReminders } from "../hooks/useReminders.ts";
@@ -20,6 +22,8 @@ export const accountPageTitles = {
   integrations: "Kết nối lịch",
   help: "Trợ giúp",
 } as const;
+
+export const accountPageEnglishTitles = { home: "Account", settings: "Settings", reminders: "Notifications and reminders", preferences: "Calendar and startup", integrations: "Calendar connections", help: "Help" } as const;
 
 export type AccountPage = keyof typeof accountPageTitles;
 
@@ -90,15 +94,16 @@ const helpTopics = [
 ] as const;
 
 function Help() {
+  const uiCopy = useUiCopy();
   const [openTopic, setOpenTopic] = useState<string | null>(null);
   return (
     <>
-      <Section title="Câu hỏi thường gặp">
+      <Section title={uiCopy("Câu hỏi thường gặp")}>
         {helpTopics.map(([question, answer], index) => (
           <View key={question}>
-            <Row title={question} divided={index > 0} expanded={openTopic === question}
+            <Row title={uiCopy(question)} divided={index > 0} expanded={openTopic === question}
               onPress={() => setOpenTopic(openTopic === question ? null : question)} />
-            {openTopic === question && <Text style={styles.preferenceAnswer}>{answer}</Text>}
+            {openTopic === question && <Text style={styles.preferenceAnswer}>{uiCopy(answer)}</Text>}
           </View>
         ))}
       </Section>
@@ -106,7 +111,7 @@ function Help() {
         <View style={styles.profileAvatar}><Icon name="check" color={colors.accent} size={24} /></View>
         <View style={styles.profileInfo}>
           <Text style={styles.profileName}>DayMate</Text>
-          <Text style={styles.profileEmail}>Phiên bản {config.expo.version}</Text>
+          <Text style={styles.profileEmail}>{uiCopy("Phiên bản") + " "}{config.expo.version}</Text>
         </View>
       </View>
     </>
@@ -115,43 +120,52 @@ function Help() {
 
 export default function AccountScreen({ user, page, preferences, reminders, googleCalendar,
   hasUnreadNotifications, onOpenPage, onOpenInbox, onOpenDeviceSettings, onPreferenceChange, runAction, onLogout }: Props) {
+  const uiCopy = useUiCopy();
+  const { language, t } = useLanguage();
+  const localeChoice = language === "en" ? "English" : "Tiếng Việt";
   if (page === "integrations") return <GoogleCalendarCard googleCalendar={googleCalendar} />;
   if (page === "help") return <Help />;
   if (page === "settings") return (
-    <Section title="Tùy chọn ứng dụng">
-      <Row icon="bell" title={accountPageTitles.reminders} detail="Quyền thiết bị và thời gian báo trước" onPress={() => onOpenPage("reminders")} />
-      <Row icon="sliders" title={accountPageTitles.preferences} detail="Màn mở đầu và kiểu xem lịch" onPress={() => onOpenPage("preferences")} divided />
-      <Row icon="link-2" title="Google Calendar" detail="Quản lý đồng bộ lịch cá nhân" onPress={() => onOpenPage("integrations")} divided />
-    </Section>
+    <>
+      <Section title={t("Ngôn ngữ ứng dụng", "App language")} choices>
+        <Row title="Tiếng Việt" checked={localeChoice === "Tiếng Việt"} onPress={() => onPreferenceChange("language", "vi")} />
+        <Row title="English" checked={localeChoice === "English"} onPress={() => onPreferenceChange("language", "en")} divided />
+      </Section>
+      <Section title={t("Tùy chọn ứng dụng", "Application preferences")}>
+        <Row icon="bell" title={t(accountPageTitles.reminders, accountPageEnglishTitles.reminders)} detail={t("Quyền thiết bị và thời gian báo trước", "Device permissions and reminder lead time")} onPress={() => onOpenPage("reminders")} />
+        <Row icon="sliders" title={t(accountPageTitles.preferences, accountPageEnglishTitles.preferences)} detail={t("Màn mở đầu và kiểu xem lịch", "Start screen and default calendar view")} onPress={() => onOpenPage("preferences")} divided />
+        <Row icon="link-2" title="Google Calendar" detail={t("Quản lý đồng bộ lịch cá nhân", "Manage personal calendar sync")} onPress={() => onOpenPage("integrations")} divided />
+      </Section>
+    </>
   );
   if (page === "preferences") return (
     <>
-      <Section title="Mở DayMate tại" choices>
+      <Section title={t("Mở DayMate tại", "Open DayMate at")} choices>
         {startViewOptions.map(([value, label], index) => (
-          <Row key={value} title={label} checked={preferences.startView === value} divided={index > 0}
+          <Row key={value} title={t(label, { calendar: "Calendar", myTasks: "My tasks", projects: "Projects" }[value])} checked={preferences.startView === value} divided={index > 0}
             onPress={() => onPreferenceChange("startView", value)} />
         ))}
       </Section>
-      <Section title="Kiểu xem mặc định của Lịch" choices>
+      <Section title={t("Kiểu xem mặc định của Lịch", "Default calendar view")} choices>
         {calendarModeOptions.map(([value, label], index) => (
-          <Row key={value} title={label} checked={preferences.calendarMode === value} divided={index > 0}
+          <Row key={value} title={t(label, { day: "Day", week: "Week", month: "Month", year: "Year" }[value])} checked={preferences.calendarMode === value} divided={index > 0}
             onPress={() => onPreferenceChange("calendarMode", value)} />
         ))}
       </Section>
-      <Text style={styles.preferenceHint}>DayMate lưu các tùy chọn này trên thiết bị hiện tại.</Text>
+      <Text style={styles.preferenceHint}>{t("DayMate lưu các tùy chọn này trên thiết bị hiện tại.", "Preferences are saved on this device.")}</Text>
     </>
   );
   if (page === "reminders") return (
     <>
-      <Section title="Quyền thiết bị">
-        <Row icon="smartphone" title="Thông báo hệ thống" detail={reminders.notificationsReady === null ? "Đang kiểm tra quyền" :
-          reminders.notificationsReady ? "Đã cho phép" : "Chưa cho phép"} onPress={onOpenDeviceSettings} />
+      <Section title={uiCopy("Quyền thiết bị")}>
+        <Row icon="smartphone" title={uiCopy("Thông báo hệ thống")} detail={reminders.notificationsReady === null ? uiCopy("Đang kiểm tra quyền") :
+          reminders.notificationsReady ? uiCopy("Đã cho phép") : uiCopy("Chưa cho phép")} onPress={onOpenDeviceSettings} />
       </Section>
       <View style={styles.sectionCard}>
-        <Text accessibilityRole="header" style={styles.heading}>Báo trước mặc định</Text>
-        <ReminderSelect label="Sự kiện lịch mới" value={reminders.eventOffset}
+        <Text accessibilityRole="header" style={styles.heading}>{uiCopy("Báo trước mặc định")}</Text>
+        <ReminderSelect label={uiCopy("Sự kiện lịch mới")} value={reminders.eventOffset}
           onChange={(value) => runAction(() => reminders.setReminderPreference("event", value))} />
-        <ReminderSelect label="Công việc được giao" zeroLabel="Khi công việc đến hạn" value={reminders.taskOffset}
+        <ReminderSelect label={uiCopy("Công việc được giao")} zeroLabel={uiCopy("Khi công việc đến hạn")} value={reminders.taskOffset}
           onChange={(value) => runAction(() => reminders.setReminderPreference("task", value))} />
       </View>
     </>
@@ -159,9 +173,9 @@ export default function AccountScreen({ user, page, preferences, reminders, goog
 
   const names = user.name.trim().split(/\s+/);
   const initials = (names[0].charAt(0) + (names.length > 1 ? names[names.length - 1].charAt(0) : "")).toUpperCase();
-  const confirmLogout = () => Alert.alert("Đăng xuất khỏi DayMate?", "Lời nhắc đã lên lịch trên thiết bị này sẽ được hủy.", [
-    { text: "Ở lại", style: "cancel" },
-    { text: "Đăng xuất", style: "destructive", onPress: onLogout },
+  const confirmLogout = () => Alert.alert(uiCopy("Đăng xuất khỏi DayMate?"), uiCopy("Lời nhắc đã lên lịch trên thiết bị này sẽ được hủy."), [
+    { text: uiCopy("Ở lại"), style: "cancel" },
+    { text: uiCopy("Đăng xuất"), style: "destructive", onPress: onLogout },
   ]);
   return (
     <>
@@ -174,13 +188,13 @@ export default function AccountScreen({ user, page, preferences, reminders, goog
           <Text selectable style={styles.profileEmail}>{user.email}</Text>
         </View>
       </View>
-      <Section title="Tài khoản và ứng dụng">
-        <Row icon="settings" title="Cài đặt" detail="Lời nhắc, lịch và kết nối" onPress={() => onOpenPage("settings")} />
-        <Row icon="bell" title="Thông báo" detail={hasUnreadNotifications ? "Có thông báo chưa đọc" : undefined} onPress={onOpenInbox} divided />
-        <Row icon="help-circle" title="Trợ giúp" onPress={() => onOpenPage("help")} divided />
-      </Section>
-      <Section title="Phiên đăng nhập">
-        <Row icon="log-out" title="Đăng xuất" onPress={confirmLogout} destructive />
+      <CardGrid columns={3}>
+        <BentoCard icon="settings" title={t("Cài đặt", "Settings")} detail={t("Ngôn ngữ, lời nhắc và kết nối", "Language, reminders and integrations")} onPress={() => onOpenPage("settings")} />
+        <BentoCard icon="bell" title={t("Thông báo", "Inbox")} detail={hasUnreadNotifications ? t("Có thông báo chưa đọc", "You have unread notifications") : undefined} tone="ochre" onPress={onOpenInbox} />
+        <BentoCard icon="help-circle" title={t("Trợ giúp", "Help")} tone="plum" onPress={() => onOpenPage("help")} />
+      </CardGrid>
+      <Section title={t("Phiên đăng nhập", "Session")}>
+        <Row icon="log-out" title={t("Đăng xuất", "Sign out")} onPress={confirmLogout} destructive />
       </Section>
     </>
   );

@@ -1,3 +1,4 @@
+import { uiCopy } from "./language.ts";
 import * as FileSystem from "expo-file-system/legacy";
 
 import type { ChatAttachment } from "../domain/chat.ts";
@@ -18,7 +19,7 @@ const inFlight = new Map<string, Promise<string>>();
 
 function cacheRoot(userId: string) {
   if (!FileSystem.cacheDirectory)
-    throw new Error("Thiết bị không hỗ trợ bộ nhớ đệm tệp.");
+    throw new Error(uiCopy("Thiết bị không hỗ trợ bộ nhớ đệm tệp."));
   return `${FileSystem.cacheDirectory}student-planner/${userId}/`;
 }
 
@@ -78,10 +79,10 @@ async function ensureCachedRemoteFile(userId: string, file: RemoteFile) {
         headers: { Authorization: `Bearer ${getToken()}` },
       });
       if (downloaded.status < 200 || downloaded.status >= 300)
-        throw new Error(`Không tải được tệp (HTTP ${downloaded.status}).`);
+        throw new Error(uiCopy("Không tải được tệp (HTTP {0}).", downloaded.status));
       const info = await FileSystem.getInfoAsync(temporary);
       if (!info.exists || info.size !== file.size)
-        throw new Error("Tệp tải về không đúng kích thước.");
+        throw new Error(uiCopy("Tệp tải về không đúng kích thước."));
       await FileSystem.deleteAsync(destination, { idempotent: true });
       await FileSystem.moveAsync({ from: temporary, to: destination });
     } finally {

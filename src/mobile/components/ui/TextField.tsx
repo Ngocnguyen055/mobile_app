@@ -1,4 +1,3 @@
-import React from "react";
 import { TextInput, type TextInputProps } from "react-native";
 
 import { styles } from "../../styles/app.ts";

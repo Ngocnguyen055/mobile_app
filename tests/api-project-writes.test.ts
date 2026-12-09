@@ -3,7 +3,7 @@ import mongoose, { type ClientSession } from "mongoose";
 import type { AddressInfo } from "node:net";
 import jwt from "jsonwebtoken";
 import { createApi } from "../src/api/index.ts";
-import { Event, Project, Task } from "../src/api/models.ts";
+import { CrossProjectLink, Event, Project, Task } from "../src/api/models.ts";
 import * as access from "../src/api/projectAccess.ts";
 import * as notifications from "../src/api/notifications.ts";
 
@@ -296,6 +296,8 @@ describe("project writes from employees", () => {
           : query(task) as never,
       );
       const update = vi.spyOn(Task, "findOneAndUpdate").mockResolvedValue(task);
+      vi.spyOn(Task, "find").mockReturnValue({ select: () => ({ session: () => ({ lean: async () => [] }) }) } as never);
+      vi.spyOn(CrossProjectLink, "deleteMany").mockResolvedValue({ acknowledged: true, deletedCount: 0 });
       const deletion = vi.spyOn(Task, "deleteOne").mockResolvedValue({
         acknowledged: true,
         deletedCount: 1,

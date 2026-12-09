@@ -1,4 +1,5 @@
-﻿import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useUiCopy } from "../../services/language.ts";
+import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { useDiscussion } from "../../hooks/useDiscussion.ts";
 import { styles as s } from "../../styles/discussion.ts";
@@ -14,6 +15,7 @@ export default function PostEditorModal({ controller, projectName }: {
   controller: ReturnType<typeof useDiscussion>;
   projectName: string;
 }) {
+  const uiCopy = useUiCopy();
   const {
     title, setTitle, body, setBody, editing, files, setFiles, editorVisible,
     editorError, setEditorError, busy, run, reset, pickFiles, savePost, postReady,
@@ -23,28 +25,28 @@ export default function PostEditorModal({ controller, projectName }: {
   return (
     <Modal animationType="slide" visible={editorVisible} onRequestClose={close}>
       <SafeAreaView style={s.editorPage}>
-        <KeyboardAvoidingView style={s.editorPage} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <KeyboardAvoidingView style={s.editorPage} behavior={Platform.OS === "ios" ? "padding" : "height"}>
           <View style={s.editorHeader}>
-            <IconButton icon="x" label="Đóng" onPress={close} />
+            <IconButton icon="x" label={uiCopy("Đóng")} onPress={close} />
             <View style={s.feedHeaderCopy}>
-              <Text accessibilityRole="header" style={s.editorTitle}>{editing ? "Sửa bài" : "Viết bài"}</Text>
+              <Text accessibilityRole="header" style={s.editorTitle}>{editing ? uiCopy("Sửa bài") : uiCopy("Viết bài")}</Text>
               <Text style={s.muted} numberOfLines={1}>{projectName}</Text>
             </View>
-            <Button label={busy ? "Đang lưu…" : editing ? "Lưu" : "Đăng"} disabled={busy || !postReady} onPress={() => void run(savePost)} />
+            <Button label={busy ? uiCopy("Đang lưu…") : editing ? uiCopy("Lưu") : uiCopy("Đăng")} disabled={busy || !postReady} onPress={() => void run(savePost)} />
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.editorContent}>
+          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={s.editorContent}>
             {!!editorError && <View style={s.editorErrorBox}><Text accessibilityLiveRegion="polite" style={s.editorError}>{editorError}</Text></View>}
-            <TextInput accessibilityLabel="Tiêu đề" editable={!busy} style={s.editorHeadline} value={title}
+            <TextInput accessibilityLabel={uiCopy("Tiêu đề")} editable={!busy} style={s.editorHeadline} value={title}
               onChangeText={(value) => { setTitle(value); setEditorError(""); }}
-              placeholder="Tiêu đề" placeholderTextColor={colors.textSoft} maxLength={120} />
-            <TextInput accessibilityLabel="Nội dung bài" editable={!busy} style={s.postBodyInput} value={body}
+              placeholder={uiCopy("Tiêu đề")} placeholderTextColor={colors.textSoft} maxLength={120} />
+            <TextInput accessibilityLabel={uiCopy("Nội dung bài")} editable={!busy} style={s.postBodyInput} value={body}
               onChangeText={(value) => { setBody(value); setEditorError(""); }}
-              multiline textAlignVertical="top" placeholder="Viết nội dung bài…" placeholderTextColor={colors.textSoft} maxLength={5000} />
+              multiline textAlignVertical="top" placeholder={uiCopy("Viết nội dung bài…")} placeholderTextColor={colors.textSoft} maxLength={5000} />
             <View style={s.mediaGrid}>
               {files.filter(isImage).map((file) => (
                 <View key={file.uri} style={s.editorMedia}>
                   <Image source={{ uri: file.uri }} accessibilityLabel={file.name} resizeMode="cover" style={s.mediaImage} />
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Bỏ ảnh ${file.name}`} disabled={busy}
+                  <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Bỏ ảnh {0}", file.name)} disabled={busy}
                     style={s.removePreview} onPress={() => setFiles((current) => current.filter((item) => item.uri !== file.uri))}>
                     <Icon name="x" color={colors.onWorkspace} size={17} />
                   </Pressable>
@@ -55,7 +57,7 @@ export default function PostEditorModal({ controller, projectName }: {
               <View key={file.uri} style={s.selectedFile}>
                 <Icon name="file-text" size={20} />
                 <Text style={s.fileText} numberOfLines={2}>{file.name} · {Math.ceil((file.size || 0) / 1024)} KiB</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Bỏ tệp ${file.name}`} disabled={busy}
+                <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Bỏ tệp {0}", file.name)} disabled={busy}
                   style={s.fileRemove} onPress={() => setFiles((current) => current.filter((item) => item.uri !== file.uri))}>
                   <Icon name="x" color={colors.dangerDark} size={17} />
                 </Pressable>
@@ -66,9 +68,9 @@ export default function PostEditorModal({ controller, projectName }: {
             <Pressable accessibilityRole="button" disabled={busy || files.length >= 3}
               style={[s.attachmentButton, (busy || files.length >= 3) && s.disabled]} onPress={() => void run(pickFiles, false)}>
               <Icon name="paperclip" color={colors.primaryDark} size={20} />
-              <Text style={s.attachmentTitle}>Thêm ảnh hoặc tệp</Text>
+              <Text style={s.attachmentTitle}>{uiCopy("Thêm ảnh hoặc tệp")}</Text>
             </Pressable>
-            <Text style={s.muted}>{files.length}/3 tệp</Text>
+            <Text style={s.muted}>{files.length}{uiCopy("/3 tệp")}</Text>
           </View>}
         </KeyboardAvoidingView>
       </SafeAreaView>

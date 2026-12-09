@@ -51,6 +51,12 @@ export type ChatGroup = {
   archived: boolean;
 };
 
+export function projectChannelLabel(group: Pick<ChatGroup, "isDefault" | "name">, language: "en" | "vi") {
+  return group.isDefault && group.name === "Chung" && language === "en" ? "General" : group.name;
+}
+
+export type ThreadReply = { id: string; authorName: string; body: string; createdAt: string };
+
 export type ChannelPin = Pick<ChatMessage, "messageId" | "senderId" | "body" | "timestamp"> & {
   pinnedBy: string;
   pinnedAt: string;

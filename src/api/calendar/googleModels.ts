@@ -45,6 +45,7 @@ const importedEvent = new Schema({
   startsAt: { type: Date, required: true },
   endsAt: { type: Date, required: true },
   allDay: { type: Boolean, required: true },
+  location: String,
   googleUrl: String,
   googleRevision: String,
   googleTaskStatus: { type: String, enum: ["completed", "needsAction"] },

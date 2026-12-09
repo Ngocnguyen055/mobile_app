@@ -1,4 +1,4 @@
-import React from "react";
+import { useUiCopy } from "../../services/language.ts";
 import { Keyboard, Platform, Pressable, Text, View } from "react-native";
 import {
   DateTimePickerAndroid,
@@ -41,8 +41,10 @@ export default function NativeDateTimeField({
   dateOnly = false,
   minimumDate,
   disabled = false,
-  placeholder = "Chọn ngày giờ",
+  placeholder: suppliedPlaceholder,
 }: Props) {
+  const uiCopy = useUiCopy();
+  const placeholder = suppliedPlaceholder ?? uiCopy("Chọn ngày giờ");
   const openTime = (selectedDay: Date) => {
     DateTimePickerAndroid.open({
       value: selectedDay,
@@ -50,8 +52,8 @@ export default function NativeDateTimeField({
       display: "spinner",
       is24Hour: true,
       timeZoneName: VIETNAM_TIME_ZONE,
-      positiveButton: { label: "Chọn" },
-      negativeButton: { label: "Hủy" },
+      positiveButton: { label: uiCopy("Chọn") },
+      negativeButton: { label: uiCopy("Hủy") },
       onChange: (event: DateTimePickerEvent, selectedTime?: Date) => {
         if (event.type !== "set" || !selectedTime) return;
         onChange(`${formatViDate(selectedDay)} ${vietnamTime(selectedTime)}`);
@@ -73,8 +75,8 @@ export default function NativeDateTimeField({
         firstDayOfWeek: 1,
         minimumDate,
         timeZoneName: VIETNAM_TIME_ZONE,
-        positiveButton: { label: dateOnly ? "Chọn" : "Tiếp tục" },
-        negativeButton: { label: "Hủy" },
+        positiveButton: { label: dateOnly ? uiCopy("Chọn") : uiCopy("Tiếp tục") },
+        negativeButton: { label: uiCopy("Hủy") },
         onChange: (event: DateTimePickerEvent, selectedDate?: Date) => {
           if (event.type !== "set" || !selectedDate) return;
           const selected = parseViDateTime(

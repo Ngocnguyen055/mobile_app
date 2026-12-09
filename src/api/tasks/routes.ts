@@ -1,4 +1,5 @@
-import { ScheduleRevision, Task } from "../models.ts";
+import { dependencyMilestones, nextTaskStatuses } from "../../shared/taskDependencyProgress.ts";
+import { CrossProjectLink, ScheduleRevision, Task } from "../models.ts";
 import {
   emitNotification
 } from "../notifications.ts";
@@ -19,9 +20,11 @@ import { ownProject } from "../http/projectContext.ts";
 import { check, objectId } from "../http/validation.ts";
 import { recordTaskProgress, validateTaskProgress, validateTaskSchedule } from "./dependencies.ts";
 import { applyReviewedMoves, canManageTask, reviewTaskSchedule } from "./scheduleReview.ts";
+import { installCrossProjectRoutes, notifyCrossProjectCompletion } from "./crossProjectRoutes.ts";
 import { taskInput, taskPatchInput, taskScheduleInput } from "./schemas.ts";
 
 export function installTaskRoutes(app: Express) {
+  installCrossProjectRoutes(app);
   app.get("/my-tasks", async (req, res) => {
     const projectIds = await accessibleProjectIds(req.userId!);
     const tasks = await Task.find({ assignee: req.userId, project: { $in: projectIds } })
@@ -62,11 +65,11 @@ export function installTaskRoutes(app: Express) {
         const project = access.project;
         if (data.assignee && !projectMemberIds(project).includes(data.assignee))
           throw new HttpError(400, "assignee not a member");
-        if (data.dependencies?.length) {
-          if (!canManageTask(access, data.assignee ?? ""))
-            throw new HttpError(403, "Chỉ cấp trên có thể thiết lập quan hệ phụ thuộc.");
-          await validateTaskSchedule(project.id, data, session);
-        }
+        if (!canManageTask(access, data.assignee ?? ""))
+          throw new HttpError(403, "Bạn không thể giao việc cho chủ dự án tổng.");
+        if (project.reviewRequired && data.status !== "todo")
+          throw new HttpError(400, "Công việc mới bắt đầu ở trạng thái Cần làm.");
+        if (data.dependencies?.length) await validateTaskSchedule(project.id, data, session);
         const now = new Date();
         await validateTaskProgress(project.id, "todo", data.status, data.dependencies, now, session);
         const [created] = await Task.create(
@@ -97,11 +100,13 @@ export function installTaskRoutes(app: Express) {
     requirePermission(access, "manageProject");
     if (data.assignee && !projectMemberIds(access.project).includes(data.assignee))
       throw new HttpError(400, "assignee not a member");
+    if (data.assignee && !canManageTask(access, data.assignee))
+      throw new HttpError(403, "Bạn không thể giao việc cho chủ dự án tổng.");
     const { preview } = await reviewTaskSchedule(access, req.userId!, taskId, version, data);
     return res.json(preview);
   });
   app.patch("/projects/:projectId/tasks/:taskId", async (req, res) => {
-    const { version, scheduleToken, overrides, acceptScheduleConflicts, ...data } = check(taskPatchInput, req.body);
+    const { version, scheduleToken, overrides, acceptScheduleConflicts, workflowNote, ...data } = check(taskPatchInput, req.body);
     if (!scheduleToken && (overrides?.length || acceptScheduleConflicts))
       throw new HttpError(400, "Hãy kiểm tra tác động trước khi áp dụng lịch sửa tay.");
     if (scheduleToken && data.status)
@@ -121,7 +126,10 @@ export function installTaskRoutes(app: Express) {
         if (!current)
           throw new HttpError(409, "task missing or version conflict; reload");
         const assigneeId = idOf(current.assignee);
-        if (!canManageTask(access, assigneeId)) {
+        const canManage = canManageTask(access, assigneeId);
+        if (data.assignee && data.assignee !== assigneeId && !canManageTask(access, data.assignee))
+          throw new HttpError(403, "Bạn không thể giao việc cho chủ dự án tổng.");
+        if (!canManage) {
           const statusOnly =
             data.status !== undefined && Object.keys(data).length === 1;
           if (!statusOnly)
@@ -132,6 +140,25 @@ export function installTaskRoutes(app: Express) {
               "Chỉ người được giao hoặc cấp trên có thể cập nhật trạng thái công việc.",
             );
         }
+        if (workflowNote !== undefined && data.status !== "review" && data.status !== "changes")
+          throw new HttpError(400, "Chỉ gửi ghi chú khi nộp bài hoặc yêu cầu sửa.");
+        if (data.status && data.status !== current.status) {
+          const canReview = canManage && (access.role !== "MANAGER" || assigneeId !== req.userId);
+          const allowed = nextTaskStatuses(current.status, !!project.reviewRequired, canReview);
+          if (!allowed.includes(data.status))
+            throw new HttpError(403, "Bạn không thể chuyển công việc sang trạng thái này.");
+          if (data.status === "review" && assigneeId !== req.userId)
+            throw new HttpError(400, "Người được giao cần tự nộp kết quả để gửi duyệt.");
+          if (data.status === "changes" && !workflowNote)
+            throw new HttpError(400, "Hãy ghi rõ nội dung cần sửa.");
+          if (data.status === "review" && !workflowNote)
+            throw new HttpError(400, "Hãy nhập mô tả kết quả hoặc liên kết bàn giao.");
+        } else if (workflowNote !== undefined) {
+          throw new HttpError(400, "Ghi chú cần đi kèm với thay đổi trạng thái.");
+        }
+        if (data.assignee !== undefined && data.assignee !== assigneeId &&
+            (current.status === "review" || data.status === "review"))
+          throw new HttpError(409, "Hãy xử lý duyệt việc trước khi đổi người thực hiện.");
         const review = scheduleToken && await reviewTaskSchedule(access, req.userId!, String(current._id), version, { ...data, overrides }, session);
         if (review && review.preview.token !== scheduleToken)
           throw new HttpError(409, "Lịch đã thay đổi. Hãy xem lại tác động trước khi lưu.", "SCHEDULE_STALE");
@@ -174,7 +201,12 @@ export function installTaskRoutes(app: Express) {
             project: project.id,
             version,
           },
-          { $set: { ...data, ...recordTaskProgress(data.status, current, now) }, $inc: { version: 1 } },
+          { $set: {
+            ...data,
+            ...recordTaskProgress(data.status, current, now),
+            ...(data.status === "review" && workflowNote !== undefined && { submission: workflowNote, reviewNote: "" }),
+            ...(data.status === "changes" && workflowNote !== undefined && { reviewNote: workflowNote }),
+          }, $inc: { version: 1 } },
           { new: true, session },
         );
         if (!updated)
@@ -182,14 +214,42 @@ export function installTaskRoutes(app: Express) {
         if (review) await applyReviewedMoves(review, access, req.userId!, session);
         await emitNotification({
           actorId: req.userId!,
-          recipientIds: projectMemberIds(project),
+          recipientIds: data.status === "review"
+            ? [idOf(project.manager || access.root.owner), idOf(access.root.owner)]
+            : projectMemberIds(project),
+          includeOwner: data.status === "review",
           projectId: project.id,
           type: "task_updated",
-          title: `Task cập nhật: ${updated.title}`,
+          title: data.status === "review" ? `Chờ duyệt: ${updated.title}`
+            : data.status === "changes" ? `Cần sửa: ${updated.title}`
+            : `Đã cập nhật: ${updated.title}`,
           entityId: updated.id,
           taskStatus: updated.status,
           session,
         });
+        if (current.status !== "done" && data.status === "done") {
+          const successors = await Task.find({
+            project: project.id,
+            status: { $ne: "done" },
+            assignee: { $ne: null },
+            "dependencies.predecessorId": current._id,
+          }).select("assignee dependencies title").session(session).lean();
+          for (const successor of successors) {
+            if (!successor.assignee || !successor.dependencies?.some((link) =>
+              idOf(link.predecessorId) === current.id && dependencyMilestones[link.type][0] === "finish")) continue;
+            await emitNotification({
+              recipientIds: [idOf(successor.assignee)],
+              projectId: project.id,
+              type: "task_dependency_completed",
+              title: `Việc liên kết đã hoàn thành: ${updated.title}`,
+              body: `Kiểm tra điều kiện còn lại của “${successor.title}”.`,
+              entityId: idOf(successor._id),
+              session,
+            });
+          }
+        }
+        if (current.status !== "done" && data.status === "done")
+          await notifyCrossProjectCompletion(access, current.id, session);
         if (data.assignee && assigneeId !== data.assignee)
           await emitNotification({
             actorId: req.userId!,
@@ -221,6 +281,8 @@ export function installTaskRoutes(app: Express) {
         }).select("title").session(session);
         if (dependent)
           throw new HttpError(409, `“${dependent.title}” đang phụ thuộc vào “${task.title}”. Hãy gỡ quan hệ trong công việc phụ thuộc trước khi xóa.`);
+        if (access.project.parentProject)
+          await CrossProjectLink.deleteMany({ $or: [{ sourceTask: task._id }, { targetTask: task._id }] }, { session });
         await Task.deleteOne(filter, { session });
       },
       "manageProject",

@@ -3,17 +3,8 @@ import { StyleSheet } from "react-native";
 import { cardShadow, colors, displayFont, tones } from "./theme.ts";
 
 export const styles = StyleSheet.create({
-  createPostButton: {
-    minHeight: 48,
-    borderRadius: 15,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 17,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 7,
-  },
-  createPostText: { color: "#FFFFFF", fontSize: 15, fontWeight: "900" },
+  feedComposer: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 15, backgroundColor: colors.surface },
+  feedPrompt: { color: colors.textSoft, fontSize: 15, fontWeight: "600", flex: 1 },
   buttonPressed: { transform: [{ scale: 0.99 }], opacity: 0.9 },
   heading: {
     fontSize: 24,

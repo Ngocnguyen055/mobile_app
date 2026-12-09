@@ -133,7 +133,7 @@ it("applies conditional Google edits and deletions only with the proper OAuth pe
   try {
     const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/integrations/google-calendar/events/${encodeURIComponent(previewId)}`;
     const change = { title: "Đổi ở DayMate", startsAt, endsAt, allDay: false, revision };
-    const write = (method: "PATCH" | "DELETE", body = change) => liveFetch(address, {
+    const write = (method: "PATCH" | "DELETE", body: typeof change & { location?: string } = change) => liveFetch(address, {
       method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     expect((await write("PATCH")).status).toBe(403);
@@ -151,9 +151,13 @@ it("applies conditional Google edits and deletions only with the proper OAuth pe
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ "events._id": previewId }), {
       $set: { "events.$": expect.objectContaining({ title: change.title, googleRevision: '"v2"' }) },
     });
+    const withLocation = await write("PATCH", { ...change, location: "  Phòng B204  " });
+    expect(withLocation.status).toBe(200);
+    expect(await withLocation.json()).toMatchObject({ event: { location: "Phòng B204" } });
+    expect(JSON.parse(String(provider.mock.calls.at(-1)?.[1].body))).toMatchObject({ location: "Phòng B204" });
     stale = true;
     expect((await write("PATCH")).status).toBe(409);
-    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledTimes(2);
     stale = false;
     const deletion = await liveFetch(address, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision }) });
     expect(deletion.status).toBe(200);
@@ -166,6 +170,7 @@ it("applies conditional Google edits and deletions only with the proper OAuth pe
 it("keeps the Vietnamese date and exclusive end for an all-day event", () => {
   expect(personalGoogleEvent({
     title: "Lịch ôn tập",
+    location: "Phòng A101",
     startsAt: new Date("2026-12-03T17:00:00Z"),
     endsAt: new Date("2026-12-04T17:00:00Z"),
     allDay: true,
@@ -173,6 +178,7 @@ it("keeps the Vietnamese date and exclusive end for an all-day event", () => {
     start: { date: "2026-12-04" },
     end: { date: "2026-12-05" },
     reminders: { useDefault: false },
+    location: "Phòng A101",
   });
   expect(assignedGoogleEvent({ title: "Ôn tập", dueAt: new Date("2026-12-04T10:00:00Z") }))
     .toMatchObject({
@@ -249,14 +255,14 @@ it("imports primary calendar events and updates a linked personal event during a
   const entry = {
     source: `event:${localEvent._id}`,
     googleId: "existing-event",
-    signature: createHash("sha256").update(JSON.stringify(payload)).digest("hex"),
+    signature: createHash("sha256").update(JSON.stringify(payload, (key, value: unknown) => key === "location" ? undefined : value)).digest("hex"),
     save: vi.fn().mockResolvedValue(undefined),
   };
   const changed = {
-    ...payload, id: entry.googleId, summary: "Đổi giờ từ Google",
+    ...payload, id: entry.googleId, summary: "Đổi giờ từ Google", location: "Hội trường A",
     start: { dateTime: new Date(+startsAt + 60_000).toISOString() },
   };
-  const imported = { ...payload, id: "new-on-google", summary: "Sự kiện mới trên Google" };
+  const imported = { ...payload, id: "new-on-google", summary: "Sự kiện mới trên Google", location: "Thư viện" };
   const claim = vi.spyOn(GoogleCalendarConnection, "findOneAndUpdate").mockResolvedValue(connection);
   const finish = vi.spyOn(GoogleCalendarConnection, "updateOne").mockResolvedValue({} as never);
   vi.spyOn(googleItems, "getGoogleCalendarItems").mockResolvedValue(new Map([
@@ -282,12 +288,12 @@ it("imports primary calendar events and updates a linked personal event during a
   }, expect.any(Object));
   expect(updateEvent).toHaveBeenCalledWith(
     { _id: localEvent._id, project: null, createdBy: user, updatedAt: localEvent.updatedAt },
-    { $set: expect.objectContaining({ title: changed.summary, startsAt: new Date(changed.start.dateTime) }) },
+    { $set: expect.objectContaining({ title: changed.summary, location: changed.location, startsAt: new Date(changed.start.dateTime) }) },
   );
   expect(entry.save).toHaveBeenCalledOnce();
   expect(savePreview).toHaveBeenCalledWith(
     { connection: connection._id },
-    { $set: { subject: connection.subject, events: [expect.objectContaining({ _id: "google:primary:new-on-google", title: imported.summary })] } },
+    { $set: { subject: connection.subject, events: [expect.objectContaining({ _id: "google:primary:new-on-google", title: imported.summary, location: imported.location })] } },
     { upsert: true, runValidators: true },
   );
   expect(finish).toHaveBeenCalledWith(

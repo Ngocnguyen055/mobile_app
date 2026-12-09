@@ -1,3 +1,4 @@
+import { uiCopy } from "../language.ts";
 import { api, json } from "./client.ts";
 import type { CalendarEvent } from "../../types/api.ts";
 import type { EventDraft } from "../../types/index.ts";
@@ -28,9 +29,9 @@ export const requestGoogleCalendarSync = (foreground = false) =>
 export const disconnectGoogleCalendar = () => api<GoogleCalendarStatus>(path, json("DELETE"));
 
 export function changeImportedGoogleEvent(id: string, revision: string | undefined, draft?: EventDraft) {
-  if (!revision) throw new Error("Sự kiện Google này chỉ xem được trong DayMate.");
+  if (!revision) throw new Error(uiCopy("Sự kiện Google này chỉ xem được trong DayMate."));
   const eventPath = `${path}/events/${encodeURIComponent(id)}`;
   if (!draft) return api<{ event: null }>(eventPath, json("DELETE", { revision }));
-  const { title, startsAt, endsAt, allDay } = draft;
-  return api<{ event: CalendarEvent | null }>(eventPath, json("PATCH", { title, startsAt, endsAt, allDay, revision }));
+  const { title, startsAt, endsAt, allDay, location } = draft;
+  return api<{ event: CalendarEvent | null }>(eventPath, json("PATCH", { title, startsAt, endsAt, allDay, location, revision }));
 }

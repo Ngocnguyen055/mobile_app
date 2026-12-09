@@ -1,14 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  BackHandler,
-  KeyboardAvoidingView,
-  Linking,
-  Platform,
-  ScrollView,
-  StatusBar,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { BackHandler, KeyboardAvoidingView, Linking, Platform, ScrollView, StatusBar, useWindowDimensions, View } from "react-native";
 import TaskDeleteModal from "../components/tasks/TaskDeleteModal.tsx";
 
 import CalendarPanel from "../components/calendar/CalendarPanel.tsx";
@@ -16,14 +7,16 @@ import ChatToolbar from "../components/chat/ChatToolbar.tsx";
 import DirectComposer from "../components/chat/DirectComposer.tsx";
 import DirectInfoModal from "../components/chat/DirectInfoModal.tsx";
 import ProjectChatDirectory from "../components/chat/ProjectChatDirectory.tsx";
-import BottomNav from "../components/ui/BottomNav.tsx";
+import DayMateAssistantModal from "../components/projects/DayMateAssistantModal.tsx";
+import { WorkspaceFrame } from "../components/ui/BottomNav.tsx";
 import CalendarToolbar from "../components/ui/CalendarToolbar.tsx";
 import ErrorBanner from "../components/ui/ErrorBanner.tsx";
 import FeedNotice from "../components/ui/FeedNotice.tsx";
 import Header from "../components/ui/Header.tsx";
-import ProjectToolbar from "../components/ui/ProjectToolbar.tsx";
+import ProjectWorkspace from "../components/ui/ProjectToolbar.tsx";
 import SegmentedControl from "../components/ui/SegmentedControl.tsx";
 import { useAccountNavigation } from "../hooks/useAccountNavigation.ts";
+import { useDayMateAssistant } from "../hooks/useDayMateAssistant.ts";
 import type { useCalendarEvents } from "../hooks/useCalendarEvents.ts";
 import type { useChat } from "../hooks/useChat.ts";
 import { useGoogleCalendar } from "../hooks/useGoogleCalendar.ts";
@@ -34,26 +27,15 @@ import type { useTasks } from "../hooks/useTasks.ts";
 import { styles } from "../styles/app.ts";
 import { colors } from "../styles/theme.ts";
 import type { CalendarEvent, InboxNotification, Task, User } from "../types/api.ts";
-import type { MainView, ProjectTab } from "../types/index.ts";
+import { appViewLabels, type MainView, type ProjectTab } from "../types/index.ts";
+import { useLanguage, useUiCopy } from "../services/language.ts";
 import type { AppPreferences } from "../services/appPreferences.ts";
-import AccountScreen, { accountPageTitles } from "./AccountScreen.tsx";
+import AccountScreen, { accountPageEnglishTitles, accountPageTitles } from "./AccountScreen.tsx";
 import MessagesScreen from "./MessagesScreen.tsx";
 import MyTasksScreen from "./MyTasksScreen.tsx";
 import NotificationsScreen from "./NotificationsScreen.tsx";
 import ProjectDetailScreen from "./ProjectDetailScreen.tsx";
 import ProjectListScreen from "./ProjectListScreen.tsx";
-
-const viewTitles: Record<MainView, string> = {
-  calendar: "Lịch của tôi",
-  myTasks: "Việc của tôi",
-  projects: "Dự án",
-  project: "Dự án",
-  messages: "Tin nhắn",
-  account: accountPageTitles.home,
-  notifications: "Thông báo",
-};
-
-const chatSections = [["direct", "Trực tiếp"], ["projects", "Kênh dự án"]] as const;
 
 type Props = {
   user: User;
@@ -63,6 +45,7 @@ type Props = {
   tab: ProjectTab;
   drawerVisible: boolean;
   error: string;
+  invitationId?: string;
   contentScroll: React.RefObject<ScrollView | null>;
   projectsController: ReturnType<typeof useProjects>;
   workspaceController: ReturnType<typeof useProjectWorkspace>;
@@ -92,6 +75,7 @@ export default function AppRouter({
   tab,
   drawerVisible,
   error,
+  invitationId,
   contentScroll,
   projectsController,
   workspaceController,
@@ -112,6 +96,11 @@ export default function AppRouter({
   onOpenNotification,
   onLogout,
 }: Props) {
+  const uiCopy = useUiCopy();
+  const { t } = useLanguage();
+  const chatSections = [["direct", t("Trực tiếp", "Direct")], ["projects", t("Kênh dự án", "Project channels")]] as const;
+  const { width } = useWindowDimensions();
+  const isLargeScreen = width >= 768;
   const [chatSection, setChatSection] = useState<"direct" | "projects">("direct");
   const channelProject = useRef<string | null>(null);
   const [channelQuery, setChannelQuery] = useState("");
@@ -120,11 +109,15 @@ export default function AppRouter({
   const directContact = showDirectChat ? chatController.directContact : null;
   const project = workspaceController.project;
   const inProject = mainView === "project" && !!project;
-  const projectChatActive = mainView === "project" && tab === "chat" && !!project;
+  const projectChatActive = inProject && tab === "chat";
   const { accountPage, backFromAccount, openAccountPage, notificationFilter, setNotificationFilter,
-    hasUnreadNotifications, setHasUnreadNotifications,
-    openNotifications, openInboxSettings, closeNotifications, bottomView, selectBottomTab } =
+    hasUnreadNotifications, setHasUnreadNotifications, setHasPendingInvitations,
+    openNotifications, openInboxSettings, closeNotifications, bottomView, selectBottomTab, openGuideScreen } =
     useAccountNavigation(mainView, onSelectMainView);
+  const assistant = useDayMateAssistant({ activeProjectId: inProject ? project?._id ?? null : null,
+    runAction, onOpenProject, onSelectProjectTab, onOpenCalendarEvent, onOpenProjectList, openGuideScreen,
+    workspace: workspaceController, tasks: tasksController, chat: chatController });
+  const inboxToolbar = { hasUnreadNotifications, onOpenNotifications: openNotifications };
   const googleCalendar = useGoogleCalendar({
     userId: user._id,
     visible: mainView === "account" && accountPage === "integrations",
@@ -163,6 +156,10 @@ export default function AppRouter({
     return () => subscription.remove();
   });
 
+  useEffect(() => {
+    if (inProject && !chatController.chatContactsReady)
+      void chatController.loadDirectConversations().catch(() => {});
+  }, [inProject, chatController.chatContactsReady]);
   const refreshProjects = () => void projectsController.loadProjects().catch(() => undefined);
   const refreshCalendar = () => void calendarController.loadCalendar().catch(() => undefined);
 
@@ -260,18 +257,53 @@ export default function AppRouter({
     />
   );
 
-  return (
+  const projectLayout = inProject && project ? (
+    <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
+      <ProjectWorkspace key={project._id} project={project} projects={projectsController.projects}
+        userId={user._id} userName={user.name} tab={tab} drawerVisible={drawerVisible} unread={hasUnreadNotifications}
+        groups={chatController.groups} group={chatController.group} messages={chatController.messages} contacts={chatController.chatContacts}
+        tasks={tasksController.tasks} documents={workspaceController.documents} contentScroll={contentScroll}
+        notice={<ErrorBanner message={error} onDismiss={onClearError} />}
+        onDrawerChange={onDrawerVisibleChange} onTab={(next) => next === "answers" ? assistant.onScope(project._id) : onSelectProjectTab(next)}
+        onProjects={onOpenProjectList} onBack={backFromProject} onInbox={openNotifications} onProfile={() => openAccountPage("settings")}
+        onGlobalView={(view) => view === "projects" ? onOpenProjectList() : selectBottomTab(view)}
+        onProject={(id) => runAction(() => onOpenProject(id))}
+        onGroup={(channel) => {
+          onSelectProjectTab("chat");
+          runAction(() => chatController.selectProjectGroup(channel));
+        }}
+        onContact={(contact) => {
+          setChatSection("direct");
+          onSelectMainView("messages");
+          if (contact) runAction(() => chatController.openDirectConversation(contact));
+          else chatController.closeDirectConversation();
+        }}
+        onTask={(task) => runAction(() => tasksController.openTaskInList(task))}
+        onFile={(file) => runAction(() => workspaceController.downloadDocument(file))}
+      >
+        {projectDetailScreen}
+      </ProjectWorkspace>
+      {taskToDelete && <TaskDeleteModal task={taskToDelete} onCancel={() => setTaskToDelete(null)} onConfirm={() => {
+        setTaskToDelete(null);
+        runAction(() => tasksController.deleteTask(taskToDelete));
+      }} />}
+    </KeyboardAvoidingView>
+  ) : null;
+
+  return <>{projectLayout ?? (
     <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       {!directContact && <View pointerEvents="none" style={styles.topInsetBackdrop} />}
-      <SafeAreaView style={styles.page}>
+      <WorkspaceFrame currentView={bottomView} onSelect={selectBottomTab} isLargeScreen={isLargeScreen}>
         <StatusBar
           barStyle={directContact ? "dark-content" : "light-content"}
           backgroundColor={directContact ? colors.surface : colors.workspace}
         />
         {!inProject && !directContact && (
           <Header
-            title={mainView === "account" ? accountPageTitles[accountPage] : viewTitles[mainView]}
+            title={mainView === "account" ? t(accountPageTitles[accountPage], accountPageEnglishTitles[accountPage]) : t(...appViewLabels[mainView])}
             hasUnreadNotifications={hasUnreadNotifications}
+            onOpenAssistant={() => assistant.onScope(null)}
             onOpenNotifications={mainView === "notifications" || mainView === "account" ? undefined : openNotifications}
             onOpenSettings={mainView === "notifications" ? openInboxSettings : undefined}
             onBack={mainView === "notifications" ? closeNotifications
@@ -286,20 +318,6 @@ export default function AppRouter({
             onRefresh={refreshCalendar}
           />
         )}
-        {mainView === "project" && workspaceController.project && (
-          <ProjectToolbar
-            project={workspaceController.project}
-            tab={tab}
-            drawerVisible={drawerVisible}
-            onOpenDrawer={() => onDrawerVisibleChange(true)}
-            onCloseDrawer={() => onDrawerVisibleChange(false)}
-            backLabel={cameFromChannels
-              ? "Quay lại danh sách kênh"
-              : project?.parentProject ? "Quay lại dự án cha" : "Danh sách dự án"}
-            onBack={backFromProject}
-            onSelectTab={onSelectProjectTab}
-          />
-        )}
         {directContact && (
           <ChatToolbar
             contact={directContact}
@@ -312,6 +330,7 @@ export default function AppRouter({
               runAction(() => chatController.openDirectConversation(directContact));
             }}
             onOpenInfo={() => chatController.setDirectInfoVisible(true)}
+            {...inboxToolbar}
           />
         )}
         {showDirectChat && chatController.directContact && (
@@ -339,17 +358,13 @@ export default function AppRouter({
             }
           />
         )}
-        {projectChatActive ? (
-          <View style={styles.scroll}>
-            <ErrorBanner message={error} onDismiss={onClearError} />
-            {projectDetailScreen}
-          </View>
-        ) : <ScrollView
+        <ScrollView
           ref={contentScroll}
           key={`${mainView}-${mainView === "project" ? tab : ""}-${mainView === "account" ? accountPage : ""}-${mainView === "messages" ? (showDirectChat ? chatController.directContact?.id || "contacts" : "channels") : ""}`}
           style={styles.scroll}
           contentContainerStyle={[
             styles.content,
+            isLargeScreen && (directContact ? styles.wideChatContent : styles.wideContent),
             directContact && chatController.directMessages.length > 0 && styles.directTimeline,
           ]}
           nestedScrollEnabled
@@ -364,7 +379,7 @@ export default function AppRouter({
           )}
           {mainView === "calendar" && (
             <FeedNotice
-              subject="lịch"
+              subject={uiCopy("lịch")}
               status={calendarController.calendarStatus}
               onRetry={refreshCalendar}
             />
@@ -390,11 +405,10 @@ export default function AppRouter({
               onError={onError}
             />
           )}
-          {mainView === "projects" && projectListScreen}
-          {mainView === "project" && (projectDetailScreen || projectListScreen)}
+          {(mainView === "projects" || mainView === "project") && projectListScreen}
           {mainView === "messages" && !directContact && (
             <SegmentedControl
-              label="Loại cuộc trò chuyện"
+              label={uiCopy("Loại cuộc trò chuyện")}
               options={chatSections}
               value={chatSection}
               onChange={(section) => {
@@ -404,7 +418,7 @@ export default function AppRouter({
             />
           )}
           {mainView === "messages" && chatSection === "projects" && (
-            <FeedNotice subject="kênh dự án" status={projectsController.projectStatus} onRetry={refreshProjects} />
+            <FeedNotice subject={uiCopy("kênh dự án")} status={projectsController.projectStatus} onRetry={refreshProjects} />
           )}
           {mainView === "messages" && chatSection === "projects" && projectsController.projectStatus.ready && (
             <ProjectChatDirectory
@@ -434,9 +448,7 @@ export default function AppRouter({
               opening={chatController.directOpening}
               onSearchChange={chatController.changeChatSearch}
               onSearch={() => void chatController.searchDirectUsers()}
-              onRefreshContacts={() =>
-                runAction(chatController.loadDirectConversations)
-              }
+              onRefreshContacts={() => runAction(chatController.loadDirectConversations)}
               onOpenContact={(contact) =>
                 runAction(() => chatController.openDirectConversation(contact))
               }
@@ -466,11 +478,14 @@ export default function AppRouter({
               onOpen={onOpenNotification}
               onError={onError}
               onUnreadChange={setHasUnreadNotifications}
+              onInvitationPendingChange={setHasPendingInvitations}
+              onInvitationJoined={projectsController.loadProjects}
+              invitationId={invitationId}
               filter={notificationFilter}
               onFilterChange={setNotificationFilter}
             />
           )}
-        </ScrollView>}
+        </ScrollView>
         {showDirectChat && chatController.directContact && (
           <DirectComposer
             contact={chatController.directContact}
@@ -487,18 +502,7 @@ export default function AppRouter({
             }
           />
         )}
-        <BottomNav currentView={bottomView} onSelect={selectBottomTab} />
-        {taskToDelete && (
-          <TaskDeleteModal
-            task={taskToDelete}
-            onCancel={() => setTaskToDelete(null)}
-            onConfirm={() => {
-              setTaskToDelete(null);
-              runAction(() => tasksController.deleteTask(taskToDelete));
-            }}
-          />
-        )}
-      </SafeAreaView>
+      </WorkspaceFrame>
     </KeyboardAvoidingView>
-  );
+  )}<DayMateAssistantModal {...assistant} projects={projectsController.projects} /></>;
 }

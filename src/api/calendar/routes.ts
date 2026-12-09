@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
-import { googlePreviewForUser } from "./googleInbound.ts";
 import { queueGoogleCalendarSync } from "./googleModels.ts";
-import { Event, Task } from "../models.ts";
+import { Event } from "../models.ts";
+import { readCalendarFeed } from "./readFeed.ts";
 import {
   HttpError,
   accessibleProjectIds,
@@ -66,37 +66,9 @@ export function installCalendarRoutes(app: Express, googleEnabled = false) {
 
   app.get("/calendar", async (req, res) => {
     const range = check(calendarQuery, req.query);
-    const projectIds = await accessibleProjectIds(req.userId!);
     const from = range.from ? new Date(range.from) : undefined;
     const to = range.to ? new Date(range.to) : undefined;
-    const pointRange = { $ne: null, ...(from && { $gte: from }), ...(to && { $lt: to }) };
-    const taskTimes = [
-      { dueAt: pointRange },
-      { dueAt: null, startsAt: pointRange },
-      // Also include tasks still in progress at the end of the requested range.
-      ...(to ? [{ startsAt: { $ne: null, $lt: to }, dueAt: { $gte: to } }] : []),
-    ];
-    const time = {
-      ...(from && { endsAt: { $gt: from } }),
-      ...(to && { startsAt: { $lt: to } }),
-    };
-    const eventAccess: Record<string, unknown>[] = [
-      { project: null, createdBy: req.userId },
-    ];
-    if (projectIds.length) eventAccess.push({ project: { $in: projectIds } });
-    const [tasks, events, imported] = await Promise.all([
-      Task.find({ project: { $in: projectIds }, assignee: req.userId, $or: taskTimes })
-        .sort({ dueAt: 1 })
-        .populate("project", "name archived")
-        .populate("assignee", "name email")
-        .select("-__v"),
-      Event.find({ $and: [{ $or: eventAccess }, time] })
-        .sort({ startsAt: 1 })
-        .populate("project", "name archived")
-        .select("-__v"),
-      googleEnabled ? googlePreviewForUser(req.userId!, from, to) : [],
-    ]);
-    return res.json({ tasks, events: [...events, ...imported].sort((a, b) => +a.startsAt - +b.startsAt) });
+    return res.json(await readCalendarFeed(req.userId!, from, to, googleEnabled));
   });
   app.post("/events", async (req, res) => {
     const { projectId, ...data } = check(standaloneEventInput, req.body);
@@ -164,7 +136,7 @@ export function installCalendarRoutes(app: Express, googleEnabled = false) {
           idOf(event.project),
           req.userId!,
           session,
-          "manageTasks",
+          "deleteEvents",
         );
       await event.deleteOne({ session });
       return !event.project;
@@ -227,7 +199,7 @@ export function installCalendarRoutes(app: Express, googleEnabled = false) {
           { session },
         );
       },
-      "manageTasks",
+      "deleteEvents",
     );
     return res.json({ ok: true });
   });

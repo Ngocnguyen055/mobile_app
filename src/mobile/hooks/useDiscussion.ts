@@ -1,3 +1,4 @@
+import { uiCopy } from "../services/language.ts";
 import * as DocumentPicker from "expo-document-picker";
 import { useState } from "react";
 import {
@@ -81,7 +82,7 @@ export function useDiscussion({ project, onChanged, onError }: Options) {
       result.assets,
     );
     if (validationError) {
-      Alert.alert("Không thể đính kèm tệp", validationError);
+      Alert.alert(uiCopy("Không thể đính kèm tệp"), validationError);
       return;
     }
     const next = [...files, ...result.assets];
@@ -92,14 +93,14 @@ export function useDiscussion({ project, onChanged, onError }: Options) {
       !title.trim() ||
       (!body.trim() && !files.length && !editing?.attachments?.length)
     )
-      throw new Error("Nhập chủ đề và nội dung hoặc đính kèm tệp.");
+      throw new Error(uiCopy("Nhập chủ đề và nội dung hoặc đính kèm tệp."));
     await saveDiscussion(project._id, editing, { title: title.trim(), body: body.trim() }, files);
     reset();
   };
   const confirmDelete = (title: string, action: () => Promise<unknown>) =>
-    Alert.alert(title, "Thao tác này xóa nội dung khỏi dự án.", [
-      { text: "Hủy" },
-      { text: "Xóa", style: "destructive", onPress: () => void run(action) },
+    Alert.alert(title, uiCopy("Thao tác này xóa nội dung khỏi dự án."), [
+      { text: uiCopy("Hủy") },
+      { text: uiCopy("Xóa"), style: "destructive", onPress: () => void run(action) },
     ]);
 
   const postReady =

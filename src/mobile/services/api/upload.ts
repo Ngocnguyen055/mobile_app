@@ -1,3 +1,4 @@
+import { uiCopy } from "../language.ts";
 import { fetch as expoFetch } from "expo/fetch";
 import { File } from "expo-file-system";
 import { attachmentValidationError } from "../../domain/attachmentPolicy.ts";
@@ -11,7 +12,7 @@ export type UploadFile = {
 
 class UnreadableAttachment extends Error {
   constructor(name: string, cause?: unknown) {
-    super(`Không đọc được tệp “${name}”. Hãy chọn lại tệp đã lưu trên thiết bị.`, { cause });
+    super(uiCopy("Không đọc được tệp “{0}”. Hãy chọn lại tệp đã lưu trên thiết bị.", name), { cause });
   }
 }
 
@@ -70,10 +71,10 @@ export async function uploadAttachments<T>(
   } catch (error) {
     if (error instanceof UnreadableAttachment) throw error;
     if (!(error instanceof ApiError)) {
-      throw new Error("Chưa nhận được phản hồi khi tải tệp lên. Hãy kiểm tra kết nối với máy chủ rồi thử lại.", { cause: error });
+      throw new Error(uiCopy("Chưa nhận được phản hồi khi tải tệp lên. Hãy kiểm tra kết nối với máy chủ rồi thử lại."), { cause: error });
     }
     if (error.message === "unsupported attachment type") {
-      throw new ApiError("Định dạng tệp chưa được hỗ trợ. Bạn có thể chọn ảnh JPG, PNG, WebP hoặc tài liệu PDF, Word, Excel.", error.status, error.path, error.code);
+      throw new ApiError(uiCopy("Định dạng tệp chưa được hỗ trợ. Bạn có thể chọn ảnh JPG, PNG, WebP hoặc tài liệu PDF, Word, Excel."), error.status, error.path, error.code);
     }
     throw error;
   }

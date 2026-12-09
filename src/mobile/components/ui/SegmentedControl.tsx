@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useUiCopy } from "../../services/language.ts";
 import { colors, radius, spacing } from "../../styles/theme.ts";
 
 export default function SegmentedControl<T extends string>({ options, value, onChange, label }: {
@@ -8,6 +9,7 @@ export default function SegmentedControl<T extends string>({ options, value, onC
   onChange: (value: T) => void;
   label: string;
 }) {
+  const uiCopy = useUiCopy();
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label} style={s.track}>
       {options.map(([option, title]) => {
@@ -20,7 +22,7 @@ export default function SegmentedControl<T extends string>({ options, value, onC
             onPress={() => onChange(option)}
             style={({ pressed }) => [s.item, selected && s.selected, pressed && s.pressed]}
           >
-            <Text style={[s.label, selected && s.selectedLabel]}>{title}</Text>
+            <Text style={[s.label, selected && s.selectedLabel]}>{uiCopy(title)}</Text>
           </Pressable>
         );
       })}

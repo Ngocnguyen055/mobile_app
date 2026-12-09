@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../services/language.ts";
 import { useEffect, useReducer, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { taskProgressBlocks } from "../../../shared/taskDependencyProgress.ts";
@@ -11,11 +12,13 @@ import EmptyState from "../ui/EmptyState.tsx";
 import ProjectScheduleTimeline from "./ProjectScheduleTimeline.tsx";
 import ProjectScheduleHistory from "./ProjectScheduleHistory.tsx";
 
-export default function ProjectDependencyPanel({ projectId, tasks, onOpenTask }: {
+export default function ProjectDependencyPanel({ projectId, canCaptureBaseline, tasks, onOpenTask }: {
   projectId: string;
+  canCaptureBaseline: boolean;
   tasks: ReadonlyMap<string, Task>;
   onOpenTask: (task: Task) => void;
 }) {
+  const uiCopy = useUiCopy();
   const [waitingOnly, setWaitingOnly] = useState(false);
   const [view, setView] = useState<"links" | "timeline" | "history">("links");
   const [tick, refreshClock] = useReducer((count: number) => count + 1, 0);
@@ -34,42 +37,42 @@ export default function ProjectDependencyPanel({ projectId, tasks, onOpenTask }:
   }, [nextReady, tick, view]);
   return <>
     <View style={styles.wrap}>
-      {([["links", "Các ràng buộc"], ["timeline", "Dòng thời gian"], ["history", "Lịch sử"]] as const).map(([mode, label]) => <Pressable key={mode} accessibilityRole="tab" accessibilityState={{ selected: view === mode }}
+      {([["links", uiCopy("Các ràng buộc")], ["timeline", uiCopy("Dòng thời gian")], ["history", uiCopy("Lịch sử")]] as const).map(([mode, label]) => <Pressable key={mode} accessibilityRole="tab" accessibilityState={{ selected: view === mode }}
         onPress={() => setView(mode)} style={[styles.scopeChip, view === mode && styles.activeScopeChip]}>
         <Text style={[styles.scopeChipText, view === mode && styles.activeScopeChipText]}>{label}</Text>
       </Pressable>)}
     </View>
-    {view === "timeline" && <ProjectScheduleTimeline tasks={tasks} onOpenTask={onOpenTask} />}
+    {view === "timeline" && <ProjectScheduleTimeline projectId={projectId} canCaptureBaseline={canCaptureBaseline} tasks={tasks} onOpenTask={onOpenTask} />}
     {view === "history" && <ProjectScheduleHistory key={projectId} projectId={projectId} />}
     {view === "links" && <>
     <View style={s.summary}>
       <View style={s.summaryIcon}><Icon name="git-merge" color={tones.plum.ink} size={24} /></View>
       <View style={styles.contactText}>
-        <Text accessibilityRole="header" style={s.heading}>Luồng công việc</Text>
-        <Text style={styles.muted}>{rows.length} liên kết · {waiting.length} đang chờ</Text>
+        <Text accessibilityRole="header" style={s.heading}>{uiCopy("Luồng công việc")}</Text>
+        <Text style={styles.muted}>{rows.length} {uiCopy("liên kết ·")} {waiting.length} {uiCopy("đang chờ")}</Text>
       </View>
     </View>
     {!!rows.length && <View style={styles.wrap}>
       {([false, true] as const).map((only) => <Pressable key={String(only)} accessibilityRole="tab" accessibilityState={{ selected: only === waitingOnly }}
         style={[styles.scopeChip, only === waitingOnly && styles.activeScopeChip]} onPress={() => setWaitingOnly(only)}>
-        <Text style={[styles.scopeChipText, only === waitingOnly && styles.activeScopeChipText]}>{only ? "Chỉ mục đang chờ" : "Tất cả liên kết"}</Text>
+        <Text style={[styles.scopeChipText, only === waitingOnly && styles.activeScopeChipText]}>{only ? uiCopy("Chỉ mục đang chờ") : uiCopy("Tất cả liên kết")}</Text>
       </Pressable>)}
     </View>}
-    {!visible.length && <EmptyState icon="git-merge" title={waitingOnly ? "Không có mốc đang chờ" : "Chưa có ràng buộc"}
-      description={waitingOnly ? undefined : "Thêm ràng buộc trong màn tạo hoặc sửa công việc."} />}
+    {!visible.length && <EmptyState icon="git-merge" title={waitingOnly ? uiCopy("Không có mốc đang chờ") : uiCopy("Chưa có ràng buộc")}
+      description={waitingOnly ? undefined : uiCopy("Thêm ràng buộc trong màn tạo hoặc sửa công việc.")} />}
     {visible.map(({ task, link, predecessor, block }) => <View key={task._id + link.predecessorId} style={[s.flow, block && s.waiting]}>
       <Pressable disabled={!predecessor} accessibilityRole="button" style={s.node} onPress={() => predecessor && onOpenTask(predecessor)}>
         <Icon name="flag" size={17} color={tones.plum.ink} />
-        <View style={styles.contactText}><Text style={styles.muted}>Việc làm mốc</Text><Text style={styles.strong}>{predecessor?.title || "Chưa tải được công việc"}</Text></View>
+        <View style={styles.contactText}><Text style={styles.muted}>{uiCopy("Việc làm mốc")}</Text><Text style={styles.strong}>{predecessor?.title || uiCopy("Chưa tải được công việc")}</Text></View>
         {predecessor && <TaskStatusBadge status={predecessor.status} />}
       </Pressable>
       <View style={s.connector}><Icon name="arrow-down" size={17} color={tones.plum.ink} /><Text style={styles.muted}>{link.type}{link.lagMinutes ? ` · ${formatDependencyLag(link.lagMinutes)}` : ""}</Text></View>
       <Pressable accessibilityRole="button" style={s.node} onPress={() => onOpenTask(task)}>
         <Icon name="check-square" size={17} color={colors.primaryDark} />
-        <View style={styles.contactText}><Text style={styles.muted}>Việc phụ thuộc</Text><Text style={styles.strong}>{task.title}</Text></View>
+        <View style={styles.contactText}><Text style={styles.muted}>{uiCopy("Việc phụ thuộc")}</Text><Text style={styles.strong}>{task.title}</Text></View>
         <Icon name="chevron-right" size={17} />
       </Pressable>
-      <Text style={[styles.muted, block && s.waitingText]}>{block?.message || dependencyCondition(link.type, predecessor?.title || "công việc làm mốc")}</Text>
+      <Text style={[styles.muted, block && s.waitingText]}>{block?.message || dependencyCondition(link.type, predecessor?.title || uiCopy("công việc làm mốc"))}</Text>
     </View>)}
     </>}
   </>;

@@ -7,6 +7,7 @@ export type ProviderEvent = {
   status?: string;
   summary?: string;
   description?: string;
+  location?: string;
   start?: CalendarTime;
   end?: CalendarTime;
   htmlLink?: string;
@@ -35,6 +36,7 @@ export function parseGoogleEvent(event: ProviderEvent) {
   return {
     title: event.summary?.trim().slice(0, 120) || "Sự kiện Google",
     note: event.description?.slice(0, 2000) || "",
+    location: event.location?.trim().slice(0, 250) || "",
     startsAt,
     endsAt,
     allDay,
@@ -50,7 +52,7 @@ export async function listGoogleEvents(
   const params = new URLSearchParams({
     singleEvents: "true",
     orderBy: "startTime",
-    fields: "nextPageToken,items(id,status,summary,description,start,end,htmlLink,etag,locked,eventType,organizer(self))",
+    fields: "nextPageToken,items(id,status,summary,description,location,start,end,htmlLink,etag,locked,eventType,organizer(self))",
     maxResults: "500",
     timeMin: window.from.toISOString(),
     timeMax: window.to.toISOString(),
@@ -72,12 +74,12 @@ export async function listGoogleEvents(
 export function toCalendarPreview(event: ProviderEvent, source: "primary" | "daymate") {
   const parsed = parseGoogleEvent(event);
   if (!parsed || !event.id) return null;
-  const { title, startsAt, endsAt, allDay } = parsed;
+  const { title, location, startsAt, endsAt, allDay } = parsed;
   const googleUrl = /^https:\/\/(?:www\.google\.com\/calendar\/|calendar\.google\.com\/)/.test(event.htmlLink ?? "")
     ? event.htmlLink
     : undefined;
   const editable = !event.locked && (!event.eventType || event.eventType === "default") && event.organizer?.self;
-  return { _id: `google:${source}:${event.id}`, title, startsAt, endsAt, allDay, googleUrl,
+  return { _id: `google:${source}:${event.id}`, title, location, startsAt, endsAt, allDay, googleUrl,
     ...(editable && event.etag && { googleRevision: event.etag }) };
 }
 

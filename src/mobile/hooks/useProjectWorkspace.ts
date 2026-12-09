@@ -1,4 +1,5 @@
-import * as Sharing from "expo-sharing";
+import { uiCopy } from "../services/language.ts";
+import type { PreviewFile } from "../components/ui/AttachmentPreview.tsx";
 import { useRef, useState } from "react";
 import {
   getDiscussions,
@@ -24,10 +25,12 @@ import type {
 
 type UseProjectWorkspaceOptions = {
   currentUserId?: string;
+  onPreviewFile: (file: PreviewFile) => void;
 };
 
 export function useProjectWorkspace({
   currentUserId,
+  onPreviewFile,
 }: UseProjectWorkspaceOptions) {
   const projectRef = useRef<Project | null>(null);
   const [project, setProject] = useState<Project | null>(null);
@@ -100,10 +103,10 @@ export function useProjectWorkspace({
     const current = projectRef.current;
     if (!current || !draft || current._id !== draft.projectId || resourceSaveInFlight.current) return;
     if (!sameResourceValues(projectResourceValues(current), draft.base))
-      throw new Error("Số liệu nguồn lực đã thay đổi. Kiểm tra số liệu mới trước khi lưu.");
+      throw new Error(uiCopy("Số liệu nguồn lực đã thay đổi. Kiểm tra số liệu mới trước khi lưu."));
     const [plannedHours, actualHours, plannedBudget, spentBudget] = draft.values.map(parseResourceAmount);
     if (plannedHours == null || actualHours == null || plannedBudget == null || spentBudget == null)
-      throw new Error("Nhập đủ giờ và ngân sách bằng số từ 0 trở lên.");
+      throw new Error(uiCopy("Nhập đủ giờ và ngân sách bằng số từ 0 trở lên."));
     resourceSaveInFlight.current = true;
     setSavingResources(true);
     try {
@@ -129,7 +132,7 @@ export function useProjectWorkspace({
       document,
       projectDocumentUrl(project._id, document._id),
     );
-    await Sharing.shareAsync(uri, { mimeType: document.mime });
+    onPreviewFile({ userId: currentUserId, uri, name: document.name, mime: document.mime });
   };
 
   return {

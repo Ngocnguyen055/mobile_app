@@ -6,6 +6,11 @@ export const demoPeople = {
 } as const;
 
 export type DemoPerson = keyof typeof demoPeople;
+
+export function demoLogin(person: DemoPerson) {
+  return { email: `${person}.demo@example.test`, password: "DayMateDemo123!" };
+}
+
 type DemoTask = {
   title: string;
   description: string;

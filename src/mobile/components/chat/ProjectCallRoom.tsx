@@ -1,10 +1,13 @@
+import { useUiCopy } from "../../services/language.ts";
 import { AudioSession, LiveKitRoom, VideoTrack, registerGlobals, useConnectionState, useLocalParticipant, useParticipants, useTracks } from "@livekit/react-native";
 import { ConnectionState, Track } from "livekit-client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Modal, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
 import { colors, displayFont } from "../../styles/theme.ts";
+import { describeCallConnectionError } from "../../domain/callFeedback.ts";
 import Icon, { type IconName } from "../ui/Icon.tsx";
+import Button from "../ui/Button.tsx";
 
 registerGlobals();
 
@@ -12,7 +15,11 @@ export type ProjectCallRoomProps = {
   url: string;
   token: string;
   channelName: string;
+  attempt: number;
+  retrying: boolean;
+  retryError: string;
   composer: ReactNode;
+  onRetry: () => void;
   onLeave: () => void;
 };
 
@@ -30,6 +37,7 @@ function CallControl({ label, icon, active, danger, disabled, onPress }: {
 }
 
 function CallMedia({ composer, onLeave }: { composer: ReactNode; onLeave: () => void }) {
+  const uiCopy = useUiCopy();
   const connection = useConnectionState();
   const participants = useParticipants();
   const tracks = useTracks([Track.Source.Camera, Track.Source.ScreenShare]);
@@ -47,15 +55,21 @@ function CallMedia({ composer, onLeave }: { composer: ReactNode; onLeave: () => 
       const enabled = source === "mic" ? isMicrophoneEnabled : source === "camera" ? isCameraEnabled : isScreenShareEnabled;
       if (!enabled && Platform.OS === "android" && source !== "screen") {
         const permission = source === "mic" ? PermissionsAndroid.PERMISSIONS.RECORD_AUDIO : PermissionsAndroid.PERMISSIONS.CAMERA;
-        if (await PermissionsAndroid.request(permission) !== PermissionsAndroid.RESULTS.GRANTED)
-          throw new Error(source === "mic" ? "Bạn cần cho phép dùng mic để nói." : "Bạn cần cho phép dùng camera để bật video.");
+        if (await PermissionsAndroid.request(permission) !== PermissionsAndroid.RESULTS.GRANTED) {
+          Alert.alert(uiCopy("Thiếu quyền thiết bị"), source === "mic" ? uiCopy("Cho phép DayMate dùng mic trong cài đặt Android để nói.") : uiCopy("Cho phép DayMate dùng camera trong cài đặt Android để bật video."));
+          return;
+        }
       }
       if (source === "mic") await localParticipant.setMicrophoneEnabled(!enabled);
       if (source === "camera") await localParticipant.setCameraEnabled(!enabled);
       if (source === "screen") await localParticipant.setScreenShareEnabled(!enabled);
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Chưa bật được thiết bị.";
-      Alert.alert("Cuộc gọi", /disconnect|reconnect/i.test(message) ? "Kết nối phòng vừa gián đoạn. Hãy thử lại khi đã kết nối." : message);
+      const detail = typeof cause === "object" && cause ? ["name", "message"].map((key) => Reflect.get(cause, key)).join(" ") : String(cause);
+      if (source === "screen" && /NotAllowedError/i.test(detail)) return;
+      const message = /disconnect|reconnect/i.test(detail) ? uiCopy("Kết nối phòng vừa gián đoạn. Hãy thử lại khi đã kết nối.") :
+        source === "screen" ? uiCopy("Chưa đổi được chế độ chia sẻ. Nếu đang bắt đầu chia sẻ, hãy chọn màn hình và xác nhận trong hộp thoại Android.") :
+          uiCopy("Chưa truy cập được thiết bị. Kiểm tra quyền của DayMate và thử lại.");
+      Alert.alert(uiCopy("Cuộc gọi"), message);
     } finally {
       changing.current = false;
       setWorking(false);
@@ -65,21 +79,21 @@ function CallMedia({ composer, onLeave }: { composer: ReactNode; onLeave: () => 
   return (
     <>
       <Text style={s.status} accessibilityLiveRegion="polite">
-        {connected ? `${participants.length} người tham gia` :
-          connection === ConnectionState.Disconnected ? "Đã ngắt kết nối" : "Đang kết nối…"}
+        {connected ? uiCopy("{0} người tham gia", participants.length) :
+          connection === ConnectionState.Reconnecting || connection === ConnectionState.SignalReconnecting ? uiCopy("Đang kết nối lại…") : uiCopy("Đang kết nối tới phòng…")}
       </Text>
       <ScrollView style={s.media} contentContainerStyle={s.mediaContent}>
         {shares.map((track) => (
           <View key={track.participant.identity + track.source} style={s.shareTile}>
             <VideoTrack trackRef={track} objectFit="contain" style={s.video} />
-            <Text style={s.shareName}>{track.participant.name || "Thành viên"} đang trình bày</Text>
+            <Text style={s.shareName}>{track.participant.name || uiCopy("Thành viên")} {uiCopy("đang trình bày")}</Text>
           </View>
         ))}
         <View style={s.participants}>
           {participants.map((participant) => {
             const camera = tracks.find((track) => track.participant.identity === participant.identity &&
               track.source === Track.Source.Camera && track.publication && !track.publication.isMuted);
-            const name = participant === localParticipant ? "Bạn" : participant.name || "Thành viên";
+            const name = participant === localParticipant ? uiCopy("Bạn") : participant.name || uiCopy("Thành viên");
             return (
               <View style={s.tile} key={participant.identity}>
                 {camera ? <VideoTrack trackRef={camera} mirror={participant === localParticipant} style={s.video} /> :
@@ -89,34 +103,44 @@ function CallMedia({ composer, onLeave }: { composer: ReactNode; onLeave: () => 
             );
           })}
         </View>
-        {connected && participants.length === 1 && <Text style={s.status}>Thành viên có thể vào từ cùng kênh.</Text>}
+        {connected && participants.length === 1 && <Text style={s.status}>{uiCopy("Thành viên có thể vào từ cùng kênh.")}</Text>}
       </ScrollView>
       {composer}
       <View style={s.controls}>
-        <CallControl label={isMicrophoneEnabled ? "Tắt mic" : "Bật mic"} icon={isMicrophoneEnabled ? "mic" : "mic-off"}
+        <CallControl label={isMicrophoneEnabled ? uiCopy("Tắt mic") : uiCopy("Bật mic")} icon={isMicrophoneEnabled ? "mic" : "mic-off"}
           active={isMicrophoneEnabled} disabled={!connected || working} onPress={() => void toggle("mic")} />
-        <CallControl label={isCameraEnabled ? "Tắt camera" : "Bật camera"} icon={isCameraEnabled ? "video" : "video-off"}
+        <CallControl label={isCameraEnabled ? uiCopy("Tắt camera") : uiCopy("Bật camera")} icon={isCameraEnabled ? "video" : "video-off"}
           active={isCameraEnabled} disabled={!connected || working} onPress={() => void toggle("camera")} />
-        <CallControl label={isScreenShareEnabled ? "Dừng chia sẻ" : "Chia sẻ màn hình"} icon="monitor"
+        <CallControl label={isScreenShareEnabled ? uiCopy("Dừng chia sẻ") : uiCopy("Chia sẻ màn hình")} icon="monitor"
           active={isScreenShareEnabled} disabled={!connected || working} onPress={() => void toggle("screen")} />
-        <CallControl label="Rời cuộc gọi" icon="phone-off" danger onPress={onLeave} />
+        <CallControl label={uiCopy("Rời cuộc gọi")} icon="phone-off" danger onPress={onLeave} />
       </View>
     </>
   );
 }
 
-export default function ProjectCallRoom({ url, token, channelName, composer, onLeave }: ProjectCallRoomProps) {
+export default function ProjectCallRoom({ url, token, channelName, attempt, retrying, retryError, composer, onRetry, onLeave }: ProjectCallRoomProps) {
+  const uiCopy = useUiCopy();
   const [audioReady, setAudioReady] = useState(false);
-  const [error, setError] = useState("");
+  const [audioError, setAudioError] = useState(false);
+  const [failure, setFailure] = useState<{ attempt: number; message: string } | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
-  const onConnectionError = useCallback(() => setError("Chưa kết nối được đến máy chủ cuộc gọi."), []);
-  const onConnected = useCallback(() => setError(""), []);
+  const connectedAttempt = useRef(0);
+  const onConnectionError = useCallback((error: Error) => setFailure({ attempt, message: describeCallConnectionError(error) }), [attempt]);
+  const onConnected = useCallback(() => { connectedAttempt.current = attempt; setFailure(null); }, [attempt]);
+  const onDisconnected = useCallback(() => {
+    if (connectedAttempt.current !== attempt) return;
+    connectedAttempt.current = 0;
+    setFailure({ attempt, message: uiCopy("Kết nối với phòng vừa bị gián đoạn. Hãy thử lại để vào phòng.") });
+  }, [attempt]);
   useEffect(() => {
     let active = true;
     const audio = AudioSession.startAudioSession().then(() => { if (active) setAudioReady(true); })
-      .catch(() => { if (active) setError("Chưa khởi động được âm thanh."); });
+      .catch(() => { if (active) setAudioError(true); });
     return () => { active = false; void audio.then(() => AudioSession.stopAudioSession()).catch(() => undefined); };
   }, []);
+  const error = retryError || (audioError ? uiCopy("DayMate chưa khởi động được âm thanh trên thiết bị. Hãy mở lại phòng để thử lại.") :
+    failure?.attempt === attempt ? failure.message : "");
   return (
     <Modal visible animationType="slide" onRequestClose={onLeave} statusBarTranslucent>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
@@ -124,21 +148,30 @@ export default function ProjectCallRoom({ url, token, channelName, composer, onL
           <View style={s.header}>
             <Icon name="hash" size={18} color={colors.highlight} />
             <Text accessibilityRole="header" numberOfLines={1} style={s.heading}>{channelName}</Text>
-            {!!composer && <Pressable accessibilityRole="button" accessibilityLabel="Nhắn tin hoặc gửi tệp vào kênh"
+            {!!composer && <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Nhắn tin hoặc gửi tệp vào kênh")}
               accessibilityState={{ expanded: composerOpen }} onPress={() => setComposerOpen(!composerOpen)} style={s.close}>
               <Icon name="message-square" color={composerOpen ? colors.highlight : colors.onWorkspace} />
             </Pressable>}
-            <Pressable accessibilityRole="button" accessibilityLabel="Đóng cuộc gọi" onPress={onLeave} style={s.close}>
+            <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Đóng cuộc gọi")} onPress={onLeave} style={s.close}>
               <Icon name="x" color={colors.onWorkspace} />
             </Pressable>
           </View>
-          {!!error && <Text style={s.status}>{error}</Text>}
-          {audioReady ? (
-            <LiveKitRoom serverUrl={url} token={token} audio={false} video={false}
-              onConnected={onConnected} onError={onConnectionError}>
+          {error || retrying ? (
+            <ScrollView style={s.media} contentContainerStyle={s.errorArea} keyboardShouldPersistTaps="handled">
+              <View style={s.errorCard}>
+                {retrying ? <ActivityIndicator color={colors.highlight} /> : <Icon name="alert-circle" size={25} color={colors.highlight} />}
+                <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={s.errorTitle}>{retrying ? uiCopy("Đang mở lại phòng…") : uiCopy("Cuộc gọi bị gián đoạn")}</Text>
+                {!retrying && <Text style={s.errorCopy}>{error}</Text>}
+                {!retrying && !audioError && <Button label={uiCopy("Thử kết nối lại")} icon="refresh-cw" onPress={onRetry} />}
+                <Button label={uiCopy("Về kênh chat")} secondary onPress={onLeave} />
+              </View>
+            </ScrollView>
+          ) : audioReady ? (
+            <LiveKitRoom key={attempt} serverUrl={url} token={token} audio={false} video={false}
+              onConnected={onConnected} onDisconnected={onDisconnected} onError={onConnectionError}>
               <CallMedia composer={composerOpen ? composer : null} onLeave={onLeave} />
             </LiveKitRoom>
-          ) : <Text style={s.status}>{error ? "Bạn có thể đóng phòng và thử lại." : "Đang chuẩn bị…"}</Text>}
+          ) : <View style={s.preparation}><ActivityIndicator color={colors.highlight} /><Text style={s.status} accessibilityLiveRegion="polite">{uiCopy("Đang chuẩn bị âm thanh…")}</Text></View>}
         </SafeAreaView>
       </SafeAreaProvider>
     </Modal>
@@ -149,9 +182,14 @@ const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.workspace },
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, gap: 8 },
   heading: { flex: 1, fontSize: 21, fontFamily: displayFont, fontWeight: "700", color: colors.onWorkspace },
-  close: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  close: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
   status: { color: colors.onWorkspaceMuted, fontSize: 13, paddingHorizontal: 16, paddingVertical: 7 },
   media: { flex: 1 },
+  preparation: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16 },
+  errorArea: { flexGrow: 1, justifyContent: "center", padding: 16 },
+  errorCard: { width: "100%", maxWidth: 420, alignSelf: "center", backgroundColor: colors.workspaceRaised, borderRadius: 16, padding: 16, gap: 10 },
+  errorTitle: { color: colors.onWorkspace, fontSize: 19, fontWeight: "800" },
+  errorCopy: { color: colors.onWorkspaceMuted, fontSize: 15, lineHeight: 22 },
   mediaContent: { gap: 10, padding: 12 },
   participants: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   tile: { width: "47.5%", flexGrow: 1, maxWidth: "50%", aspectRatio: 1.2, borderRadius: 13, overflow: "hidden", backgroundColor: colors.workspaceRaised, alignItems: "center", justifyContent: "center" },

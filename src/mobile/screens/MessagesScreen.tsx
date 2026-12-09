@@ -1,4 +1,5 @@
-import React, { memo, useMemo } from "react";
+import { useUiCopy } from "../services/language.ts";
+import { memo, useMemo } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 
 import type { StoredMessage } from "../domain/chat.ts";
@@ -13,6 +14,7 @@ import { styles } from "../styles/app.ts";
 import CachedChatImage from "../components/chat/CachedChatImage.tsx";
 import Button from "../components/ui/Button.tsx";
 import EmptyState from "../components/ui/EmptyState.tsx";
+import { CardGrid } from "../components/ui/Dashboard.tsx";
 import Icon from "../components/ui/Icon.tsx";
 import IconButton from "../components/ui/IconButton.tsx";
 import { colors } from "../styles/theme.ts";
@@ -62,6 +64,7 @@ function MessagesScreen({
   onRecallMessage,
   onDownloadAttachment,
 }: MessagesScreenProps) {
+  const uiCopy = useUiCopy();
   const query = search.trim();
   const searching = searchStatus === "loading";
   const submitSearch = () => {
@@ -86,11 +89,11 @@ function MessagesScreen({
           <View style={[styles.projectSearchBox, styles.chatSearchField]}>
             <Icon name="search" size={18} color={colors.primaryDark} />
             <TextInput
-              accessibilityLabel="Tìm người dùng bằng email"
+              accessibilityLabel={uiCopy("Tìm người dùng bằng email")}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"
-              placeholder="Tìm bằng email"
+              placeholder={uiCopy("Tìm bằng email")}
               placeholderTextColor={colors.textSoft}
               returnKeyType="search"
               style={styles.projectSearchInput}
@@ -98,26 +101,26 @@ function MessagesScreen({
               onChangeText={onSearchChange}
               onSubmitEditing={submitSearch}
             />
-            {!!search && <IconButton icon="x" label="Xóa email tìm kiếm" onPress={() => onSearchChange("")} />}
+            {!!search && <IconButton icon="x" label={uiCopy("Xóa email tìm kiếm")} onPress={() => onSearchChange("")} />}
           </View>
-          <Button label={searching ? "Đang tìm…" : "Tìm"} onPress={submitSearch} disabled={searching || query.length < 3} />
+          <Button label={searching ? uiCopy("Đang tìm…") : uiCopy("Tìm")} onPress={submitSearch} disabled={searching || query.length < 3} />
         </View>
         {query.length > 0 && query.length < 3 && (
-          <Text style={styles.muted}>Nhập ít nhất 3 ký tự trong email.</Text>
+          <Text style={styles.muted}>{uiCopy("Nhập ít nhất 3 ký tự trong email.")}</Text>
         )}
         {searchStatus === "error" && (
-          <EmptyState icon="alert-circle" title="Chưa tìm được người dùng" description="Kiểm tra kết nối rồi thử lại." action={{ label: "Thử lại", onPress: submitSearch }} />
+          <EmptyState icon="alert-circle" title={uiCopy("Chưa tìm được người dùng")} description={uiCopy("Kiểm tra kết nối rồi thử lại.")} action={{ label: uiCopy("Thử lại"), onPress: submitSearch }} />
         )}
         {searchStatus === "results" && !searchResults.length && (
-          <Text style={styles.subtitle} accessibilityLiveRegion="polite">Không tìm thấy email phù hợp. Hãy thử một địa chỉ khác.</Text>
+          <Text style={styles.subtitle} accessibilityLiveRegion="polite">{uiCopy("Không tìm thấy email phù hợp. Hãy thử một địa chỉ khác.")}</Text>
         )}
         {searchStatus === "results" && searchResults.length > 0 && (
           <View style={styles.searchResults}>
-            <Text accessibilityRole="header" style={styles.heading}>Kết quả tìm kiếm</Text>
+            <Text accessibilityRole="header" style={styles.heading}>{uiCopy("Kết quả tìm kiếm")}</Text>
             {searchResults.map((contact) => (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Bắt đầu chat với ${contact.name}`}
+                accessibilityLabel={uiCopy("Bắt đầu chat với {0}", contact.name)}
                 key={`search-${contact.id}`}
                 onPress={() => onOpenContact(contact)}
                 style={styles.searchResult}
@@ -138,24 +141,24 @@ function MessagesScreen({
         )}
 
         <View style={styles.chatListHeading}>
-          <Text accessibilityRole="header" style={styles.heading}>Cuộc trò chuyện</Text>
-          <IconButton icon="refresh-cw" label="Làm mới cuộc trò chuyện" onPress={onRefreshContacts} busy={contactsLoading} />
+          <Text accessibilityRole="header" style={styles.heading}>{uiCopy("Cuộc trò chuyện")}</Text>
+          <IconButton icon="refresh-cw" label={uiCopy("Làm mới cuộc trò chuyện")} onPress={onRefreshContacts} busy={contactsLoading} />
         </View>
-        {conversations.map((contact) => {
+        {!!conversations.length && <CardGrid columns={3} mobileColumns={1} minCardWidth={245}>{conversations.map((contact) => {
           const latest = latestByContact?.get(contact.id);
           const blocked = blockedUserIds.includes(contact.id);
           const preview = latest
             ? latest.message.type === "attachment"
-              ? `Tệp · ${latest.message.attachments?.[0]?.name || "Tệp đính kèm"}`
-              : `${latest.message.senderId === currentUserId ? "Bạn: " : ""}${latest.message.recalledAt ? "Tin nhắn đã thu hồi" : latest.message.body}`
+              ? uiCopy("Tệp · {0}", latest.message.attachments?.[0]?.name || uiCopy("Tệp đính kèm"))
+              : `${latest.message.senderId === currentUserId ? uiCopy("Bạn: ") : ""}${latest.message.recalledAt ? uiCopy("Tin nhắn đã thu hồi") : latest.message.body}`
             : blocked
-              ? "Đã chặn"
+              ? uiCopy("Đã chặn")
               : contact.email;
           return (
             <View key={contact.id} style={styles.conversationCard}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Mở chat với ${contact.name}`}
+                accessibilityLabel={uiCopy("Mở chat với {0}", contact.name)}
                 style={({ pressed }) => [styles.conversationOpen, pressed && styles.pressed]}
                 onPress={() => onOpenContact(contact)}
                 onLongPress={() => onShowContactActions(contact)}
@@ -176,22 +179,22 @@ function MessagesScreen({
                     </Text>}
                   </View>
                   <Text numberOfLines={1} style={styles.contactPreview}>
-                    {blocked && latest ? "Đã chặn · " : ""}{preview}
+                    {blocked && latest ? uiCopy("Đã chặn · ") : ""}{preview}
                   </Text>
                 </View>
               </Pressable>
-              <IconButton icon="more-horizontal" label={"Tùy chọn cuộc trò chuyện với " + contact.name} onPress={() => onShowContactActions(contact)} />
+              <IconButton icon="more-horizontal" label={uiCopy("Tùy chọn cuộc trò chuyện với ") + contact.name} onPress={() => onShowContactActions(contact)} />
             </View>
           );
-        })}
+        })}</CardGrid>}
         {contactsLoading && !conversations.length && (
-          <ActivityIndicator color={colors.primary} accessibilityLabel="Đang tải cuộc trò chuyện" />
+          <ActivityIndicator color={colors.primary} accessibilityLabel={uiCopy("Đang tải cuộc trò chuyện")} />
         )}
         {!contactsLoading && !conversations.length && (
           <EmptyState
             icon={contactsReady ? "message-circle" : "alert-circle"}
-            title={contactsReady ? "Chưa có cuộc trò chuyện" : "Chưa tải được cuộc trò chuyện"}
-            description={contactsReady ? "Tìm đồng đội bằng email để bắt đầu nhắn tin." : "Nhấn làm mới để thử lại."}
+            title={contactsReady ? uiCopy("Chưa có cuộc trò chuyện") : uiCopy("Chưa tải được cuộc trò chuyện")}
+            description={contactsReady ? uiCopy("Tìm đồng đội bằng email để bắt đầu nhắn tin.") : uiCopy("Nhấn làm mới để thử lại.")}
           />
         )}
       </>
@@ -209,16 +212,15 @@ function MessagesScreen({
     <>
       {contactBlocked && (
         <View style={styles.directStatusCard}>
-          <Text style={styles.muted}>
-            Bạn đã chặn người dùng này. Tin nhắn mới sẽ bị từ chối.
+          <Text style={styles.muted}>{uiCopy("Bạn đã chặn người dùng này. Tin nhắn mới sẽ bị từ chối.")}
           </Text>
         </View>
       )}
       {opening && !visibleMessages.length && (
-        <Text style={styles.muted}>Đang tải lịch sử trên thiết bị…</Text>
+        <Text style={styles.muted}>{uiCopy("Đang tải lịch sử trên thiết bị…")}</Text>
       )}
       {!opening && !visibleMessages.length && (
-        <EmptyState icon="message-circle" title={"Chưa có tin nhắn với " + selectedContact.name} />
+        <EmptyState icon="message-circle" title={uiCopy("Chưa có tin nhắn với ") + selectedContact.name} />
       )}
       {visibleMessages.map((row) => {
         const outgoing = row.message.senderId === currentUserId;
@@ -239,17 +241,17 @@ function MessagesScreen({
               ]}
             >
               {outgoing && !row.message.recalledAt && !["pending", "failed"].includes(row.status) && (
-                <Pressable accessibilityRole="button" accessibilityLabel="Thu hồi tin nhắn"
+                <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Thu hồi tin nhắn")}
                   hitSlop={8} style={{ alignSelf: "flex-end", padding: 3 }} onPress={() => onRecallMessage(row.message.messageId)}>
                   <Icon name="more-horizontal" size={19} />
                 </Pressable>
               )}
-              {!!row.message.recalledAt && <Text style={styles.muted}>Tin nhắn đã thu hồi</Text>}
+              {!!row.message.recalledAt && <Text style={styles.muted}>{uiCopy("Tin nhắn đã thu hồi")}</Text>}
               {(row.message.attachments || []).map((attachment) =>
                 attachment.mime.startsWith("image/") ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Mở ảnh ${attachment.name}`}
+                    accessibilityLabel={uiCopy("Mở ảnh {0}", attachment.name)}
                     key={attachment.id}
                     onPress={() => onDownloadAttachment(attachment)}
                   >
@@ -266,7 +268,7 @@ function MessagesScreen({
                 ) : (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Tải tệp ${attachment.name}`}
+                    accessibilityLabel={uiCopy("Tải tệp {0}", attachment.name)}
                     key={attachment.id}
                     onPress={() => onDownloadAttachment(attachment)}
                     style={styles.fileAttachment}
@@ -277,7 +279,7 @@ function MessagesScreen({
                         {attachment.name}
                       </Text>
                       <Text style={styles.messageMeta}>
-                        {Math.ceil(attachment.size / 1024)} KiB · Chạm để mở
+                        {Math.ceil(attachment.size / 1024)} {uiCopy("KiB · Chạm để mở")}
                       </Text>
                     </View>
                   </Pressable>

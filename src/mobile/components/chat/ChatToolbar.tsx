@@ -1,9 +1,11 @@
-import React, { memo } from "react";
+import { useUiCopy } from "../../services/language.ts";
+import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import type { ChatContact } from "../../services/api.ts";
 import { styles } from "../../styles/app.ts";
 import IconButton from "../ui/IconButton.tsx";
+import NotificationBell from "../ui/NotificationBell.tsx";
 
 type ChatToolbarProps = {
   contact: ChatContact;
@@ -12,6 +14,8 @@ type ChatToolbarProps = {
   onBack: () => void;
   onRefresh: () => void;
   onOpenInfo: () => void;
+  onOpenNotifications: () => void;
+  hasUnreadNotifications: boolean;
 };
 
 function ChatToolbar({
@@ -21,14 +25,17 @@ function ChatToolbar({
   onBack,
   onRefresh,
   onOpenInfo,
+  onOpenNotifications,
+  hasUnreadNotifications,
 }: ChatToolbarProps) {
+  const uiCopy = useUiCopy();
   return (
     <View style={styles.contextToolbar}>
       <View style={styles.chatToolbarRow}>
-        <IconButton icon="arrow-left" label="Quay lại danh sách cuộc trò chuyện" onPress={onBack} />
+        <IconButton icon="arrow-left" label={uiCopy("Quay lại danh sách cuộc trò chuyện")} onPress={onBack} />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Thông tin về ${contact.name}`}
+          accessibilityLabel={uiCopy("Thông tin về {0}", contact.name)}
           onPress={onOpenInfo}
           style={({ pressed }) => [styles.chatToolbarContact, pressed && styles.pressed]}
         >
@@ -38,12 +45,13 @@ function ChatToolbar({
           <View style={styles.contactText}>
             <Text style={styles.contextTitle} numberOfLines={1}>{contact.name}</Text>
             <Text style={styles.contextSubtitle} numberOfLines={1}>
-              {contact.email}{blocked ? " · Đã chặn" : ""}
+              {contact.email}{blocked ? uiCopy(" · Đã chặn") : ""}
             </Text>
           </View>
         </Pressable>
-        <IconButton icon="refresh-cw" label="Làm mới tin nhắn" onPress={onRefresh} busy={refreshing} />
-        <IconButton icon="info" label="Thông tin cuộc trò chuyện" onPress={onOpenInfo} />
+        <IconButton icon="refresh-cw" label={uiCopy("Làm mới tin nhắn")} onPress={onRefresh} busy={refreshing} />
+        <NotificationBell unread={hasUnreadNotifications} onPress={onOpenNotifications} />
+        <IconButton icon="info" label={uiCopy("Thông tin cuộc trò chuyện")} onPress={onOpenInfo} />
       </View>
     </View>
   );

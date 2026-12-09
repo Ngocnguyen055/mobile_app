@@ -1,4 +1,5 @@
-import React, { memo, useEffect, useState } from "react";
+import { useUiCopy } from "../../services/language.ts";
+import { memo, useEffect, useState } from "react";
 import {
   Alert,
   Keyboard,
@@ -9,6 +10,7 @@ import {
   ScrollView,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -29,7 +31,8 @@ import {
 import TextField from "../ui/TextField.tsx";
 import TaskDependenciesEditor from "./TaskDependenciesEditor.tsx";
 import TaskEditorScroll from "./TaskEditorScroll.tsx";
-import TaskScheduleReview from "./TaskScheduleReview.tsx";
+import TaskScheduleReview, { type ScheduleOverviewView } from "./TaskScheduleReview.tsx";
+import TaskWorkloadHint from "./TaskWorkloadHint.tsx";
 
 type TaskEditorProps = {
   project: Project;
@@ -41,6 +44,7 @@ type TaskEditorProps = {
   editTask: Task | null;
   title: string;
   description: string;
+  estimate: string;
   startsAt: string;
   dueAt: string;
   assigneeId: string;
@@ -50,6 +54,7 @@ type TaskEditorProps = {
   currentUserId: string;
   onTitleChange: (value: string) => void;
   onDescriptionChange: (value: string) => void;
+  onEstimateChange: (value: string) => void;
   onStartsAtChange: (value: string) => void;
   onDueAtChange: (value: string) => void;
   onAssigneeChange: (value: string) => void;
@@ -77,6 +82,7 @@ function TaskEditor({
   editTask,
   title,
   description,
+  estimate,
   startsAt,
   dueAt,
   assigneeId,
@@ -86,6 +92,7 @@ function TaskEditor({
   currentUserId,
   onTitleChange,
   onDescriptionChange,
+  onEstimateChange,
   onStartsAtChange,
   onDueAtChange,
   onAssigneeChange,
@@ -94,18 +101,22 @@ function TaskEditor({
   onDismissPreview,
   onSave,
 }: TaskEditorProps) {
+  const uiCopy = useUiCopy();
+  const { width } = useWindowDimensions();
+  const isLargeScreen = width >= 768;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [editingDependency, setEditingDependency] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleFocus, setScheduleFocus] = useState<string | null>(null);
+  const [overviewView, setOverviewView] = useState<ScheduleOverviewView>("diagram");
   const canAddDependencies = canManageTask(project, editTask ?? { assignee: assigneeId });
   const saveDisabled =
     saving || editingSchedule || !title.trim() || (schedulePreview ? !schedulePreview.token : !canAddDependencies && dependencies.length > 0);
   const focusSchedule = (focus: string | null) => { setEditingSchedule(false); setScheduleFocus(focus); };
   const close = schedulePreview ? (scheduleFocus ? () => focusSchedule(null) : onDismissPreview) : onClose;
-  const action = schedulePreview ? (schedulePreview.moves.length ? "Áp dụng đổi lịch" : "Lưu thay đổi")
-    : editTask ? (scheduleChanged ? "Xem tác động" : "Lưu thay đổi") : "Xác nhận tạo task";
+  const action = schedulePreview ? (schedulePreview.moves.length ? uiCopy("Áp dụng đổi lịch") : uiCopy("Lưu thay đổi"))
+    : editTask ? (scheduleChanged ? uiCopy("Xem tác động") : uiCopy("Lưu thay đổi")) : uiCopy("Xác nhận tạo task");
   const selectedAssignee = members.find((member) => member._id === assigneeId);
   const orderedMembers = orderTaskAssignees(
     project,
@@ -121,7 +132,7 @@ function TaskEditor({
   }, [visible, editTask?._id]);
   useEffect(() => {
     setEditingSchedule(false);
-    if (!schedulePreview) setScheduleFocus(null);
+    if (!schedulePreview) { setScheduleFocus(null); setOverviewView("diagram"); }
   }, [schedulePreview]);
 
   const selectAssignee = (id: string) => {
@@ -134,11 +145,16 @@ function TaskEditor({
     Keyboard.dismiss();
     const count = schedulePreview?.conflicts.length ?? 0;
     if (!count) { onSave(); return; }
-    Alert.alert(`${count} khoảng trùng giờ`, "Bạn có thể giữ lịch nếu các việc làm xen kẽ được.", [
-      { text: "Xem các khoảng trùng", onPress: () => focusSchedule("overlaps") },
-      { text: "Giữ lịch và áp dụng", onPress: () => onSave({ acceptConflicts: true }) },
+    Alert.alert(uiCopy("{0} khoảng trùng giờ", count), uiCopy("Bạn có thể giữ lịch nếu các việc làm xen kẽ được."), [
+      { text: uiCopy("Xem các khoảng trùng"), onPress: () => focusSchedule("overlaps") },
+      { text: uiCopy("Giữ lịch và áp dụng"), onPress: () => onSave({ acceptConflicts: true }) },
     ], { cancelable: true });
   };
+
+  const renderReview = (focus: string | null) => schedulePreview && <TaskScheduleReview preview={schedulePreview} members={members} saving={saving || (isLargeScreen && !focus && editingSchedule)}
+    focus={focus} selectedTaskId={scheduleFocus} onFocus={(next) => { if (!saving) focusSchedule(next); }} onEditRoot={onDismissPreview}
+    overviewView={overviewView} onOverviewViewChange={setOverviewView}
+    onEditingChange={setEditingSchedule} onVerify={(overrides) => onSave({ overrides })} />;
 
   return (
     <Modal
@@ -148,67 +164,76 @@ function TaskEditor({
       onRequestClose={() => { if (!saving) close(); }}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.modalOverlay}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={[styles.modalOverlay, isLargeScreen && styles.taskEditorOverlayWide]}
       >
         <Pressable
           disabled={saving}
           onPress={close}
-          style={styles.modalDismissArea}
+          style={[styles.modalDismissArea, isLargeScreen && styles.taskEditorBackdropWide]}
         />
-        <View style={styles.taskEditorSheet}>
-          <View style={styles.modalHandle} />
+        <SafeAreaView edges={["left", "right"]} style={[styles.taskEditorSheet, isLargeScreen && styles.taskEditorSheetWide, isLargeScreen && !schedulePreview && styles.taskEditorFormWide]}>
+          {!isLargeScreen && <View style={styles.modalHandle} />}
           <View style={styles.createProjectHeader}>
             <View style={styles.modalTitleCopy}>
               <Text style={styles.heading}>
-                {schedulePreview ? (scheduleFocus === "overlaps" ? "Khoảng trùng giờ" : scheduleFocus ? "Chi tiết đổi lịch" : "Tác động khi đổi lịch") : editTask ? "Sửa công việc" : "Tạo task mới"}
+                {schedulePreview ? (isLargeScreen || !scheduleFocus ? uiCopy("Tác động khi đổi lịch") : scheduleFocus === "overlaps" ? uiCopy("Khoảng trùng giờ") : uiCopy("Chi tiết đổi lịch")) : editTask ? uiCopy("Sửa công việc") : uiCopy("Tạo task mới")}
               </Text>
-              {!schedulePreview && <Text style={styles.muted}>Điền thông tin và chọn người phụ trách công việc.</Text>}
+              {!schedulePreview && <Text style={styles.muted}>{uiCopy("Điền thông tin và chọn người phụ trách công việc.")}</Text>}
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Đóng"
+              accessibilityLabel={uiCopy("Đóng")}
               disabled={saving}
               onPress={close}
               style={styles.modalCloseButton}
             >
-              <Text style={styles.modalCloseText}>×</Text>
+              <Text style={styles.modalCloseText}>{uiCopy("×")}</Text>
             </Pressable>
           </View>
           {!!error && <Text style={styles.error}>{error}</Text>}
-          <TaskEditorScroll key={schedulePreview ? `schedule:${scheduleFocus ?? "diagram"}` : editTask?._id ?? "new"}>
-            {schedulePreview ? <TaskScheduleReview preview={schedulePreview} members={members} saving={saving}
-              focus={scheduleFocus} onFocus={(focus) => { if (!saving) focusSchedule(focus); }} onEditRoot={onDismissPreview}
-              onEditingChange={setEditingSchedule} onVerify={(overrides) => onSave({ overrides })} /> : <>
-            <Text style={styles.fieldLabel}>Tên công việc</Text>
+          {schedulePreview ? <View style={isLargeScreen ? styles.taskScheduleSplit : styles.taskScheduleMaster}>
+            <View style={[styles.taskScheduleMaster, !isLargeScreen && !!scheduleFocus && styles.taskScheduleHidden]}>
+              <TaskEditorScroll>{renderReview(null)}</TaskEditorScroll>
+            </View>
+            {(isLargeScreen || !!scheduleFocus) && <View style={isLargeScreen ? styles.taskScheduleDetail : styles.taskScheduleMaster}>
+              {isLargeScreen && <Text accessibilityRole="header" style={styles.heading}>{scheduleFocus === "overlaps" ? uiCopy("Khoảng trùng giờ") : uiCopy("Chi tiết công việc")}</Text>}
+              {scheduleFocus ? <TaskEditorScroll key={scheduleFocus}>{renderReview(scheduleFocus)}</TaskEditorScroll> :
+                <Text style={styles.muted}>{uiCopy("Chọn một việc trên sơ đồ hoặc trong bảng lịch.")}</Text>}
+            </View>}
+          </View> : <TaskEditorScroll key={editTask?._id ?? "new"}>
+            <Text style={styles.fieldLabel}>{uiCopy("Tên công việc")}</Text>
             <TextField
               value={title}
               onChangeText={onTitleChange}
-              placeholder="Ví dụ: Hoàn thiện thiết kế"
+              placeholder={uiCopy("Ví dụ: Hoàn thiện thiết kế")}
               editable={!saving}
             />
-            <Text style={styles.fieldLabel}>Mô tả</Text>
+            <Text style={styles.fieldLabel}>{uiCopy("Mô tả")}</Text>
             <TextField
               value={description}
               onChangeText={onDescriptionChange}
-              placeholder="Nội dung cần thực hiện"
+              placeholder={uiCopy("Nội dung cần thực hiện")}
               multiline
               editable={!saving}
             />
             <NativeDateTimeField
-              label="Bắt đầu"
+              label={uiCopy("Bắt đầu")}
               value={startsAt}
               onChange={onStartsAtChange}
               disabled={saving}
             />
             <NativeDateTimeField
-              label="Kết thúc (deadline)"
+              label={uiCopy("Kết thúc (deadline)")}
               value={dueAt}
               onChange={onDueAtChange}
               minimumDate={parsedDateOrUndefined(startsAt)}
               disabled={saving}
             />
-            <Text style={styles.fieldLabel}>Phân công</Text>
+            <Text style={styles.fieldLabel}>{uiCopy("Thời lượng ước tính (giờ)")}</Text>
+            <TextField label={uiCopy("Thời lượng ước tính (giờ)")} value={estimate} onChangeText={onEstimateChange}
+              placeholder={uiCopy("Ví dụ 1,5 · có thể để trống")} inputMode="decimal" editable={!saving} />
+            <Text style={styles.fieldLabel}>{uiCopy("Phân công")}</Text>
             <View style={styles.assigneePicker}>
               <Pressable
                 accessibilityRole="button"
@@ -243,11 +268,11 @@ function TaskEditor({
                 </View>
                 <View style={styles.assigneeSelectCopy}>
                   <Text style={styles.assigneeSelectName}>
-                    {selectedAssignee?.name || "Chưa phân công"}
-                    {selectedAssignee?._id === currentUserId ? " (Bạn)" : ""}
+                    {selectedAssignee?.name || uiCopy("Chưa phân công")}
+                    {selectedAssignee?._id === currentUserId ? uiCopy(" (Bạn)") : ""}
                   </Text>
                   <Text style={styles.assigneeSelectHint} numberOfLines={1}>
-                    {selectedAssignee?.email || "Chọn một thành viên phụ trách"}
+                    {selectedAssignee?.email || uiCopy("Chọn một thành viên phụ trách")}
                   </Text>
                 </View>
                 <Text style={styles.assigneeSelectChevron}>
@@ -259,13 +284,13 @@ function TaskEditor({
                   <View style={styles.assigneeSearchBox}>
                     <Text style={styles.assigneeSearchIcon}>⌕</Text>
                     <TextInput
-                      accessibilityLabel="Tìm kiếm thành viên"
+                      accessibilityLabel={uiCopy("Tìm kiếm thành viên")}
                       autoFocus
                       autoCapitalize="none"
                       autoCorrect={false}
                       editable={!saving}
                       onChangeText={setSearch}
-                      placeholder="Tìm theo tên hoặc email..."
+                      placeholder={uiCopy("Tìm theo tên hoặc email...")}
                       placeholderTextColor="#969DB0"
                       returnKeyType="search"
                       style={styles.assigneeSearchInput}
@@ -274,12 +299,12 @@ function TaskEditor({
                     {!!search && (
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Xóa nội dung tìm kiếm thành viên"
+                        accessibilityLabel={uiCopy("Xóa nội dung tìm kiếm thành viên")}
                         hitSlop={8}
                         onPress={() => setSearch("")}
                         style={styles.assigneeSearchClear}
                       >
-                        <Text style={styles.assigneeSearchClearText}>×</Text>
+                        <Text style={styles.assigneeSearchClearText}>{uiCopy("×")}</Text>
                       </Pressable>
                     )}
                   </View>
@@ -330,7 +355,7 @@ function TaskEditor({
                               </Text>
                               {member._id === currentUserId && (
                                 <View style={styles.meBadge}>
-                                  <Text style={styles.meBadgeText}>BẠN</Text>
+                                  <Text style={styles.meBadgeText}>{uiCopy("BẠN")}</Text>
                                 </View>
                               )}
                               {role && (
@@ -354,7 +379,7 @@ function TaskEditor({
                                           : styles.assigneeRoleMemberText,
                                     ]}
                                   >
-                                    {roleLabels[role]}
+                                    {uiCopy(roleLabels[role])}
                                   </Text>
                                 </View>
                               )}
@@ -376,8 +401,7 @@ function TaskEditor({
                     })}
                     {!filteredMembers.length && !!search.trim() && (
                       <View style={styles.assigneeEmpty}>
-                        <Text style={styles.muted}>
-                          Không tìm thấy thành viên phù hợp.
+                        <Text style={styles.muted}>{uiCopy("Không tìm thấy thành viên phù hợp.")}
                         </Text>
                       </View>
                     )}
@@ -393,11 +417,9 @@ function TaskEditor({
                         <Text style={styles.assigneeOptionAvatarText}>—</Text>
                       </View>
                       <View style={styles.assigneeOptionCopy}>
-                        <Text style={styles.assigneeOptionName}>
-                          Chưa phân công
+                        <Text style={styles.assigneeOptionName}>{uiCopy("Chưa phân công")}
                         </Text>
-                        <Text style={styles.assigneeOptionEmail}>
-                          Có thể giao cho thành viên sau
+                        <Text style={styles.assigneeOptionEmail}>{uiCopy("Có thể giao cho thành viên sau")}
                         </Text>
                       </View>
                       {!assigneeId && (
@@ -408,6 +430,8 @@ function TaskEditor({
                 </View>
               )}
             </View>
+            {visible && <TaskWorkloadHint project={project} tasks={tasks} assigneeId={assigneeId} startsAt={parsedDateOrUndefined(startsAt)} dueAt={parsedDateOrUndefined(dueAt)}
+              editTask={editTask} estimate={estimate} />}
             {visible && (canAddDependencies || dependencies.length > 0) && (
               <TaskDependenciesEditor
                 key={editTask?._id ?? "new"}
@@ -420,10 +444,8 @@ function TaskEditor({
                 onEditingChange={setEditingDependency}
               />
             )}
-            </>}
-          </TaskEditorScroll>
-          {!!schedulePreview?.issues.length && <Text accessibilityLiveRegion="polite" style={styles.taskScheduleError}>
-            Cần sửa {schedulePreview.issues.length} lỗi lịch trước khi áp dụng.
+          </TaskEditorScroll>}
+          {!!schedulePreview?.issues.length && <Text accessibilityLiveRegion="polite" style={styles.taskScheduleError}>{uiCopy("Cần sửa") + " "}{schedulePreview.issues.length} {uiCopy("lỗi lịch trước khi áp dụng.")}
           </Text>}
           <SafeAreaView edges={["bottom"]} style={[styles.modalActions, styles.taskEditorFooter]}>
             <Pressable
@@ -436,24 +458,24 @@ function TaskEditor({
                 saving && styles.disabled,
               ]}
             >
-              <Text style={styles.modalCancelText}>{schedulePreview ? (scheduleFocus ? "Về sơ đồ" : "Sửa việc gốc") : "Hủy"}</Text>
+              <Text style={styles.modalCancelText}>{schedulePreview ? (scheduleFocus ? (isLargeScreen ? uiCopy("Bỏ chọn") : uiCopy("Về tổng quan")) : uiCopy("Sửa việc gốc")) : uiCopy("Hủy")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              disabled={saveDisabled || editingDependency}
+              disabled={saveDisabled || (!schedulePreview && editingDependency)}
               onPress={save}
               style={[
                 styles.modalActionButton,
                 styles.modalCreateButton,
-                (saveDisabled || editingDependency) && styles.disabled,
+                (saveDisabled || (!schedulePreview && editingDependency)) && styles.disabled,
               ]}
             >
               <Text style={styles.buttonText}>
-                {saving ? (scheduleChanged && !schedulePreview ? "Đang tính…" : "Đang lưu…") : action}
+                {saving ? (scheduleChanged && !schedulePreview ? uiCopy("Đang tính…") : uiCopy("Đang lưu…")) : action}
               </Text>
             </Pressable>
           </SafeAreaView>
-        </View>
+        </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>
   );

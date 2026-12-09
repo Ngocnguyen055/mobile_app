@@ -1,3 +1,4 @@
+import { uiCopy } from "../../services/language.ts";
 import {
   type StoredMessage
 } from "../../domain/chat.ts";
@@ -116,7 +117,7 @@ export function useChatSync({ state, user }: Options) {
         if (chatSyncTimer.current) clearInterval(chatSyncTimer.current);
         void syncPersistentChat().catch((caught) =>
           setLogs((current) => [
-            `Đồng bộ chat tạm gián đoạn: ${caught instanceof Error ? caught.message : String(caught)}`,
+            uiCopy("Đồng bộ chat tạm gián đoạn: {0}", caught instanceof Error ? caught.message : String(caught)),
             ...current,
           ].slice(0, 100)),
         );

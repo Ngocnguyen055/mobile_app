@@ -1,4 +1,5 @@
-import React, { memo } from "react";
+import { useUiCopy } from "../../services/language.ts";
+import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import type { Progress, Task, User } from "../../services/api.ts";
@@ -7,7 +8,7 @@ import {
   effectiveTaskStatus,
   taskStatusLabels,
 } from "../../domain/projectPolicy.ts";
-import { workStyles as w } from "../../styles/projectWork.ts";
+import { CardGrid, CompactTable, MetricCard } from "../ui/Dashboard.tsx";
 import { styles } from "../../styles/app.ts";
 import { orderTaskPeople } from "../../utils/taskGroups.ts";
 
@@ -35,6 +36,7 @@ function ProjectProgressTab({
   onOpenProject,
   onOpenTask,
 }: ProjectProgressTabProps) {
+  const uiCopy = useUiCopy();
   const people = orderTaskPeople(
     progress?.byPerson || [],
     members,
@@ -47,49 +49,26 @@ function ProjectProgressTab({
 
   return (
     <>
-      <View style={w.overviewHero}>
-        <Text accessibilityRole="header" style={w.heroLabel}>Tiến độ dự án</Text>
-        <Text style={w.heroValue}>{percent}%</Text>
-        <View accessible accessibilityRole="progressbar" accessibilityLabel="Tỷ lệ hoàn thành"
-          accessibilityValue={{ min: 0, max: 100, now: percent }} style={w.heroTrack}>
-          <View style={[w.heroFill, { width: `${percent}%` }]} />
-        </View>
-        <Text style={w.heroDescription}>{done} / {total} công việc hoàn thành</Text>
-      </View>
-      <View style={w.metricGrid}>
-        <View style={w.metric}>
-          <Text style={[w.metricNumber, w.dueMetric]}>{progress?.dueSoon ?? 0}</Text>
-          <Text style={w.metricLabel}>Đến hạn trong 24 giờ</Text>
-        </View>
-        <View style={w.metric}>
-          <Text style={[w.metricNumber, w.overdueMetric]}>{progress?.overdue ?? 0}</Text>
-          <Text style={w.metricLabel}>Đã quá hạn</Text>
-        </View>
-      </View>
-      {progress?.byProject?.map((item) => (
-        <Pressable
-          key={item.projectId}
-          style={styles.card}
-          onPress={() => onOpenProject(item.projectId)}
-        >
-          <Text style={styles.strong}>{item.name}</Text>
-          <Text>
-            {item.done}/{item.total} hoàn thành · {item.overdue} quá hạn
-          </Text>
-        </Pressable>
-      ))}
-      {!!people.length && <Text accessibilityRole="header" style={styles.heading}>Tiến độ theo thành viên</Text>}
+      <CardGrid columns={3}>
+        <MetricCard label={uiCopy("{0}/{1} công việc hoàn thành", done, total)} value={`${percent}%`} progress={percent} icon="check-circle" />
+        <MetricCard label={uiCopy("Đến hạn trong 24 giờ")} value={progress?.dueSoon ?? 0} icon="clock" tone="ochre" />
+        <MetricCard label={uiCopy("Đã quá hạn")} value={progress?.overdue ?? 0} icon="alert-circle" tone="clay" />
+      </CardGrid>
+      {!!progress?.byProject?.length && <CompactTable columns={[{ label: uiCopy("Dự án"), width: 142 }, { label: uiCopy("Hoàn thành"), width: 98, numeric: true }, { label: uiCopy("Quá hạn"), width: 77, numeric: true }]}
+        rows={progress.byProject.map((item) => ({ id: item.projectId, label: uiCopy("Mở {0}", item.name), onPress: () => onOpenProject(item.projectId),
+          cells: [item.name, `${item.done}/${item.total}`, item.overdue] }))} />}
+      {!!people.length && <Text accessibilityRole="header" style={styles.heading}>{uiCopy("Tiến độ theo thành viên")}</Text>}
       {people.map((person) => (
         <View style={styles.card} key={person.userId}>
           <View style={styles.progressPersonHeader}>
             <Text style={styles.progressPersonName}>
               {person.name ||
                 members.find((member) => member._id === person.userId)?.name ||
-                (person.userId ? person.userId : "Chưa phân công")}
+                (person.userId ? person.userId : uiCopy("Chưa phân công"))}
             </Text>
             {person.userId === currentUserId && (
               <View style={styles.meBadge}>
-                <Text style={styles.meBadgeText}>BẠN</Text>
+                <Text style={styles.meBadgeText}>{uiCopy("BẠN")}</Text>
               </View>
             )}
             <Text style={styles.progressPersonCount}>
@@ -110,7 +89,7 @@ function ProjectProgressTab({
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: !!expandedPeople[person.userId] }}
-              accessibilityLabel={`Xem công việc của ${person.name || person.userId || "chưa phân công"}`}
+              accessibilityLabel={uiCopy("Xem công việc của {0}", person.name || person.userId || uiCopy("chưa phân công"))}
               onPress={() => onTogglePerson(person.userId)}
               style={styles.expandButton}
             >
@@ -157,14 +136,14 @@ function ProjectProgressTab({
                         {status === "done"
                           ? "✓"
                           : status === "overdue"
-                            ? "×"
+                            ? uiCopy("×")
                             : ""}
                       </Text>
                     </View>
                     <View style={styles.memberText}>
                       <Text style={styles.strong}>{task.title}</Text>
                       <Text style={styles.muted}>
-                        {taskStatusLabels[status]}
+                        {uiCopy(taskStatusLabels[status])}
                         {task.dueAt ? ` · ${formatViDateTime(task.dueAt)}` : ""}
                       </Text>
                     </View>

@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../services/language.ts";
 import { useState } from "react";
 import { Image, Modal, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -12,6 +13,7 @@ export default function DiscussionAttachments({ projectId, attachments, onDownlo
   attachments: DocumentRow[];
   onDownload: (file: DocumentRow) => void;
 }) {
+  const uiCopy = useUiCopy();
   const [open, setOpen] = useState<DocumentRow | null>(null);
   const images = attachments.filter((file) => file.mime.startsWith("image/"));
   const documents = attachments.filter((file) => !file.mime.startsWith("image/"));
@@ -20,7 +22,7 @@ export default function DiscussionAttachments({ projectId, attachments, onDownlo
   return <>
     {!!images.length && <View style={s.mediaGrid}>
       {images.map((file) => (
-        <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Xem ảnh ${file.name}`} key={file._id}
+        <Pressable accessibilityRole="imagebutton" accessibilityLabel={uiCopy("Xem ảnh {0}", file.name)} key={file._id}
           style={images.length === 1 ? s.singleMedia : s.multiMedia} onPress={() => setOpen(file)}>
           <Image source={source(file)} resizeMode="cover" style={s.mediaImage} />
         </Pressable>
@@ -34,9 +36,9 @@ export default function DiscussionAttachments({ projectId, attachments, onDownlo
     <Modal visible={!!open} animationType="fade" onRequestClose={() => setOpen(null)}>
       {open && <SafeAreaView style={s.imageViewer}>
         <View style={s.imageViewerBar}>
-          <IconButton dark icon="x" label="Đóng ảnh" onPress={() => setOpen(null)} />
+          <IconButton dark icon="x" label={uiCopy("Đóng ảnh")} onPress={() => setOpen(null)} />
           <Text style={s.viewerCaption} numberOfLines={2}>{open.name}</Text>
-          <IconButton dark icon="download" label="Tải ảnh" onPress={() => onDownload(open)} />
+          <IconButton dark icon="download" label={uiCopy("Tải ảnh")} onPress={() => onDownload(open)} />
         </View>
         <Image accessibilityLabel={open.name} source={source(open)} resizeMode="contain" style={s.viewerImage} />
       </SafeAreaView>}

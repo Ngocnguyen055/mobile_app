@@ -26,6 +26,7 @@ export function eventTimes(start: Date, end: Date, allDay: boolean): EventTimes 
 export function personalGoogleEvent(event: {
   title: string;
   note?: string;
+  location?: string | null;
   startsAt: Date;
   endsAt: Date;
   allDay: boolean;
@@ -35,6 +36,7 @@ export function personalGoogleEvent(event: {
     description: event.note ?? "",
     ...eventTimes(event.startsAt, event.endsAt, event.allDay),
     reminders,
+    location: event.location ?? "",
   };
 }
 
@@ -56,7 +58,7 @@ export async function getGoogleCalendarItems(userId: string) {
   const projectIds = await accessibleProjectIds(userId);
   const [events, tasks] = await Promise.all([
     Event.find({ project: null, createdBy: userId })
-      .select("title note startsAt endsAt allDay updatedAt").lean(),
+      .select("title note location startsAt endsAt allDay updatedAt").lean(),
     Task.find({ assignee: userId, project: { $in: projectIds } })
       .select("title startsAt dueAt").lean(),
   ]);

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { date, objectId } from "../http/validation.ts";
-import { taskDependencyTypes } from "../../shared/taskDependencyProgress.ts";
+import { taskDependencyTypes, taskWorkflowStatuses } from "../../shared/taskDependencyProgress.ts";
+import { maxTaskEstimateMinutes } from "../../shared/projectWorkload.ts";
 
 const taskDependencyInput = z.object({
   predecessorId: objectId.transform((id) => id.toLowerCase()),
@@ -14,6 +15,7 @@ export const taskFields = {
   assignee: objectId.nullable().optional(),
   startsAt: date.nullable().optional(),
   dueAt: date.nullable().optional(),
+  estimatedMinutes: z.number().int().min(0).max(maxTaskEstimateMinutes).nullable().optional(),
   dependencies: z.array(taskDependencyInput).optional(),
   status: z.enum(["todo", "doing", "done"]).default("todo"),
 };
@@ -37,7 +39,8 @@ const overrides = z.array(z.object({ taskId: objectId.transform((id) => id.toLow
   .refine((rows) => new Set(rows.map((row) => row.taskId)).size === rows.length, "Mỗi công việc chỉ có một lịch sửa tay.")
   .optional();
 export const taskPatchInput = taskPatchFields
-  .extend({ scheduleToken: z.string().regex(/^[a-f0-9]{64}$/).optional(), overrides, acceptScheduleConflicts: z.boolean().optional() })
+  .extend({ status: z.enum(taskWorkflowStatuses).optional(), workflowNote: z.string().trim().max(2000).optional(),
+    scheduleToken: z.string().regex(/^[a-f0-9]{64}$/).optional(), overrides, acceptScheduleConflicts: z.boolean().optional() })
   .strict()
   .refine(validTaskWindow, "task start must be before due date");
 export const taskScheduleInput = taskPatchFields.omit({ status: true })

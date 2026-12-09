@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../services/language.ts";
 import { Pressable, StyleSheet, Text, View, type DimensionValue } from "react-native";
 import type { ScheduleConflict } from "../../../shared/taskSchedule.ts";
 import { colors, tones } from "../../styles/theme.ts";
@@ -39,16 +40,17 @@ export default function ScheduleOverlapReview({ conflicts, members, onSelect }: 
   members: ReadonlyMap<string, string>;
   onSelect: (taskId: string) => void;
 }) {
+  const uiCopy = useUiCopy();
   return <>
     <View style={s.note}>
       <Icon name="clock" color={tones.ochre.ink} size={20} />
-      <Text style={s.noteText}>Phần màu vàng là thời gian giao nhau. Bạn có thể giữ lịch nếu hai việc làm xen kẽ được hoặc khung lịch chỉ dùng để theo dõi tiến độ.</Text>
+      <Text style={s.noteText}>{uiCopy("Phần màu vàng là thời gian giao nhau. Bạn có thể giữ lịch nếu hai việc làm xen kẽ được hoặc khung lịch chỉ dùng để theo dõi tiến độ.")}</Text>
     </View>
     {conflicts.map((row) => <View key={`${row.taskId}:${row.otherTaskId}`} style={s.card}>
-      <Text style={s.name}>{members.get(row.assigneeId) ?? "Thành viên dự án"}</Text>
+      <Text style={s.name}>{members.get(row.assigneeId) ?? uiCopy("Thành viên dự án")}</Text>
       <OverlapBars conflict={row} />
       <Pressable accessibilityRole="button" onPress={() => onSelect(row.taskId)} style={s.inspect}>
-        <Text style={s.inspectText}>Xem lịch đề xuất</Text>
+        <Text style={s.inspectText}>{uiCopy("Xem lịch đề xuất")}</Text>
         <Icon name="chevron-right" color={colors.primaryDark} size={17} />
       </Pressable>
     </View>)}

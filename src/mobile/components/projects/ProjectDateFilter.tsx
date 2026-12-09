@@ -1,3 +1,4 @@
+import { uiCopy, useLanguage, useUiCopy } from "../../services/language.ts";
 import { useState } from "react";
 import {
   Modal,
@@ -9,6 +10,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { styles } from "../../styles/app.ts";
 import type { Project } from "../../types/api.ts";
 import {
+  ENGLISH_WEEKDAY_LABELS,
   WEEKDAY_LABELS,
   buildMonthGrid,
   formatViDate,
@@ -45,12 +47,12 @@ function dateFilterButtonLabel(
   const range = projectDateRange(filter, anchor)!;
   const start = new Date(range.start);
   const end = new Date(range.end - 1);
-  if (filter === "day") return `Ngày ${formatViDate(start)}`;
+  if (filter === "day") return uiCopy("Ngày {0}", formatViDate(start));
   if (filter === "week")
-    return `Tuần ${formatViDate(start).slice(0, 5)}–${formatViDate(end).slice(0, 5)}`;
+    return uiCopy("Tuần {0}–{1}", formatViDate(start).slice(0, 5), formatViDate(end).slice(0, 5));
   if (filter === "month")
-    return `Tháng ${String(start.getMonth() + 1).padStart(2, "0")}/${start.getFullYear()}`;
-  return `Năm ${start.getFullYear()}`;
+    return uiCopy("Tháng {0}/{1}", String(start.getMonth() + 1).padStart(2, "0"), start.getFullYear());
+  return uiCopy("Năm {0}", start.getFullYear());
 }
 
 type Props = {
@@ -67,6 +69,9 @@ export default function ProjectDateFilter({
   onDateFilterChange,
   onOpen,
 }: Props) {
+  const uiCopy = useUiCopy();
+  const { language } = useLanguage();
+  const weekdays = language === "en" ? ENGLISH_WEEKDAY_LABELS : WEEKDAY_LABELS;
   const [datePopupVisible, setDatePopupVisible] = useState(false);
   const [draftDateFilter, setDraftDateFilter] =
     useState<ProjectDateGranularity>("month");
@@ -80,7 +85,7 @@ export default function ProjectDateFilter({
   const activeDateAnchor = dateAnchor ? validDate(dateAnchor) : new Date();
   const dateLabel =
     dateFilter === "all"
-      ? "Tất cả thời gian"
+      ? uiCopy("Tất cả thời gian")
       : dateFilterButtonLabel(dateFilter, activeDateAnchor);
   const draftAnchorDate = validDate(draftDateAnchor);
   const currentDate = new Date();
@@ -125,7 +130,7 @@ export default function ProjectDateFilter({
   return (<>
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Lọc theo ngày tạo: ${dateLabel}`}
+      accessibilityLabel={uiCopy("Lọc theo ngày tạo: {0}", dateLabel)}
       accessibilityState={{ expanded: datePopupVisible }}
       onPress={openDatePopup}
       style={[styles.projectFilterButton, styles.projectFilterRowButton]}
@@ -143,7 +148,7 @@ export default function ProjectDateFilter({
     >
       <View style={styles.modalOverlay}>
         <Pressable
-          accessibilityLabel="Đóng bộ lọc thời gian"
+          accessibilityLabel={uiCopy("Đóng bộ lọc thời gian")}
           onPress={() => setDatePopupVisible(false)}
           style={styles.modalDismissArea}
         />
@@ -151,25 +156,23 @@ export default function ProjectDateFilter({
           <View style={styles.modalHandle} />
           <View style={styles.projectDateSheetHeader}>
             <View style={styles.modalTitleCopy}>
-              <Text style={styles.projectDateSheetTitle}>
-                Lọc theo ngày tạo
+              <Text style={styles.projectDateSheetTitle}>{uiCopy("Lọc theo ngày tạo")}
               </Text>
-              <Text style={styles.subtitle}>
-                Chọn một khoảng ở hiện tại hoặc trong quá khứ.
+              <Text style={styles.subtitle}>{uiCopy("Chọn một khoảng ở hiện tại hoặc trong quá khứ.")}
               </Text>
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Đóng"
+              accessibilityLabel={uiCopy("Đóng")}
               onPress={() => setDatePopupVisible(false)}
               style={styles.modalCloseButton}
             >
-              <Text style={styles.modalCloseText}>×</Text>
+              <Text style={styles.modalCloseText}>{uiCopy("×")}</Text>
             </Pressable>
           </View>
           <View
             accessibilityRole="radiogroup"
-            accessibilityLabel="Đơn vị thời gian"
+            accessibilityLabel={uiCopy("Đơn vị thời gian")}
             style={styles.projectDateModeRow}
           >
             {dateModeOptions.map((option) => {
@@ -194,19 +197,19 @@ export default function ProjectDateFilter({
                       selected && styles.projectDateModeTextSelected,
                     ]}
                   >
-                    {option.label}
+                    {uiCopy(option.label)}
                   </Text>
                 </Pressable>
               );
             })}
           </View>
-          <Text style={styles.fieldLabel}>Khoảng thời gian</Text>
+          <Text style={styles.fieldLabel}>{uiCopy("Khoảng thời gian")}</Text>
           {draftDateFilter !== "year" ? (
             <View style={styles.projectCalendarCard}>
               <View style={styles.projectDateNavigator}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Tháng trước"
+                  accessibilityLabel={uiCopy("Tháng trước")}
                   onPress={() => {
                     if (draftDateFilter === "day")
                       setCalendarCursor(
@@ -234,7 +237,7 @@ export default function ProjectDateFilter({
                 </Text>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Tháng tiếp theo"
+                  accessibilityLabel={uiCopy("Tháng tiếp theo")}
                   disabled={calendarNextDisabled}
                   onPress={() => {
                     if (draftDateFilter === "day")
@@ -263,7 +266,7 @@ export default function ProjectDateFilter({
                 </Pressable>
               </View>
               <View style={styles.projectCalendarWeekHeader}>
-                {WEEKDAY_LABELS.map((label) => (
+                {weekdays.map((label) => (
                   <Text key={label} style={styles.projectCalendarWeekday}>
                     {label}
                   </Text>
@@ -347,21 +350,20 @@ export default function ProjectDateFilter({
                   );
                 })}
               </View>
-              <Text style={styles.projectDateSelectionText}>
-                Đã chọn: {formatProjectDatePeriod(
+              <Text style={styles.projectDateSelectionText}>{uiCopy("Đã chọn:") + " "}{formatProjectDatePeriod(
                   draftDateFilter,
                   draftAnchorDate,
                   currentDate,
                 )}
               </Text>
-              <Text style={styles.projectCalendarLegend}>● Có dự án</Text>
+              <Text style={styles.projectCalendarLegend}>{uiCopy("● Có dự án")}</Text>
             </View>
           ) : (
             <View style={styles.projectPeriodPicker}>
               <View style={styles.projectDateNavigator}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Khoảng trước"
+                  accessibilityLabel={uiCopy("Khoảng trước")}
                   onPress={() =>
                     setDraftDateAnchor(
                       moveProjectDatePeriod(
@@ -384,7 +386,7 @@ export default function ProjectDateFilter({
                 </Text>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Khoảng tiếp theo"
+                  accessibilityLabel={uiCopy("Khoảng tiếp theo")}
                   disabled={selectedPeriodStart >= currentPeriodStart}
                   onPress={() =>
                     setDraftDateAnchor(
@@ -404,8 +406,7 @@ export default function ProjectDateFilter({
                   <Text style={styles.projectDateNavArrow}>›</Text>
                 </Pressable>
               </View>
-              <Text style={styles.projectDatePickerHint}>
-                Dùng nút lùi hoặc tiến để chọn năm mong muốn.
+              <Text style={styles.projectDatePickerHint}>{uiCopy("Dùng nút lùi hoặc tiến để chọn năm mong muốn.")}
               </Text>
             </View>
           )}
@@ -418,8 +419,7 @@ export default function ProjectDateFilter({
             }}
             style={styles.projectDateCurrentButton}
           >
-            <Text style={styles.projectDateCurrentButtonText}>
-              Về thời gian hiện tại
+            <Text style={styles.projectDateCurrentButtonText}>{uiCopy("Về thời gian hiện tại")}
             </Text>
           </Pressable>
           <View style={styles.modalActions}>
@@ -433,7 +433,7 @@ export default function ProjectDateFilter({
                 styles.modalCancelButton,
               ]}
             >
-              <Text style={styles.modalCancelText}>Tất cả thời gian</Text>
+              <Text style={styles.modalCancelText}>{uiCopy("Tất cả thời gian")}</Text>
             </Pressable>
             <Pressable
               onPress={() => {
@@ -445,7 +445,7 @@ export default function ProjectDateFilter({
                 styles.modalCreateButton,
               ]}
             >
-              <Text style={styles.buttonText}>Áp dụng</Text>
+              <Text style={styles.buttonText}>{uiCopy("Áp dụng")}</Text>
             </Pressable>
           </View>
         </SafeAreaView>

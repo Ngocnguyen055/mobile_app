@@ -11,23 +11,8 @@ export const chatStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  chatCloseIcon: { color: colors.text, fontSize: 27, lineHeight: 29 },
   chatSearchRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   chatSearchField: { flex: 1 },
-  chatSearchButton: {
-    minWidth: 58,
-    minHeight: 46,
-    borderRadius: 14,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 14,
-  },
-  chatSearchHint: {
-    color: colors.textSoft,
-    fontSize: 11,
-    marginHorizontal: 3,
-  },
   searchResults: { gap: 7 },
   searchResult: {
     flexDirection: "row",
@@ -98,13 +83,6 @@ export const chatStyles = StyleSheet.create({
     color: colors.primary,
     fontSize: 24,
     fontWeight: "700",
-  },
-  contactPresenceDot: {
-    position: "absolute",
-    right: 1,
-    bottom: 1,
-    borderWidth: 2,
-    borderColor: colors.surface,
   },
   directStatusCard: {
     padding: 10,

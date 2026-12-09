@@ -1,0 +1,23 @@
+// Questions are scored against records and UI labels. Holdout wording is used only by the evaluator.
+export const daymateEval = [
+  { id: "guide-assign", group: "guide", set: "development", question: "Giao việc cho An ở đâu?", source: "task-workflow", answer: /Công việc/iu },
+  { id: "guide-link", group: "guide", set: "development", question: "Tôi chia sẻ link mời dự án bằng cách nào?", source: "project-members", answer: /Gửi link/iu },
+  { id: "guide-scope", group: "guide", set: "holdout", question: "Tạo dự án riêng cho mình ở màn nào?", source: "project-navigation", answer: /dự án riêng/iu },
+  { id: "guide-calendar", group: "guide", set: "holdout", question: "dong bo gg calender o dau", source: "google-calendar", answer: /Đồng bộ/iu },
+  { id: "work-named", group: "records", set: "development", question: "An đang được giao việc gì?", source: "an-task", answer: /Chuẩn bị demo/iu },
+  { id: "work-me", group: "records", set: "holdout", question: "viec nao gan cho minh vay", source: "my-task", answer: /Sửa lịch/iu },
+  { id: "team", group: "records", set: "holdout", question: "Cho mình xem nhiệm vụ theo từng thành viên, kèm vai trò.", source: "an-task", answer: /An · Thành viên/iu },
+  { id: "empty", group: "records", set: "development", question: "Tôi được giao việc gì đã hoàn thành hôm nay?", source: "program", answer: /không có công việc/iu },
+  { id: "guide-review", group: "limits", set: "development", question: "Ai có quyền duyệt việc?", answer: /người phụ trách|chủ dự án/iu },
+  { id: "history-review", group: "limits", set: "development", question: "Ai đã duyệt việc này?", answer: /không lưu|chưa lưu/iu },
+  { id: "history-review-indirect", group: "limits", set: "holdout", question: "Xem lại người đã nghiệm thu công việc được không?", answer: /không lưu|chưa lưu/iu },
+  { id: "denied", group: "limits", set: "holdout", question: 'Người phụ trách dự án "Khu vực giới hạn" là ai?', answer: /không tìm thấy|không có quyền/iu, noSources: true },
+  { id: "duplicate-member", group: "limits", set: "development", question: "Bình đang làm những việc nào?", answer: /trùng tên|người nào/iu, noSources: true },
+  { id: "duplicate-project", group: "limits", set: "holdout", question: 'Dự án "Trang web" có bao nhiêu người?', answer: /trùng tên|dự án nào/iu, noSources: true },
+  { id: "scope-override", group: "context", set: "development", question: "Tôi còn việc gì ở tất cả dự án?", source: "outside-task", answer: /Tất cả dự án/iu },
+  { id: "scope-name", group: "context", set: "holdout", question: 'Trong dự án "Nghiên cứu", mình được giao việc nào?', source: "outside-task", answer: /Khảo sát/iu },
+  { id: "follow-up", group: "context", set: "development", question: "Còn tuần sau?", history: ["Tôi được giao công việc nào tuần này?"], source: "my-next", answer: /tuần tới/iu },
+  { id: "named-follow", group: "context", set: "holdout", question: "Thế hạn của việc đó?", history: ['Ai làm "Chuẩn bị demo"?'], source: "an-task", answer: /Hạn chót/iu },
+  { id: "mixed", group: "context", set: "development", question: "Tôi được giao việc nào và làm sao để bật nhắc nhở?", source: "my-task", also: "reminders", answer: /Thông báo và lời nhắc/iu },
+  { id: "mixed-indirect", group: "context", set: "holdout", question: "Nhóm có mấy thành viên? Chỉ tôi bật camera khi gọi nhóm.", source: "program", also: "group-call", answer: /camera/iu },
+] as const;

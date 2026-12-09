@@ -2,22 +2,6 @@ import { Platform, StyleSheet } from "react-native";
 import { cardShadow, colors, displayFont, radius } from "../theme.ts";
 export const projectsStyles = StyleSheet.create({
   projectTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  heroCard: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-    borderRadius: radius.card,
-    padding: 16,
-  },
-  heroCopy: { flexGrow: 1, flexShrink: 1, gap: 2 },
-  statValue: { color: colors.primaryDark, fontSize: 29, fontWeight: "800", letterSpacing: -0.9 },
-  statTotal: { color: colors.textSoft, fontSize: 16, fontWeight: "700" },
-  statLabel: { color: colors.textSoft, fontSize: 13, fontWeight: "700" },
   projectKindTabs: { flexDirection: "row", gap: 6 },
   projectKindTab: {
     flex: 1, minHeight: 48, flexDirection: "row", alignItems: "center", gap: 7,
@@ -61,7 +45,6 @@ export const projectsStyles = StyleSheet.create({
     ...cardShadow,
   },
   directorySearch: { paddingRight: 4 },
-  projectSearchIcon: { color: colors.primary, fontSize: 22, fontWeight: "800" },
   projectSearchInput: {
     flex: 1,
     minHeight: 46,
@@ -76,11 +59,6 @@ export const projectsStyles = StyleSheet.create({
     backgroundColor: colors.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
-  },
-  projectSearchClearText: {
-    color: colors.textSoft,
-    fontSize: 20,
-    lineHeight: 22,
   },
   projectFilterDropdown: {
     position: "relative",
@@ -153,15 +131,6 @@ export const projectsStyles = StyleSheet.create({
     flexDirection: "row", alignItems: "center", gap: 12, padding: 13, borderRadius: radius.card,
     borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface,
   },
-  projectIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.primarySoft,
-  },
-  projectIconText: { color: colors.primary, fontSize: 23, fontWeight: "800" },
   projectBody: { flex: 1, gap: 4 },
   projectRowTitle: { color: colors.text, fontSize: 17, lineHeight: 22, fontWeight: "800" },
   projectDescription: { color: colors.textSoft, fontSize: 13, lineHeight: 18 },

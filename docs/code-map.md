@@ -32,6 +32,7 @@ TaskEditor → ProjectTasksTab → ProjectDetailScreen
 - `useCalendarEventEditor` và `EventEditorModal`: trạng thái, kiểm tra form và giao diện tạo/sửa sự kiện.
 - `useCalendarEvents`: lưu/xóa, tải lại dữ liệu và đối soát nhắc việc.
 - `services/api/calendar.ts` → `src/api/calendar/`: request, schema và xử lý server.
+- `useGoogleCalendar` theo dõi kết nối, yêu cầu đồng bộ khi mở lịch và tải lại khi có dữ liệu mới. API xử lý OAuth trong `calendar/googleRoutes.ts`, đồng bộ trong `calendar/googleSync.ts`, thao tác trên sự kiện Google trong `calendar/googleEventRoutes.ts`.
 
 ## Luồng chat
 
@@ -60,6 +61,8 @@ Khi nhận, mỗi trang sync được ghi vào SQLite đầy đủ rồi mới l
 | Thành viên/quản lý | `ProjectManagementPanel`, `ProjectMembersPanel`, `MemberManagementModals`, `useProjectManagement` |
 | Dự án phân cấp | `ProjectHierarchyHub`, `services/api/projects.ts`, `api/projects/routes.ts` |
 | Quyền và transaction | `api/projectAccess.ts`, `api/projects/mutations.ts` |
+| Tải việc và kế hoạch gốc | `ProjectWorkloadPanel`, `ProjectScheduleTimeline`, `api/projects/planningRoutes.ts`, `shared/projectWorkload.ts`, `shared/scheduleBaseline.ts` |
+| Gọi nhóm | `ProjectCallRoom`, `ProjectCallButton`, `api/projects/chatCallRoutes.ts` |
 | Bài thảo luận | `DiscussionPanel`, `PostEditorModal`, `useDiscussion`, `services/api/discussions.ts` |
 | Backend thảo luận | `api/discussions/postRoutes.ts`, `commentRoutes.ts`, `documentRoutes.ts`, `policy.ts`, `postService.ts` |
 
@@ -96,7 +99,7 @@ Giữ nguyên tên database và các migration khi sửa cấu trúc code; việ
 npm.cmd run typecheck
 npm.cmd run lint
 npm.cmd test
-npm.cmd run export -w @student-planner/mobile
+npm.cmd run export -w @daymate/mobile
 ```
 
 Các test HTTP hiện dùng mock MongoDB; test storage dùng SQLite in-memory. Các script `test:*` trong README kiểm tra MongoDB thật và chỉ nên chạy với database test. Android export kiểm tra bundle JavaScript; UI, notification và lifecycle vẫn cần chạy trên emulator/thiết bị theo [kế hoạch kiểm thử](test-plan.md).

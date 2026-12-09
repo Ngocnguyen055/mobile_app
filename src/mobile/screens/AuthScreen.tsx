@@ -1,4 +1,5 @@
-import React, { useRef, useState } from "react";
+import { uiCopy, useUiCopy } from "../services/language.ts";
+import { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -39,11 +40,11 @@ type Props = {
 
 function authErrorMessage(message: string) {
   if (message === "invalid credentials")
-    return "Email hoặc mật khẩu chưa đúng. Vui lòng thử lại.";
+    return uiCopy("Email hoặc mật khẩu chưa đúng. Vui lòng thử lại.");
   if (message === "email already used")
-    return "Email này đã được đăng ký. Bạn có thể chuyển sang đăng nhập.";
+    return uiCopy("Email này đã được đăng ký. Bạn có thể chuyển sang đăng nhập.");
   if (/failed to fetch|network request failed/i.test(message))
-    return "Không thể kết nối máy chủ. Hãy kiểm tra mạng và thử lại.";
+    return uiCopy("Không thể kết nối máy chủ. Hãy kiểm tra mạng và thử lại.");
   return message;
 }
 export default function AuthScreen({
@@ -53,6 +54,7 @@ export default function AuthScreen({
   onSubmit,
   onClearError,
 }: Props) {
+  const uiCopy = useUiCopy();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -83,10 +85,10 @@ export default function AuthScreen({
 
   const validate = (field: AuthField, value: string) => {
     switch (field) {
-      case "name": return value.trim() ? "" : "Vui lòng nhập họ và tên.";
-      case "email": return /^\S+@\S+\.\S+$/.test(value.trim()) ? "" : "Nhập email đúng định dạng.";
-      case "password": return value.length >= 8 ? "" : "Mật khẩu cần ít nhất 8 ký tự.";
-      case "confirmation": return value && value === password ? "" : "Nhập lại đúng mật khẩu ở trên.";
+      case "name": return value.trim() ? "" : uiCopy("Vui lòng nhập họ và tên.");
+      case "email": return /^\S+@\S+\.\S+$/.test(value.trim()) ? "" : uiCopy("Nhập email đúng định dạng.");
+      case "password": return value.length >= 8 ? "" : uiCopy("Mật khẩu cần ít nhất 8 ký tự.");
+      case "confirmation": return value && value === password ? "" : uiCopy("Nhập lại đúng mật khẩu ở trên.");
     }
   };
 
@@ -168,23 +170,23 @@ export default function AuthScreen({
                 </View>
                 <Text style={styles.brandName}>DayMate</Text>
               </View>
-              <Text style={styles.heroTitle}>Lịch và dự án</Text>
-              <Text style={styles.heroSubtitle}>Lên lịch, theo dõi công việc và trao đổi với nhóm.</Text>
+              <Text style={styles.heroTitle}>{uiCopy("Lịch và dự án")}</Text>
+              <Text style={styles.heroSubtitle}>{uiCopy("Lên lịch, theo dõi công việc và trao đổi với nhóm.")}</Text>
             </View>
           </View>
 
           <View style={styles.formArea}>
             <View style={styles.formCard}>
               <Text accessibilityRole="header" style={styles.title}>
-                {isRegister ? "Tạo tài khoản" : "Đăng nhập"}
+                {isRegister ? uiCopy("Tạo tài khoản") : uiCopy("Đăng nhập")}
               </Text>
               {isRegister && (
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.label}>Họ và tên</Text>
+                  <Text style={styles.label}>{uiCopy("Họ và tên")}</Text>
                   <View style={fieldStyles("name")}>
                     <Icon name="user" size={18} color={colors.primaryDark} />
                     <TextInput
-                      accessibilityLabel="Họ và tên"
+                      accessibilityLabel={uiCopy("Họ và tên")}
                       ref={nameInput}
                       accessibilityHint={fieldErrors.name || undefined}
                       autoCapitalize="words"
@@ -196,7 +198,7 @@ export default function AuthScreen({
                       returnKeyType="next"
                       submitBehavior="submit"
                       onSubmitEditing={() => emailInput.current?.focus()}
-                      placeholder="Nguyễn Văn A"
+                      placeholder={uiCopy("Nguyễn Văn A")}
                       placeholderTextColor={colors.textSoft}
                       style={styles.input}
                       value={name}
@@ -235,11 +237,11 @@ export default function AuthScreen({
               </View>
 
               <View style={styles.fieldGroup}>
-                <Text style={styles.label}>Mật khẩu</Text>
+                <Text style={styles.label}>{uiCopy("Mật khẩu")}</Text>
                 <View style={fieldStyles("password")}>
                   <Icon name="lock" size={18} color={colors.primaryDark} />
                   <TextInput
-                    accessibilityLabel="Mật khẩu"
+                    accessibilityLabel={uiCopy("Mật khẩu")}
                     accessibilityHint={fieldErrors.password || undefined}
                     autoCapitalize="none"
                     autoComplete={
@@ -256,7 +258,7 @@ export default function AuthScreen({
                       if (isRegister) confirmationInput.current?.focus();
                       else void submit();
                     }}
-                    placeholder="Tối thiểu 8 ký tự"
+                    placeholder={uiCopy("Tối thiểu 8 ký tự")}
                     placeholderTextColor={colors.textSoft}
                     secureTextEntry={!showPassword}
                     style={styles.input}
@@ -265,7 +267,7 @@ export default function AuthScreen({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={
-                      showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"
+                      showPassword ? uiCopy("Ẩn mật khẩu") : uiCopy("Hiện mật khẩu")
                     }
                     onPress={() => setShowPassword((value) => !value)}
                     style={styles.revealButton}
@@ -278,11 +280,11 @@ export default function AuthScreen({
 
               {isRegister && (
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.label}>Xác nhận mật khẩu</Text>
+                  <Text style={styles.label}>{uiCopy("Xác nhận mật khẩu")}</Text>
                   <View style={fieldStyles("confirmation")}>
                     <Icon name="lock" size={18} color={colors.primaryDark} />
                     <TextInput
-                      accessibilityLabel="Xác nhận mật khẩu"
+                      accessibilityLabel={uiCopy("Xác nhận mật khẩu")}
                       accessibilityHint={fieldErrors.confirmation || undefined}
                       autoCapitalize="none"
                       autoComplete="new-password"
@@ -292,7 +294,7 @@ export default function AuthScreen({
                       onFocus={() => setFocused("confirmation")}
                       ref={confirmationInput}
                       onSubmitEditing={() => void submit()}
-                      placeholder="Nhập lại mật khẩu"
+                      placeholder={uiCopy("Nhập lại mật khẩu")}
                       placeholderTextColor={colors.textSoft}
                       returnKeyType="done"
                       secureTextEntry={!showPassword}
@@ -326,7 +328,7 @@ export default function AuthScreen({
                 ) : (
                   <>
                     <Text style={styles.primaryButtonText}>
-                      {isRegister ? "Tạo tài khoản" : "Đăng nhập"}
+                      {isRegister ? uiCopy("Tạo tài khoản") : uiCopy("Đăng nhập")}
                     </Text>
                     <Icon name="arrow-right" size={18} color={colors.onWorkspace} />
                   </>
@@ -336,7 +338,7 @@ export default function AuthScreen({
 
             <View style={styles.switchRow}>
               <Text style={styles.switchPrompt}>
-                {isRegister ? "Bạn đã có tài khoản?" : "Bạn chưa có tài khoản?"}
+                {isRegister ? uiCopy("Bạn đã có tài khoản?") : uiCopy("Bạn chưa có tài khoản?")}
               </Text>
               <Pressable
                 accessibilityRole="button"
@@ -345,7 +347,7 @@ export default function AuthScreen({
                 style={styles.switchButton}
               >
                 <Text style={styles.switchAction}>
-                  {isRegister ? "Đăng nhập" : "Đăng ký ngay"}
+                  {isRegister ? uiCopy("Đăng nhập") : uiCopy("Đăng ký ngay")}
                 </Text>
               </Pressable>
             </View>

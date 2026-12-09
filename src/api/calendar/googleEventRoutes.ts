@@ -12,8 +12,8 @@ import { eventCreateFields } from "./schemas.ts";
 const path = "/integrations/google-calendar/events/:id";
 const previewId = z.string().regex(/^google:(?:primary|daymate):[A-Za-z0-9_-]{1,1024}$/);
 const revisionInput = z.string().regex(/^"[\x21\x23-\x7E]{1,200}"$/);
-const { title, startsAt, endsAt, allDay } = eventCreateFields;
-const changeInput = z.object({ title, startsAt, endsAt, allDay, revision: revisionInput }).strict()
+const { title, startsAt, endsAt, allDay, location } = eventCreateFields;
+const changeInput = z.object({ title, startsAt, endsAt, allDay, location, revision: revisionInput }).strict()
   .refine((value) => Date.parse(value.endsAt) > Date.parse(value.startsAt), "end must be after start");
 
 async function changeGoogleEvent(config: GoogleCalendarConfig | undefined, req: Request, revision: string, change?: z.infer<typeof changeInput>) {
@@ -56,6 +56,7 @@ async function changeGoogleEvent(config: GoogleCalendarConfig | undefined, req: 
     const resource = `${calendarPath(calendarId)}/events/${encodeURIComponent(eventId)}?sendUpdates=all`;
     const payload = change && {
       summary: change.title,
+      ...(change.location !== undefined && { location: change.location }),
       ...eventTimes(new Date(change.startsAt), new Date(change.endsAt), change.allDay),
     };
     const updated = await googleCalendarRequest<ProviderEvent | undefined>(

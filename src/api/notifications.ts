@@ -18,7 +18,7 @@ import {
 } from "./projectAccess.ts";
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i);
-export interface NotificationInput {
+interface NotificationInput {
   actorId?: string | null;
   recipientIds: string[];
   projectId: string;
@@ -28,6 +28,7 @@ export interface NotificationInput {
   entityId?: string;
   taskStatus?: TaskStatus;
   dedupeKey?: string;
+  includeOwner?: boolean;
   session?: ClientSession;
 }
 
@@ -45,13 +46,13 @@ export function notificationRecipients(
 
 export async function emitNotification(input: NotificationInput) {
   const project = await Project.findById(input.projectId)
-    .select("members")
+    .select("owner members")
     .session(input.session ?? null)
     .lean();
   if (!project) return;
   const recipients = notificationRecipients(
     input.recipientIds,
-    project.members.map(String),
+    [...project.members.map(String), ...(input.includeOwner && project.owner ? [String(project.owner)] : [])],
     input.actorId,
   );
   if (!recipients.length) return;
@@ -81,27 +82,6 @@ export async function emitNotification(input: NotificationInput) {
   } else {
     await Notification.insertMany(rows, { session: input.session });
   }
-}
-
-export async function notifyProject(
-  projectId: string,
-  actorId: string,
-  type: string,
-  title: string,
-  entityId?: string,
-  body?: string,
-) {
-  const project = await Project.findById(projectId).select("members").lean();
-  if (!project) return;
-  await emitNotification({
-    projectId,
-    actorId,
-    recipientIds: project.members.map(String),
-    type,
-    title,
-    body,
-    entityId,
-  });
 }
 
 type InboxItem = InferSchemaType<typeof Notification.schema>;
@@ -136,57 +116,56 @@ async function withCurrentTaskStatuses(items: InboxItem[]) {
   });
 }
 
+export async function readNotificationInbox(userId: string, limit: number) {
+  const projects = await accessibleProjectIds(userId);
+  const items = await Notification.find({
+    user: userId,
+    project: { $in: projects },
+  })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .populate("actor", "name email")
+    .populate({
+      path: "project",
+      select: "name kind parentProject",
+      populate: { path: "parentProject", select: "name" },
+    })
+    .select("-dedupeKey -__v")
+    .lean();
+  // Hiding a post also hides its old notification previews from regular members.
+  const postIds = items
+    .filter(
+      (item) =>
+        ["discussion_created", "comment_created"].includes(item.type) &&
+        objectId.safeParse(item.entityId).success,
+    )
+    .map((item) => item.entityId!);
+  if (!postIds.length) return withCurrentTaskStatuses(items);
+  const hidden = await Discussion.find({
+    _id: { $in: postIds },
+    hidden: true,
+  })
+    .select("project author")
+    .lean();
+  const blocked = new Set<string>();
+  const moderators = new Map<string, boolean>();
+  for (const post of hidden) {
+    if (String(post.author) === userId) continue;
+    const projectId = idOf(post.project);
+    if (!moderators.has(projectId)) {
+      const access = await projectAccess(projectId, userId);
+      moderators.set(projectId, access.permissions.moderate);
+    }
+    if (!moderators.get(projectId)) blocked.add(String(post._id));
+  }
+  const visibleItems = items.filter((item) => !blocked.has(item.entityId ?? ""));
+  return withCurrentTaskStatuses(visibleItems);
+}
+
 export function installNotificationRoutes(app: Express) {
   app.get("/notifications", async (req, res) => {
-    const { limit } = z
-      .object({
-        limit: z.coerce.number().int().min(1).max(100).default(50),
-      })
-      .strict()
-      .parse(req.query);
-    const projects = await accessibleProjectIds(req.userId!);
-    const items = await Notification.find({
-      user: req.userId,
-      project: { $in: projects },
-    })
-      .sort({ createdAt: -1, _id: -1 })
-      .limit(limit)
-      .populate("actor", "name email")
-      .populate({
-        path: "project",
-        select: "name kind parentProject",
-        populate: { path: "parentProject", select: "name" },
-      })
-      .select("-dedupeKey -__v")
-      .lean();
-    // Hiding a post also hides its old notification previews from regular members.
-    const postIds = items
-      .filter(
-        (item) =>
-          ["discussion_created", "comment_created"].includes(item.type) &&
-          objectId.safeParse(item.entityId).success,
-      )
-      .map((item) => item.entityId!);
-    if (!postIds.length) return res.json(await withCurrentTaskStatuses(items));
-    const hidden = await Discussion.find({
-      _id: { $in: postIds },
-      hidden: true,
-    })
-      .select("project author")
-      .lean();
-    const blocked = new Set<string>();
-    const moderators = new Map<string, boolean>();
-    for (const post of hidden) {
-      if (String(post.author) === req.userId) continue;
-      const projectId = idOf(post.project);
-      if (!moderators.has(projectId)) {
-        const access = await projectAccess(projectId, req.userId!);
-        moderators.set(projectId, access.permissions.moderate);
-      }
-      if (!moderators.get(projectId)) blocked.add(String(post._id));
-    }
-    const visibleItems = items.filter((item) => !blocked.has(item.entityId ?? ""));
-    return res.json(await withCurrentTaskStatuses(visibleItems));
+    const { limit } = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) }).strict().parse(req.query);
+    return res.json(await readNotificationInbox(req.userId!, limit));
   });
   app.patch("/notifications/read-all", async (req, res) => {
     const projects = await accessibleProjectIds(req.userId!);
