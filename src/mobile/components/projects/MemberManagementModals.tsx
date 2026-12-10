@@ -72,8 +72,8 @@ export default function MemberManagementModals({ controller }: Props) {
                 )}
               </View>
             ))}
-            <Text style={s.strong}>{uiCopy("Task đang được giao")}</Text>
-            <Text style={s.muted}>{uiCopy("Không chọn thì task chuyển thành chưa phân công. Nếu chuyển giao, người nhận phải thuộc tất cả các dự án bị ảnh hưởng; hệ thống sẽ báo lỗi nếu thiếu quyền tham gia.")}
+            <Text style={s.strong}>{uiCopy("Công việc đang được giao")}</Text>
+            <Text style={s.muted}>{uiCopy("Không chọn thì công việc chuyển thành chưa phân công. Nếu chuyển giao, người nhận phải thuộc tất cả các dự án bị ảnh hưởng; hệ thống sẽ báo lỗi nếu thiếu quyền tham gia.")}
             </Text>
             <Picker
               users={members.filter((m) => m._id !== remove?._id)}

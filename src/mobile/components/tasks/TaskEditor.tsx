@@ -116,7 +116,7 @@ function TaskEditor({
   const focusSchedule = (focus: string | null) => { setEditingSchedule(false); setScheduleFocus(focus); };
   const close = schedulePreview ? (scheduleFocus ? () => focusSchedule(null) : onDismissPreview) : onClose;
   const action = schedulePreview ? (schedulePreview.moves.length ? uiCopy("Áp dụng đổi lịch") : uiCopy("Lưu thay đổi"))
-    : editTask ? (scheduleChanged ? uiCopy("Xem tác động") : uiCopy("Lưu thay đổi")) : uiCopy("Xác nhận tạo task");
+    : editTask ? (scheduleChanged ? uiCopy("Xem tác động") : uiCopy("Lưu thay đổi")) : uiCopy("Xác nhận tạo công việc");
   const selectedAssignee = members.find((member) => member._id === assigneeId);
   const orderedMembers = orderTaskAssignees(
     project,
@@ -168,6 +168,7 @@ function TaskEditor({
         style={[styles.modalOverlay, isLargeScreen && styles.taskEditorOverlayWide]}
       >
         <Pressable
+          accessibilityLabel={uiCopy("Đóng")}
           disabled={saving}
           onPress={close}
           style={[styles.modalDismissArea, isLargeScreen && styles.taskEditorBackdropWide]}
@@ -177,7 +178,7 @@ function TaskEditor({
           <View style={styles.createProjectHeader}>
             <View style={styles.modalTitleCopy}>
               <Text style={styles.heading}>
-                {schedulePreview ? (isLargeScreen || !scheduleFocus ? uiCopy("Tác động khi đổi lịch") : scheduleFocus === "overlaps" ? uiCopy("Khoảng trùng giờ") : uiCopy("Chi tiết đổi lịch")) : editTask ? uiCopy("Sửa công việc") : uiCopy("Tạo task mới")}
+                {schedulePreview ? (isLargeScreen || !scheduleFocus ? uiCopy("Tác động khi đổi lịch") : scheduleFocus === "overlaps" ? uiCopy("Khoảng trùng giờ") : uiCopy("Chi tiết đổi lịch")) : editTask ? uiCopy("Sửa công việc") : uiCopy("Tạo công việc mới")}
               </Text>
               {!schedulePreview && <Text style={styles.muted}>{uiCopy("Điền thông tin và chọn người phụ trách công việc.")}</Text>}
             </View>

@@ -44,6 +44,8 @@ export function Picker({
     <View style={s.wrap}>
       {!!emptyLabel && (
         <Pressable
+          accessibilityRole="radio"
+          accessibilityState={{ selected: !value }}
           onPress={() => onChange("")}
           style={[s.choice, !value && s.selected]}
         >

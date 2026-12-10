@@ -216,7 +216,7 @@ export function useTasks({
           if (move.assigneeId === currentUserId) await syncReminder({ _id: move.taskId, title: move.title, status: "todo", project: project._id, dueAt: move.after.dueAt }, reminderOffsets);
         }
       } catch (caught) {
-        reminderWarning = uiCopy("Task đã lưu nhưng chưa cập nhật được nhắc hẹn: {0}", String(caught));
+        reminderWarning = uiCopy("Công việc đã lưu nhưng chưa cập nhật được nhắc hẹn: {0}", String(caught));
       }
       await Promise.all([
         onReloadProject(project._id, false),
@@ -258,7 +258,7 @@ export function useTasks({
 
   const openTaskInList = async (task: Task) => {
     const projectId = calendarProjectId(task.project);
-    if (!projectId) throw new Error(uiCopy("Task không còn thuộc dự án hợp lệ."));
+    if (!projectId) throw new Error(uiCopy("Công việc không còn thuộc dự án hợp lệ."));
     if (projectRef.current?._id !== projectId) await onReloadProject(projectId);
     const groupKey = userIdOf(task.assignee) || "unassigned";
     resetTaskForm();
@@ -275,7 +275,7 @@ export function useTasks({
 
   const openTaskFromCalendar = async (task: Task) => {
     const id = calendarProjectId(task.project);
-    if (!id) throw new Error(uiCopy("Task không còn thuộc dự án hợp lệ."));
+    if (!id) throw new Error(uiCopy("Công việc không còn thuộc dự án hợp lệ."));
     await onReloadProject(id);
     selectTask(task);
   };
@@ -310,7 +310,7 @@ export function useTasks({
 
   const deleteTask = async (task: Task) => {
     const id = calendarProjectId(task.project) || project?._id;
-    if (!id) throw new Error(uiCopy("Không xác định được dự án của task."));
+    if (!id) throw new Error(uiCopy("Không xác định được dự án của công việc."));
     const taskProject = projectRef.current;
     if (!taskProject || taskProject._id !== id || !canManageTask(taskProject, task))
       throw new Error(uiCopy("Bạn không có quyền xóa công việc này."));
@@ -318,7 +318,7 @@ export function useTasks({
     try {
       await cancelReminder(task._id);
     } catch (caught) {
-      onError(uiCopy("Task đã xóa nhưng chưa hủy được nhắc hẹn: {0}", String(caught)));
+      onError(uiCopy("Công việc đã xóa nhưng chưa hủy được nhắc hẹn: {0}", String(caught)));
     }
     await onReloadCalendar();
     if (project?._id === id) await onReloadProject(id, false);

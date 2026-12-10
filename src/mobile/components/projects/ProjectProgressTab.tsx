@@ -114,6 +114,7 @@ function ProjectProgressTab({
                 const status = effectiveTaskStatus(task);
                 return (
                   <Pressable
+                    accessibilityRole="button"
                     key={task._id}
                     style={styles.row}
                     onPress={() => onOpenTask(task)}

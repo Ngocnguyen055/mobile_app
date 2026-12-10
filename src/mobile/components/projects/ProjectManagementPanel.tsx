@@ -155,6 +155,8 @@ export default function ProjectManagementPanel({
             !project.parentProject &&
             project.kind === "hierarchical" && (
               <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: restoreChildren }}
                 style={s.choice}
                 onPress={() => setRestoreChildren(!restoreChildren)}
               >

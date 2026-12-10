@@ -150,7 +150,7 @@ function TaskGroup({
               <Text style={styles.taskGroupMoreText}>
                 {showAllTasks
                   ? uiCopy("Thu gọn")
-                  : uiCopy("Xem thêm {0} task", hiddenTaskCount)}
+                  : uiCopy("Xem thêm {0} công việc", hiddenTaskCount)}
               </Text>
               <Text style={styles.taskGroupMoreIcon}>
                 {showAllTasks ? "⌃" : "⌄"}

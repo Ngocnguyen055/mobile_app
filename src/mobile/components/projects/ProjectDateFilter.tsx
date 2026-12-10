@@ -424,6 +424,7 @@ export default function ProjectDateFilter({
           </Pressable>
           <View style={styles.modalActions}>
             <Pressable
+              accessibilityRole="button"
               onPress={() => {
                 onDateFilterChange("all", "");
                 setDatePopupVisible(false);
@@ -436,6 +437,7 @@ export default function ProjectDateFilter({
               <Text style={styles.modalCancelText}>{uiCopy("Tất cả thời gian")}</Text>
             </Pressable>
             <Pressable
+              accessibilityRole="button"
               onPress={() => {
                 onDateFilterChange(draftDateFilter, draftDateAnchor);
                 setDatePopupVisible(false);

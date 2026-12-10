@@ -198,7 +198,7 @@ export default function ProjectHierarchyHub({
           </View>
           <View style={s.sectionHeading}>
             <Text style={s.sectionTitle}>{uiCopy("Tiến độ từng dự án")}</Text>
-            <Pressable onPress={() => onSelectTab("children")}>
+            <Pressable accessibilityRole="button" onPress={() => onSelectTab("children")}>
               <Text style={s.linkText}>{uiCopy("Xem tất cả")}</Text>
             </Pressable>
           </View>
@@ -275,7 +275,7 @@ export default function ProjectHierarchyHub({
         onRequestClose={closeCreate}
       >
         <KeyboardAvoidingView style={s.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-          <Pressable style={s.backdrop} onPress={closeCreate} />
+          <Pressable style={s.backdrop} onPress={closeCreate} accessibilityLabel={uiCopy("Đóng")} />
           <View style={s.modal}>
             <ScrollView
               contentContainerStyle={s.modalContent}
