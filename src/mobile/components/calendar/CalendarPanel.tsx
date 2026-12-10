@@ -1,4 +1,4 @@
-import { uiCopy, useUiCopy } from "../../services/language.ts";
+import { uiCopy, useLanguage, useUiCopy } from "../../services/language.ts";
 import { useMemo, useState } from "react";
 import {
   Alert,
@@ -37,6 +37,7 @@ import {
   formatViCalendarTitle,
   formatViDate,
   formatViDateTime,
+  formatWeekdayDate,
   formatViTime,
   moveCalendarDate,
   sameDay,
@@ -139,6 +140,7 @@ export default function CalendarPanel({
   onError,
 }: Props) {
   const uiCopy = useUiCopy();
+  const { language } = useLanguage();
   const { width } = useWindowDimensions();
   const isLargeScreen = width >= 768;
   const fixedProjectId = project?._id;
@@ -276,10 +278,10 @@ export default function CalendarPanel({
       <View style={styles.agendaHeader}>
         <View style={styles.calendarTitleWrap}>
           <Text accessibilityRole="header" style={styles.selectedTitle}>
-            {mode === "year" ? uiCopy("Tổng quan năm {0}", selectedYear) : sameDay(selectedDay, new Date()) ? uiCopy("Hôm nay") : formatViDate(selectedDay)}
+            {mode === "year" ? uiCopy("Tổng quan năm {0}", selectedYear) : sameDay(selectedDay, new Date()) ? uiCopy("Hôm nay") : formatWeekdayDate(selectedDay, language)}
           </Text>
           {mode !== "year" && sameDay(selectedDay, new Date()) && (
-            <Text style={styles.muted}>{formatViDate(selectedDay)}</Text>
+            <Text style={styles.muted}>{formatWeekdayDate(selectedDay, language)}</Text>
           )}
         </View>
         {!readOnly && canManageEvents && permissions.canCreateEvent && mode !== "year" && (

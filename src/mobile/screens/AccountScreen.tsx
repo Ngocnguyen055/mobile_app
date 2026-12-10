@@ -5,13 +5,12 @@ import { useLanguage, useUiCopy } from "../services/language.ts";
 import config from "../app.json";
 import GoogleCalendarCard from "../components/calendar/GoogleCalendarCard.tsx";
 import Icon, { type IconName } from "../components/ui/Icon.tsx";
-import { BentoCard, CardGrid } from "../components/ui/Dashboard.tsx";
 import ReminderSelect from "../components/ui/ReminderSelect.tsx";
 import type { useGoogleCalendar } from "../hooks/useGoogleCalendar.ts";
 import type { useReminders } from "../hooks/useReminders.ts";
 import { calendarModeOptions, startViewOptions, type AppPreferences } from "../services/appPreferences.ts";
 import { styles } from "../styles/app.ts";
-import { colors } from "../styles/theme.ts";
+import { colors, tones } from "../styles/theme.ts";
 import type { User } from "../types/api.ts";
 
 export const accountPageTitles = {
@@ -52,8 +51,9 @@ function Section({ title, children, choices }: { title: string; children: ReactN
   );
 }
 
-function Row({ title, detail, icon, onPress, divided, destructive, checked, expanded }: {
+function Row({ title, detail, icon, onPress, divided, destructive, checked, expanded, tone }: {
   title: string;
+  tone?: keyof typeof tones;
   detail?: string;
   icon?: IconName;
   onPress: () => void;
@@ -74,8 +74,8 @@ function Row({ title, detail, icon, onPress, divided, destructive, checked, expa
       style={({ pressed }) => [styles.preferenceRow, divided && styles.preferenceRowDivider,
         checked && styles.preferenceRowActive, pressed && styles.preferenceRowPressed]}
     >
-      {icon && <View style={styles.preferenceIcon}>
-        <Icon name={icon} size={19} color={destructive ? colors.dangerDark : colors.textSoft} />
+      {icon && <View style={[styles.preferenceIcon, tone && styles.preferenceIconTile, tone && { backgroundColor: tones[tone].paper }]}>
+        <Icon name={icon} size={tone ? 18 : 19} color={destructive ? colors.dangerDark : tone ? tones[tone].ink : colors.textSoft} />
       </View>}
       <View style={styles.preferenceCopy}>
         <Text style={[styles.preferenceTitle, destructive && styles.preferenceDanger]}>{title}</Text>
@@ -188,11 +188,11 @@ export default function AccountScreen({ user, page, preferences, reminders, goog
           <Text selectable style={styles.profileEmail}>{user.email}</Text>
         </View>
       </View>
-      <CardGrid columns={3}>
-        <BentoCard icon="settings" title={t("Cài đặt", "Settings")} detail={t("Ngôn ngữ, lời nhắc và kết nối", "Language, reminders and integrations")} onPress={() => onOpenPage("settings")} />
-        <BentoCard icon="bell" title={t("Thông báo", "Inbox")} detail={hasUnreadNotifications ? t("Có thông báo chưa đọc", "You have unread notifications") : undefined} tone="ochre" onPress={onOpenInbox} />
-        <BentoCard icon="help-circle" title={t("Trợ giúp", "Help")} tone="plum" onPress={() => onOpenPage("help")} />
-      </CardGrid>
+      <Section title={t("Tài khoản", "Account")}>
+        <Row icon="settings" tone="leaf" title={t("Cài đặt", "Settings")} detail={t("Ngôn ngữ, lời nhắc và kết nối", "Language, reminders and integrations")} onPress={() => onOpenPage("settings")} />
+        <Row icon="bell" tone="ochre" divided title={t("Thông báo", "Inbox")} detail={hasUnreadNotifications ? t("Có thông báo chưa đọc", "You have unread notifications") : undefined} onPress={onOpenInbox} />
+        <Row icon="help-circle" tone="plum" divided title={t("Trợ giúp", "Help")} detail={t("Hướng dẫn sử dụng DayMate", "How to use DayMate")} onPress={() => onOpenPage("help")} />
+      </Section>
       <Section title={t("Phiên đăng nhập", "Session")}>
         <Row icon="log-out" title={t("Đăng xuất", "Sign out")} onPress={confirmLogout} destructive />
       </Section>

@@ -215,7 +215,7 @@ export default function NotificationsScreen({
             </View>
             <View style={s.notificationContent}>
               <View style={s.notificationTitle}>
-                <Text style={s.strong}>
+                <Text style={[s.strong, !!item.readAt && s.readTitle]}>
                   {notificationDisplayTitle(item, projectContext)}
                 </Text>
                 {!item.readAt && <View style={s.unreadDot} />}

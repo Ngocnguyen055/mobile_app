@@ -1,9 +1,9 @@
 import { useUiCopy } from "../services/language.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import TaskStatusBadge from "../components/tasks/TaskStatusBadge.tsx";
 import Button from "../components/ui/Button.tsx";
-import { CardGrid, CompactTable, DetailSheet, MetricCard } from "../components/ui/Dashboard.tsx";
+import { CompactTable, DetailSheet, MetricCard } from "../components/ui/Dashboard.tsx";
 import EmptyState from "../components/ui/EmptyState.tsx";
 import Icon from "../components/ui/Icon.tsx";
 import IconButton from "../components/ui/IconButton.tsx";
@@ -53,6 +53,7 @@ export default function MyTasksScreen({ onOpenTask }: { onOpenTask: (task: Task)
   const keyword = searchKey(query);
   const done = tasks?.filter((task) => task.status === "done").length ?? 0;
   const late = tasks?.filter((task) => effectiveTaskStatus(task) === "overdue").length ?? 0;
+  const filterCounts = { all: tasks?.length ?? 0, open: (tasks?.length ?? 0) - done, late, done };
   const matches = (tasks ?? []).filter((task) => {
     if (filter === "open" && task.status === "done") return false;
     if (filter === "done" && task.status !== "done") return false;
@@ -74,12 +75,12 @@ export default function MyTasksScreen({ onOpenTask }: { onOpenTask: (task: Task)
         <Text accessibilityRole="header" style={styles.heading}>{uiCopy("Công việc được giao")}</Text>
         <IconButton icon="refresh-cw" label={uiCopy("Làm mới công việc")} onPress={() => void load()} busy={loading} />
       </View>
-      {!!tasks && <CardGrid>
-        <MetricCard compact label={uiCopy("Được giao")} value={tasks.length} icon="check-square" onPress={() => setFilter("all")} />
-        <MetricCard compact label={uiCopy("Đang mở")} value={tasks.length - done} icon="clock" tone="plum" onPress={() => setFilter("open")} />
-        <MetricCard compact label={uiCopy("Quá hạn")} value={late} icon="alert-circle" tone="clay" onPress={() => setFilter("late")} />
-        <MetricCard compact label={uiCopy("Hoàn thành")} value={done} icon="check-circle" progress={tasks.length ? Math.round(done / tasks.length * 100) : 0} onPress={() => setFilter("done")} />
-      </CardGrid>}
+      {!!tasks && <View style={local.statRow}>
+        <MetricCard dense selected={filter === "all"} label={uiCopy("Được giao")} value={tasks.length} icon="check-square" onPress={() => setFilter("all")} />
+        <MetricCard dense selected={filter === "open"} label={uiCopy("Đang mở")} value={tasks.length - done} icon="clock" tone="plum" onPress={() => setFilter("open")} />
+        <MetricCard dense selected={filter === "late"} label={uiCopy("Quá hạn")} value={late} icon="alert-circle" tone="clay" onPress={() => setFilter("late")} />
+        <MetricCard dense selected={filter === "done"} label={uiCopy("Hoàn thành")} value={done} icon="check-circle" progress={tasks.length ? Math.round(done / tasks.length * 100) : 0} onPress={() => setFilter("done")} />
+      </View>}
       <View style={styles.projectSearchBox}>
         <Icon name="search" size={18} color={colors.primaryDark} />
         <TextInput
@@ -91,7 +92,7 @@ export default function MyTasksScreen({ onOpenTask }: { onOpenTask: (task: Task)
           style={styles.projectSearchInput}
         />
       </View>
-      <View style={styles.wrap}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={local.chipScroll} contentContainerStyle={local.chipRow}>
         {filters.map(([value, label]) => (
           <Pressable
             key={value}
@@ -100,10 +101,12 @@ export default function MyTasksScreen({ onOpenTask }: { onOpenTask: (task: Task)
             onPress={() => setFilter(value)}
             style={[styles.scopeChip, filter === value && styles.activeScopeChip]}
           >
-            <Text style={[styles.scopeChipText, filter === value && styles.activeScopeChipText]}>{label}</Text>
+            <Text style={[styles.scopeChipText, filter === value && styles.activeScopeChipText]}>
+              {label}{tasks ? ` · ${filterCounts[value]}` : ""}
+            </Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
       {!!issue && (
         <EmptyState icon="alert-circle" title={uiCopy("Chưa tải được công việc")}
           description={tasks ? uiCopy("Đang hiển thị dữ liệu đã tải gần nhất.") : uiCopy("Kiểm tra kết nối rồi thử lại.")}
@@ -135,6 +138,9 @@ export default function MyTasksScreen({ onOpenTask }: { onOpenTask: (task: Task)
 }
 
 const local = StyleSheet.create({
+  statRow: { flexDirection: "row", gap: 8 },
+  chipScroll: { flexGrow: 0 },
+  chipRow: { gap: 8, paddingRight: 4 },
   heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   results: { gap: 16 },
   wide: { flexDirection: "row", alignItems: "flex-start" },

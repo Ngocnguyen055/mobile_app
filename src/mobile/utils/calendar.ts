@@ -118,6 +118,16 @@ export function formatViDate(input: DateInput) {
   return `${pad(day)}/${pad(month)}/${year}`;
 }
 
+const viWeekdays = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+const enWeekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** "Thứ Năm, 17/12/2026" (or "Thursday, 17/12/2026"), using the Vietnam calendar day. */
+export function formatWeekdayDate(input: DateInput, language: "vi" | "en" = "vi") {
+  const { year, month, day } = vietnamParts(input);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return `${(language === "en" ? enWeekdays : viWeekdays)[weekday]}, ${formatViDate(input)}`;
+}
+
 export function formatViDateTime(input: DateInput) {
   const { hour, minute } = vietnamParts(input);
   return `${formatViDate(input)} ${pad(hour)}:${pad(minute)}`;
