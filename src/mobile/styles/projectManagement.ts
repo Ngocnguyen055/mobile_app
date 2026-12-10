@@ -20,7 +20,7 @@ export const styles = StyleSheet.create({
   memberCountText: {
     color: colors.primaryDark,
     fontSize: 12,
-    fontWeight: "900",
+    fontWeight: "800",
   },
   memberErrorBox: {
     borderRadius: 11,
@@ -51,7 +51,7 @@ export const styles = StyleSheet.create({
   memberAvatar: {
     width: 40,
     height: 40,
-    borderRadius: 13,
+    borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.primarySoft,
@@ -59,7 +59,7 @@ export const styles = StyleSheet.create({
   memberAvatarText: {
     color: colors.primaryDark,
     fontSize: 15,
-    fontWeight: "900",
+    fontWeight: "800",
   },
   memberInfo: { flex: 1, minWidth: 0, gap: 4 },
   memberName: {
@@ -68,7 +68,7 @@ export const styles = StyleSheet.create({
     fontWeight: "800",
     flexShrink: 1,
   },
-  memberEmail: { color: colors.textSoft, fontSize: 11 },
+  memberEmail: { color: colors.textSoft, fontSize: 12 },
   memberActions: { alignItems: "flex-end", gap: 5 },
   removeMemberButton: {
     minWidth: 45,
@@ -81,7 +81,7 @@ export const styles = StyleSheet.create({
   },
   removeMemberText: {
     color: colors.danger,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
   },
   appointButton: {
@@ -95,7 +95,7 @@ export const styles = StyleSheet.create({
   },
   appointText: {
     color: colors.primaryDark,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800",
   },
   heading: {

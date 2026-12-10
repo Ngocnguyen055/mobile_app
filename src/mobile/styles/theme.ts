@@ -1,51 +1,53 @@
 import { Platform } from "react-native";
 
 // Shared mobile theme tokens.
+// Palette: deep slate workspace + indigo brand, neutral slate greys for content.
 export const colors = {
-  primary: "#285C48",
-  primaryDark: "#204A3C",
-  primarySoft: "#E2EBDF",
-  primaryBorder: "#C2D4C0",
-  accent: "#2E745F",
-  accentSoft: "#DDEFE6",
-  background: "#F4F6F8",
+  primary: "#4F46E5",
+  primaryDark: "#4338CA",
+  primarySoft: "#EEF2FF",
+  primaryBorder: "#C7D2FE",
+  accent: "#6366F1",
+  accentSoft: "#E0E7FF",
+  background: "#F5F7FB",
   surface: "#FFFFFF",
-  surfaceMuted: "#EEF2F5",
-  text: "#18252C",
-  textSoft: "#53616B",
-  border: "#E5E7EB",
-  borderStrong: "#C0CAD2",
-  danger: "#A73E35",
-  dangerDark: "#852D29",
-  dangerSoft: "#F8E5DF",
-  warning: "#845116",
-  warningSoft: "#F7ECD2",
-  success: "#2B694F",
-  shadow: "#172B23",
-  workspace: "#202F29",
-  workspaceRaised: "#34483D",
-  workspaceBorder: "#4C6154",
-  onWorkspace: "#FFFCF3",
-  onWorkspaceMuted: "#CCD9CF",
-  highlight: "#D2E5AB",
-  overlay: "rgba(27, 38, 33, 0.56)",
+  surfaceMuted: "#F1F5F9",
+  text: "#0F172A",
+  textSoft: "#64748B",
+  border: "#E2E8F0",
+  borderStrong: "#CBD5E1",
+  danger: "#DC2626",
+  dangerDark: "#B91C1C",
+  dangerSoft: "#FEF2F2",
+  warning: "#B45309",
+  warningSoft: "#FEF3C7",
+  success: "#059669",
+  shadow: "#0F172A",
+  workspace: "#111827",
+  workspaceRaised: "#1F2937",
+  workspaceBorder: "#374151",
+  onWorkspace: "#FFFFFF",
+  onWorkspaceMuted: "#CBD5E1",
+  highlight: "#C7D2FE",
+  overlay: "rgba(15, 23, 42, 0.55)",
 } as const;
 
 export const tones = {
-  leaf: { ink: "#295440", paper: "#E1EDD8" },
-  plum: { ink: "#644260", paper: "#EEE1EF" },
-  ochre: { ink: "#785121", paper: "#F5E6C7" },
-  clay: { ink: "#8B3F33", paper: "#F7E0D6" },
+  leaf: { ink: "#047857", paper: "#D1FAE5" },
+  plum: { ink: "#A21CAF", paper: "#FAE8FF" },
+  ochre: { ink: "#B45309", paper: "#FEF3C7" },
+  clay: { ink: "#BE123C", paper: "#FFE4E6" },
 } as const;
 
-export const displayFont = Platform.OS === "ios" ? "Georgia" : "serif";
-export const radius = { small: 8, control: 10, card: 16, panel: 20, pill: 99 } as const;
-export const spacing = { gutter: 16, section: 16, row: 12, control: 48 } as const;
+// Clean system sans-serif for headings (replaces the old serif display face).
+export const displayFont = Platform.OS === "ios" ? "System" : "sans-serif";
+export const radius = { small: 10, control: 12, card: 18, panel: 24, pill: 99 } as const;
+export const spacing = { gutter: 16, section: 18, row: 12, control: 48 } as const;
 
 export const cardShadow = {
   shadowColor: colors.shadow,
-  shadowOffset: { width: 0, height: 3 },
-  shadowOpacity: 0.05,
-  shadowRadius: 8,
-  elevation: 1,
+  shadowOffset: { width: 0, height: 4 },
+  shadowOpacity: 0.06,
+  shadowRadius: 14,
+  elevation: 2,
 } as const;

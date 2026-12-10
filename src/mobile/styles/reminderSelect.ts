@@ -54,6 +54,6 @@ export const styles = StyleSheet.create({
   selectedOption: { backgroundColor: colors.primarySoft },
   optionText: { flex: 1, color: colors.text, fontSize: 14 },
   selectedOptionText: { color: colors.primaryDark, fontWeight: "800" },
-  check: { color: colors.primary, fontSize: 17, fontWeight: "900" },
+  check: { color: colors.primary, fontSize: 17, fontWeight: "800" },
   disabled: { opacity: 0.45 },
 });

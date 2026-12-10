@@ -60,7 +60,7 @@ export const tasksStyles = StyleSheet.create({
   assigneeAvatar: {
     width: 44,
     height: 44,
-    borderRadius: 14,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.surfaceMuted,
@@ -70,7 +70,7 @@ export const tasksStyles = StyleSheet.create({
   assigneeAvatarText: {
     color: colors.text,
     fontSize: 17,
-    fontWeight: "900",
+    fontWeight: "800",
   },
   taskGroupCopy: { flex: 1, minWidth: 0, gap: 4 },
   assigneeNameRow: {
@@ -89,7 +89,7 @@ export const tasksStyles = StyleSheet.create({
   taskGroupChevron: {
     width: 34,
     height: 34,
-    borderRadius: 11,
+    borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.surfaceMuted,
@@ -124,12 +124,12 @@ export const tasksStyles = StyleSheet.create({
   taskGroupMoreText: {
     color: colors.primary,
     fontSize: 12,
-    fontWeight: "900",
+    fontWeight: "800",
   },
   taskGroupMoreIcon: {
     color: colors.primary,
     fontSize: 17,
-    fontWeight: "900",
+    fontWeight: "800",
     lineHeight: 19,
   },
   taskCardTitleRow: {
@@ -167,7 +167,7 @@ export const tasksStyles = StyleSheet.create({
   taskStatusOverdue: { backgroundColor: colors.dangerSoft },
   taskStatusText: {
     color: colors.textSoft,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
   },
   taskStatusDoingText: { color: colors.warning },
@@ -262,7 +262,7 @@ export const tasksStyles = StyleSheet.create({
   },
   assigneeSelectButtonOpen: {
     borderColor: colors.primary,
-    backgroundColor: "#FAFAFF",
+    backgroundColor: "#F8FAFF",
   },
   assigneeSelectCopy: { flex: 1, minWidth: 0, gap: 3 },
   assigneeSelectName: {
@@ -270,7 +270,7 @@ export const tasksStyles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "800",
   },
-  assigneeSelectHint: { color: colors.textSoft, fontSize: 11 },
+  assigneeSelectHint: { color: colors.textSoft, fontSize: 12 },
   assigneeSelectChevron: {
     color: colors.primary,
     fontSize: 22,
@@ -341,7 +341,7 @@ export const tasksStyles = StyleSheet.create({
   assigneeOptionAvatar: {
     width: 36,
     height: 36,
-    borderRadius: 12,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.surfaceMuted,
@@ -355,7 +355,7 @@ export const tasksStyles = StyleSheet.create({
   assigneeOptionAvatarText: {
     color: colors.textSoft,
     fontSize: 14,
-    fontWeight: "900",
+    fontWeight: "800",
   },
   assigneeOptionAvatarTextSelected: { color: "#FFFFFF" },
   assigneeOptionCopy: { flex: 1, minWidth: 0, gap: 3 },
@@ -379,15 +379,15 @@ export const tasksStyles = StyleSheet.create({
   assigneeRoleDirector: { backgroundColor: colors.primarySoft },
   assigneeRoleManager: { backgroundColor: colors.accentSoft },
   assigneeRoleMember: { backgroundColor: colors.surfaceMuted },
-  assigneeRoleBadgeText: { fontSize: 9, fontWeight: "900" },
+  assigneeRoleBadgeText: { fontSize: 11, fontWeight: "800" },
   assigneeRoleDirectorText: { color: colors.primaryDark },
   assigneeRoleManagerText: { color: colors.success },
   assigneeRoleMemberText: { color: colors.textSoft },
-  assigneeOptionEmail: { color: colors.textSoft, fontSize: 11 },
+  assigneeOptionEmail: { color: colors.textSoft, fontSize: 12 },
   assigneeOptionCheck: {
     color: colors.primary,
     fontSize: 18,
-    fontWeight: "900",
+    fontWeight: "800",
   },
   assigneeEmpty: {
     minHeight: 58,

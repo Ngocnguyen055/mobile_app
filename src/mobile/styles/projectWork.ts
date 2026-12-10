@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { cardShadow, colors, displayFont } from "./theme.ts";
+import { cardShadow, colors, displayFont, radius } from "./theme.ts";
 
 export const workStyles = StyleSheet.create({
   toolbar: {
@@ -7,16 +7,16 @@ export const workStyles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.workspaceBorder,
   },
-  projectName: { color: colors.onWorkspace, fontFamily: displayFont, fontWeight: "700", fontSize: 20, lineHeight: 25 },
+  projectName: { color: colors.onWorkspace, fontFamily: displayFont, fontWeight: "800", fontSize: 19, lineHeight: 25, letterSpacing: -0.3 },
   toolbarTabText: { color: colors.textSoft, fontWeight: "700", fontSize: 12, textAlign: "center" },
   activeToolbarText: { color: colors.primaryDark, fontWeight: "800" },
   headingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  metric: { width: "48%", flexGrow: 1, minHeight: 77, justifyContent: "center", gap: 3, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 11, padding: 11 },
+  metric: { width: "48%", flexGrow: 1, minHeight: 77, justifyContent: "center", gap: 3, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.control + 2, padding: 14, ...cardShadow },
   resourceField: { gap: 5 },
   resourceError: { color: colors.dangerDark, fontSize: 13 },
   actionRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
-  viewChooser: { flexDirection: "row", alignItems: "center", padding: 4, gap: 4, borderRadius: 13, backgroundColor: colors.surfaceMuted },
-  viewTab: { flex: 1, flexDirection: "row", minHeight: 44, gap: 5, borderRadius: 8, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 },
+  viewChooser: { flexDirection: "row", alignItems: "center", padding: 4, gap: 4, borderRadius: radius.control + 2, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border },
+  viewTab: { flex: 1, flexDirection: "row", minHeight: 42, gap: 6, borderRadius: radius.small, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 },
   selectedView: { backgroundColor: colors.surface, ...cardShadow },
   columnSelector: { flexDirection: "row", gap: 5 },
   columnChip: {
@@ -27,18 +27,18 @@ export const workStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 12,
+    borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  columnChipText: { color: colors.text, fontWeight: "700", fontSize: 11, flexShrink: 1 },
+  columnChipText: { color: colors.text, fontWeight: "700", fontSize: 12, flexShrink: 1 },
   columnCount: { color: colors.textSoft, fontWeight: "800", fontSize: 12, fontVariant: ["tabular-nums"] },
   boardFrame: { gap: 9 },
   columns: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   horizontalBoard: { flexGrow: 0 },
-  lane: { gap: 8, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, padding: 8 },
-  laneHeader: { padding: 9, borderRadius: 8, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.surfaceMuted },
+  lane: { gap: 8, borderRadius: radius.card - 2, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted, padding: 8 },
+  laneHeader: { paddingHorizontal: 10, paddingVertical: 9, borderRadius: radius.small, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.surface },
   laneTitle: { color: colors.text, fontSize: 14, fontWeight: "800", flex: 1 },
   laneEmpty: { paddingVertical: 17, color: colors.textSoft, fontSize: 12, textAlign: "center" },
 });

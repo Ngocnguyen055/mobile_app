@@ -42,6 +42,7 @@ export const accountStyles = StyleSheet.create({
   preferenceRowActive: { backgroundColor: colors.accentSoft },
   preferenceRowPressed: { backgroundColor: colors.surfaceMuted },
   preferenceIcon: { width: 26, alignItems: "center" },
+  preferenceIconTile: { width: 36, height: 36, borderRadius: 10, justifyContent: "center" },
   preferenceCopy: { flex: 1, minWidth: 0, gap: 2 },
   preferenceTitle: { color: colors.text, fontSize: 16, fontWeight: "600" },
   preferenceDetail: { color: colors.textSoft, fontSize: 14, lineHeight: 20 },

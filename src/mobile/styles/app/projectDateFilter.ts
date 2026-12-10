@@ -19,7 +19,7 @@ export const projectDateFilterStyles = StyleSheet.create({
   projectDateSheetTitle: {
     color: colors.text,
     fontSize: 21,
-    fontWeight: "900",
+    fontWeight: "800",
   },
   projectDateModeRow: {
     minHeight: 44,
@@ -32,7 +32,7 @@ export const projectDateFilterStyles = StyleSheet.create({
     padding: 3,
     gap: 3,
   },
-  projectDateModeOption: {
+  projectDateModeOption: { backgroundColor: "transparent",
     flex: 1,
     minWidth: 0,
     minHeight: 36,
@@ -81,14 +81,14 @@ export const projectDateFilterStyles = StyleSheet.create({
     textAlign: "center",
     color: colors.text,
     fontSize: 15,
-    fontWeight: "900",
+    fontWeight: "800",
   },
   projectCalendarWeekHeader: { flexDirection: "row" },
   projectCalendarWeekday: {
     width: "14.2857%",
     color: colors.textSoft,
     textAlign: "center",
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
     paddingVertical: 3,
   },
@@ -118,11 +118,11 @@ export const projectDateFilterStyles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
   },
-  projectCalendarTodayText: { color: colors.primary, fontWeight: "900" },
-  projectCalendarDayTextSelected: { color: "#FFFFFF", fontWeight: "900" },
+  projectCalendarTodayText: { color: colors.primary, fontWeight: "800" },
+  projectCalendarDayTextSelected: { color: "#FFFFFF", fontWeight: "800" },
   projectCalendarPeriodDayTextSelected: {
     color: colors.primaryDark,
-    fontWeight: "900",
+    fontWeight: "800",
   },
   projectCalendarProjectDot: {
     position: "absolute",
@@ -142,7 +142,7 @@ export const projectDateFilterStyles = StyleSheet.create({
   projectCalendarLegend: {
     color: colors.accent,
     textAlign: "center",
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
   },
   projectPeriodPicker: {
@@ -161,13 +161,13 @@ export const projectDateFilterStyles = StyleSheet.create({
     color: colors.text,
     textAlign: "center",
     fontSize: 14,
-    fontWeight: "900",
+    fontWeight: "800",
     lineHeight: 20,
   },
   projectDatePickerHint: {
     color: colors.textSoft,
     textAlign: "center",
-    fontSize: 11,
+    fontSize: 12,
   },
   projectDateCurrentButton: {
     alignSelf: "center",

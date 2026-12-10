@@ -6,7 +6,7 @@ export const chatStyles = StyleSheet.create({
   chatToolbarAvatar: {
     width: 34,
     height: 34,
-    borderRadius: 11,
+    borderRadius: 17,
     backgroundColor: colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
@@ -61,7 +61,7 @@ export const chatStyles = StyleSheet.create({
   contactAvatar: {
     width: 46,
     height: 46,
-    borderRadius: 15,
+    borderRadius: 23,
     backgroundColor: colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
@@ -69,7 +69,7 @@ export const chatStyles = StyleSheet.create({
   contactAvatarText: {
     color: colors.primaryDark,
     fontSize: 17,
-    fontWeight: "900",
+    fontWeight: "800",
   },
   contactText: { flex: 1, minWidth: 0 },
   contactTitleRow: {
@@ -109,9 +109,9 @@ export const chatStyles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderBottomLeftRadius: 5,
   },
-  messageFailed: { backgroundColor: colors.dangerSoft, borderColor: "#F5B4BB" },
+  messageFailed: { backgroundColor: colors.dangerSoft, borderColor: "#FECACA" },
   messageBody: { color: colors.text, fontSize: 15, lineHeight: 20 },
-  messageMeta: { color: colors.textSoft, fontSize: 10 },
+  messageMeta: { color: colors.textSoft, fontSize: 11 },
   chatImage: {
     width: 210,
     height: 150,
@@ -215,7 +215,7 @@ export const chatStyles = StyleSheet.create({
   },
   chatImageTileName: {
     color: colors.text,
-    fontSize: 11,
+    fontSize: 12,
     paddingHorizontal: 8,
     paddingVertical: 7,
   },

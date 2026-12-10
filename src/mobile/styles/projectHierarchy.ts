@@ -8,7 +8,7 @@ export const styles = StyleSheet.create({
     gap: 10,
     marginTop: 6,
   },
-  sectionTitle: { flexShrink: 1, color: colors.text, fontFamily: displayFont, fontSize: 21, fontWeight: "700" },
+  sectionTitle: { flexShrink: 1, color: colors.text, fontFamily: displayFont, fontSize: 21, fontWeight: "800", letterSpacing: -0.3 },
   linkText: { color: colors.primaryDark, fontWeight: "800", paddingVertical: 10 },
   actionRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   primaryAction: {
@@ -88,7 +88,7 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   modalContent: { padding: 18, paddingBottom: 30, gap: 12 },
-  modalTitle: { color: colors.text, fontSize: 21, fontWeight: "900" },
+  modalTitle: { color: colors.text, fontSize: 21, fontWeight: "800" },
   modalHint: { color: colors.textSoft, fontSize: 12, lineHeight: 18 },
   input: {
     borderWidth: 1,
@@ -105,7 +105,7 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     padding: 13,
   },
-  modalPrimaryText: { color: "#FFFFFF", fontWeight: "900" },
+  modalPrimaryText: { color: "#FFFFFF", fontWeight: "800" },
   modalSecondary: { alignItems: "center", padding: 11 },
   modalSecondaryText: { color: colors.textSoft, fontWeight: "800" },
   disabled: { opacity: 0.4 },
