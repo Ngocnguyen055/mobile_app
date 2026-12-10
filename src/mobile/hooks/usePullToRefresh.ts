@@ -6,7 +6,7 @@ import type { useChat } from "./useChat.ts";
 
 type Refresh = () => Promise<unknown>;
 
-type PullSources = {
+export type PullSources = {
   mainView: MainView;
   chatSection: "direct" | "projects";
   /** Open direct conversation, if any. */
@@ -17,6 +17,22 @@ type PullSources = {
   /** The app's error-reporting wrapper, so chat reloads show errors exactly as the refresh button does. */
   runAction: (action: Refresh) => void;
 };
+
+/**
+ * Picks the reload a pull gesture runs for the current screen: the same one its
+ * refresh button runs. Returns null where the screen has no refresh.
+ */
+export function pullRefreshAction(sources: PullSources, screenRefresh: () => Refresh | null): Refresh | null {
+  const { mainView, chatSection, directContact, chat, runAction } = sources;
+  const reported = (run: Refresh): Refresh => () => new Promise<void>((done) => runAction(() => run().finally(done)));
+  return mainView === "calendar" ? sources.reloadCalendar
+    : mainView === "projects" ? sources.reloadProjects
+    : mainView === "myTasks" || mainView === "notifications" ? () => screenRefresh()?.() ?? Promise.resolve()
+    : mainView !== "messages" ? null
+    : chatSection === "projects" ? sources.reloadProjects
+    : directContact ? reported(() => chat.openDirectConversation(directContact))
+    : reported(chat.loadDirectConversations);
+}
 
 /**
  * Pull-to-refresh for the shared app scroll view. It only picks which existing
@@ -30,15 +46,7 @@ export function usePullToRefresh(sources: PullSources) {
   const registerScreenRefresh = useCallback((refresh: Refresh | null) => {
     screenRefresh.current = refresh;
   }, []);
-  const { mainView, chatSection, directContact, chat, runAction } = sources;
-  const reported = (run: Refresh): Refresh => () => new Promise<void>((done) => runAction(() => run().finally(done)));
-  const action: Refresh | null = mainView === "calendar" ? sources.reloadCalendar
-    : mainView === "projects" ? sources.reloadProjects
-    : mainView === "myTasks" || mainView === "notifications" ? () => screenRefresh.current?.() ?? Promise.resolve()
-    : mainView !== "messages" ? null
-    : chatSection === "projects" ? sources.reloadProjects
-    : directContact ? reported(() => chat.openDirectConversation(directContact))
-    : reported(chat.loadDirectConversations);
+  const action = pullRefreshAction(sources, () => screenRefresh.current);
   const onRefresh = async () => {
     if (!action) return;
     setRefreshing(true);

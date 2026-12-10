@@ -1,0 +1,131 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { pullRefreshAction, type PullSources } from "../src/mobile/hooks/usePullToRefresh.ts";
+import type { ChatContact } from "../src/mobile/types/api.ts";
+import { formatWeekdayDate } from "../src/mobile/utils/calendar.ts";
+import { taskFilterCounts } from "../src/mobile/utils/myTasks.ts";
+
+describe("calendar weekday heading", () => {
+  it("names the Vietnamese weekday before the date", () => {
+    expect(formatWeekdayDate("2026-12-17T05:00:00.000Z")).toBe("Thứ Năm, 17/12/2026");
+    expect(formatWeekdayDate("2026-12-14T05:00:00.000Z")).toBe("Thứ Hai, 14/12/2026");
+  });
+
+  it("calls Sunday Chủ nhật rather than a numbered day", () => {
+    expect(formatWeekdayDate("2026-12-20T05:00:00.000Z")).toBe("Chủ nhật, 20/12/2026");
+  });
+
+  it("uses English weekday names when the app is in English", () => {
+    expect(formatWeekdayDate("2026-12-17T05:00:00.000Z", "en")).toBe("Thursday, 17/12/2026");
+    expect(formatWeekdayDate("2026-12-20T05:00:00.000Z", "en")).toBe("Sunday, 20/12/2026");
+  });
+
+  it("follows the Vietnam calendar day near midnight UTC", () => {
+    // 18:30 UTC on Thursday is already 01:30 on Friday in Vietnam.
+    expect(formatWeekdayDate("2026-12-17T18:30:00.000Z")).toBe("Thứ Sáu, 18/12/2026");
+  });
+
+  it("handles a year boundary and a leap day", () => {
+    expect(formatWeekdayDate("2026-12-31T16:59:00.000Z")).toBe("Thứ Năm, 31/12/2026");
+    expect(formatWeekdayDate("2026-12-31T17:00:00.000Z")).toBe("Thứ Sáu, 01/01/2027");
+    expect(formatWeekdayDate("2028-02-29T05:00:00.000Z")).toBe("Thứ Ba, 29/02/2028");
+  });
+});
+
+describe("My tasks filter counts", () => {
+  const now = Date.parse("2026-12-10T05:00:00.000Z");
+  const past = "2026-12-01T05:00:00.000Z";
+  const future = "2026-12-20T05:00:00.000Z";
+
+  it("counts every filter chip from one task list", () => {
+    expect(taskFilterCounts([
+      { status: "todo", dueAt: future },
+      { status: "doing", dueAt: past },
+      { status: "todo", dueAt: null },
+      { status: "done", dueAt: past },
+    ], now)).toEqual({ all: 4, open: 3, late: 1, done: 1 });
+  });
+
+  it("does not count finished work as late even after its deadline", () => {
+    expect(taskFilterCounts([{ status: "done", dueAt: past }], now).late).toBe(0);
+  });
+
+  it("returns zeros for an empty list", () => {
+    expect(taskFilterCounts([], now)).toEqual({ all: 0, open: 0, late: 0, done: 0 });
+  });
+});
+
+describe("pull-to-refresh action", () => {
+  const contact = { id: "user-2", name: "Bình", email: "binh@example.test" } as ChatContact;
+  const setup = (overrides: Partial<PullSources> = {}) => {
+    const sources: PullSources = {
+      mainView: "calendar",
+      chatSection: "direct",
+      directContact: null,
+      reloadCalendar: vi.fn(async () => "calendar"),
+      reloadProjects: vi.fn(async () => "projects"),
+      chat: {
+        openDirectConversation: vi.fn(async () => undefined),
+        loadDirectConversations: vi.fn(async () => undefined),
+      },
+      runAction: vi.fn((action: () => Promise<unknown>) => { void action().catch(() => undefined); }),
+      ...overrides,
+    };
+    return sources;
+  };
+
+  it("reloads the calendar and project list with their own refresh", () => {
+    const sources = setup();
+    expect(pullRefreshAction(sources, () => null)).toBe(sources.reloadCalendar);
+    expect(pullRefreshAction({ ...sources, mainView: "projects" }, () => null)).toBe(sources.reloadProjects);
+  });
+
+  it("offers no pull refresh on screens without a refresh button", () => {
+    const sources = setup();
+    expect(pullRefreshAction({ ...sources, mainView: "account" }, () => null)).toBeNull();
+    expect(pullRefreshAction({ ...sources, mainView: "project" }, () => null)).toBeNull();
+  });
+
+  it("runs the reload a self-loading screen registered", async () => {
+    const registered = vi.fn(async () => "tasks");
+    const action = pullRefreshAction(setup({ mainView: "myTasks" }), () => registered);
+    await expect(action?.()).resolves.toBe("tasks");
+    expect(registered).toHaveBeenCalledOnce();
+  });
+
+  it("finishes quietly when the screen has not registered a reload yet", async () => {
+    const action = pullRefreshAction(setup({ mainView: "notifications" }), () => null);
+    await expect(action?.()).resolves.toBeUndefined();
+  });
+
+  it("reloads project channels on the project channel tab", () => {
+    const sources = setup({ mainView: "messages", chatSection: "projects" });
+    expect(pullRefreshAction(sources, () => null)).toBe(sources.reloadProjects);
+  });
+
+  it("reloads the conversation list through the app's error reporting", async () => {
+    const sources = setup({ mainView: "messages" });
+    await pullRefreshAction(sources, () => null)?.();
+    expect(sources.runAction).toHaveBeenCalledOnce();
+    expect(sources.chat.loadDirectConversations).toHaveBeenCalledOnce();
+    expect(sources.chat.openDirectConversation).not.toHaveBeenCalled();
+  });
+
+  it("reopens the open conversation instead of the list", async () => {
+    const sources = setup({ mainView: "messages", directContact: contact });
+    await pullRefreshAction(sources, () => null)?.();
+    expect(sources.chat.openDirectConversation).toHaveBeenCalledWith(contact);
+    expect(sources.chat.loadDirectConversations).not.toHaveBeenCalled();
+  });
+
+  it("stops the spinner even when the chat reload fails", async () => {
+    const sources = setup({
+      mainView: "messages",
+      chat: {
+        openDirectConversation: vi.fn(async () => undefined),
+        loadDirectConversations: vi.fn(async () => { throw new Error("offline"); }),
+      },
+    });
+    await expect(pullRefreshAction(sources, () => null)?.()).resolves.toBeUndefined();
+  });
+});

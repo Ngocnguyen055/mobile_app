@@ -13,6 +13,7 @@ import { styles } from "../styles/app.ts";
 import { colors, radius } from "../styles/theme.ts";
 import type { Task } from "../types/api.ts";
 import { formatViDateTime } from "../utils/calendar.ts";
+import { taskFilterCounts } from "../utils/myTasks.ts";
 
 const filters = [["all", "Tất cả"], ["open", "Đang mở"], ["late", "Quá hạn"], ["done", "Hoàn thành"]] as const;
 const searchKey = (value: string) =>
@@ -59,9 +60,8 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh }: {
   }, [load, onRegisterRefresh]);
 
   const keyword = searchKey(query);
-  const done = tasks?.filter((task) => task.status === "done").length ?? 0;
-  const late = tasks?.filter((task) => effectiveTaskStatus(task) === "overdue").length ?? 0;
-  const filterCounts = { all: tasks?.length ?? 0, open: (tasks?.length ?? 0) - done, late, done };
+  const filterCounts = taskFilterCounts(tasks ?? []);
+  const { done, late } = filterCounts;
   const matches = (tasks ?? []).filter((task) => {
     if (filter === "open" && task.status === "done") return false;
     if (filter === "done" && task.status !== "done") return false;
