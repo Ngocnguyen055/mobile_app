@@ -34,7 +34,7 @@ function Header({
           <Icon name="sunrise" size={19} color={colors.workspace} />
         </View>}
       <Text accessibilityRole="header" style={styles.headerTitle}>{title}</Text>
-      {onOpenAssistant && <IconButton icon="message-circle" label={t("Trợ lý DayMate", "DayMate Assistant")} onPress={onOpenAssistant} dark />}
+      {onOpenAssistant && <IconButton icon="robot" label={t("Trợ lý DayMate", "DayMate Assistant")} onPress={onOpenAssistant} dark />}
       {onOpenSettings && <IconButton icon="settings" label={uiCopy("Cài đặt thông báo")} onPress={onOpenSettings} dark />}
       {onOpenNotifications && <NotificationBell dark unread={hasUnreadNotifications} onPress={onOpenNotifications} />}
     </View>

@@ -24,6 +24,7 @@ export default function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => [
@@ -31,12 +32,12 @@ export default function Button({
         secondary && styles.secondaryButton,
         destructive && styles.destructiveButton,
         pressed && styles.pressed,
-        disabled && styles.disabled,
+        disabled && styles.disabledButton,
       ]}
     >
-      {icon && <Icon name={icon} size={16} color={destructive ? colors.dangerDark : secondary ? colors.primaryDark : colors.onWorkspace} />}
+      {icon && <Icon name={icon} size={16} color={disabled ? colors.textSoft : destructive ? colors.dangerDark : secondary ? colors.primaryDark : colors.onWorkspace} />}
       <Text
-        style={[styles.buttonText, secondary && styles.secondaryButtonText, destructive && styles.destructiveButtonText]}
+        style={[styles.buttonText, secondary && styles.secondaryButtonText, destructive && styles.destructiveButtonText, disabled && styles.disabledButtonText]}
       >
         {label}
       </Text>

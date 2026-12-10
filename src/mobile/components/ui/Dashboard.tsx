@@ -44,28 +44,35 @@ function ProgressTrack({ value, tone = "leaf", label }: { value: number; tone?: 
   </View>;
 }
 
-export function MetricCard({ label, value, icon, tone = "leaf", badge, progress, onPress, compact }: {
+export function MetricCard({ label, value, icon, tone = "leaf", badge, progress, onPress, compact, dense, selected }: {
   label: string; value: number | string; icon: IconName; tone?: Tone; badge?: string; progress?: number; onPress?: () => void; compact?: boolean;
+  /** Small stat tile for a single horizontal row. */ dense?: boolean;
+  /** Highlights the tile whose filter is currently applied. */ selected?: boolean;
 }) {
-  const content = <>
+  const content = dense ? <>
+    <View style={[s.icon, s.iconDense, { backgroundColor: tones[tone].paper }]}><Icon name={icon} size={15} color={tones[tone].ink} /></View>
+    <Text style={[s.number, s.numberDense]} adjustsFontSizeToFit numberOfLines={1}>{value}</Text>
+    <Text style={[s.label, s.labelDense]} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
+    {progress !== undefined && <ProgressTrack value={progress} tone={tone} label={label} />}
+  </> : <>
     <View style={s.metricHeader}>
       <View style={[s.icon, { backgroundColor: tones[tone].paper }]}><Icon name={icon} size={18} color={tones[tone].ink} /></View>
       {!!badge && <Text style={[s.badge, { color: tones[tone].ink, backgroundColor: tones[tone].paper }]}>{badge}</Text>}
-      {onPress && !badge && <Icon name="arrow-up-right" size={15} />}
     </View>
     <Text style={s.number} adjustsFontSizeToFit numberOfLines={1}>{value}</Text>
     <Text style={s.label}>{label}</Text>
     {progress !== undefined && <ProgressTrack value={progress} tone={tone} label={label} />}
   </>;
-  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${value}${badge ? `. ${badge}` : ""}`}
-    onPress={onPress} style={({ pressed }) => [s.metric, compact && s.metricCompact, pressed && s.pressed]}>{content}</Pressable> : <View style={[s.metric, compact && s.metricCompact]}>{content}</View>;
+  const frame = [s.metric, compact && s.metricCompact, dense && s.metricDense, selected && { borderColor: tones[tone].ink, borderWidth: 2 }];
+  return onPress ? <Pressable accessibilityRole="button" accessibilityState={{ selected: !!selected }} accessibilityLabel={`${label}, ${value}${badge ? `. ${badge}` : ""}`}
+    onPress={onPress} style={({ pressed }) => [...frame, pressed && s.pressed]}>{content}</Pressable> : <View style={frame}>{content}</View>;
 }
 
 export function BentoCard({ title, detail, icon, tone = "leaf", onPress }: { title: string; detail?: string; icon: IconName; tone?: Tone; onPress: () => void }) {
   return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.bento, pressed && s.pressed]}>
     <View style={s.metricHeader}>
       <View style={[s.icon, { backgroundColor: tones[tone].paper }]}><Icon name={icon} size={18} color={tones[tone].ink} /></View>
-      <Icon name="arrow-up-right" size={15} />
+      <Icon name="chevron-right" size={18} />
     </View>
     <Text style={s.bentoTitle}>{title}</Text>
     {!!detail && <Text style={s.label} numberOfLines={2}>{detail}</Text>}
@@ -101,12 +108,16 @@ const s = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   metric: { flex: 1, minHeight: 124, gap: 5, backgroundColor: colors.surface, borderRadius: radius.card, borderWidth: 1, borderColor: colors.border, padding: 12 },
   metricCompact: { minHeight: 100, padding: 8, gap: 2 },
+  metricDense: { minHeight: 0, paddingVertical: 10, paddingHorizontal: 6, gap: 3, alignItems: "center", borderRadius: radius.control + 2 },
+  iconDense: { width: 28, height: 28, borderRadius: 8 },
+  numberDense: { fontSize: 20, lineHeight: 24 },
+  labelDense: { fontSize: 12.5, lineHeight: 15, textAlign: "center" },
   metricHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 5 },
   icon: { width: 34, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 10 },
-  badge: { fontSize: 10, fontWeight: "700", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 3, flexShrink: 1 },
+  badge: { fontSize: 12, fontWeight: "700", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 3, flexShrink: 1 },
   number: { color: colors.text, fontWeight: "800", fontSize: 27, fontVariant: ["tabular-nums"] },
   label: { color: colors.textSoft, fontSize: 12, lineHeight: 16 },
-  track: { backgroundColor: colors.surfaceMuted, height: 5, borderRadius: 4, marginTop: 3, overflow: "hidden" },
+  track: { alignSelf: "stretch", backgroundColor: colors.surfaceMuted, height: 5, borderRadius: 4, marginTop: 3, overflow: "hidden" },
   fill: { height: "100%", borderRadius: 4 },
   bento: { flex: 1, minHeight: 112, padding: 12, gap: 6, backgroundColor: colors.surface, borderRadius: radius.card, borderWidth: 1, borderColor: colors.border },
   bentoTitle: { color: colors.text, fontSize: 14, fontWeight: "800" },
@@ -114,7 +125,7 @@ const s = StyleSheet.create({
   table: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, overflow: "hidden" },
   tableRow: { flexDirection: "row", alignItems: "center", minHeight: 48, borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth },
   tableHeader: { backgroundColor: colors.surfaceMuted, minHeight: 38 },
-  tableHeaderText: { color: colors.textSoft, fontSize: 11, fontWeight: "800" },
+  tableHeaderText: { color: colors.textSoft, fontSize: 12, fontWeight: "800" },
   cell: { flexGrow: 1, paddingHorizontal: 10, paddingVertical: 8, justifyContent: "center" },
   cellText: { color: colors.textSoft, fontSize: 12 },
   mainCell: { color: colors.text, fontWeight: "700" },

@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useLanguage } from "../../services/language.ts";
 import { styles } from "../../styles/app.ts";
-import { colors, tones } from "../../styles/theme.ts";
+import { colors } from "../../styles/theme.ts";
 import type { MainView } from "../../types/index.ts";
 import Icon from "./Icon.tsx";
 
@@ -27,7 +27,7 @@ function BottomNav({ currentView, onSelect, side = false }: BottomNavProps) {
   return (
     <View accessibilityRole="tablist" style={side ? styles.sideNav : styles.bottomNav}>
       {side && <View style={styles.sideNavBrand}><Icon name="calendar" color={colors.primaryDark} /><Text style={styles.sideNavName}>DayMate</Text></View>}
-      {navItems.map(([view, icon, label, englishLabel, tone]) => {
+      {navItems.map(([view, icon, label, englishLabel]) => {
         const active =
           currentView === view ||
           (view === "projects" && currentView === "project");
@@ -41,11 +41,11 @@ function BottomNav({ currentView, onSelect, side = false }: BottomNavProps) {
             style={({ pressed }) => [styles.navItem, side && styles.sideNavItem, side && active && styles.sideNavActive, pressed && styles.pressed]}
           >
             <View
-              style={[styles.navIconWrap, active && { backgroundColor: tones[tone].paper }]}
+              style={[styles.navIconWrap, active && { backgroundColor: colors.primarySoft }]}
             >
-              <Icon name={icon} size={19} color={active ? tones[tone].ink : colors.textSoft} />
+              <Icon name={icon} size={19} color={active ? colors.primary : colors.textSoft} />
             </View>
-            <Text style={[styles.navText, side && styles.sideNavText, active && styles.navActive, active && { color: tones[tone].ink }]}>
+            <Text style={[styles.navText, side && styles.sideNavText, active && styles.navActive, active && { color: colors.primary }]}>
               {t(label, englishLabel)}
             </Text>
           </Pressable>

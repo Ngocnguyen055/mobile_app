@@ -193,17 +193,17 @@ export default function ProjectWorkspace(props: Props) {
       {rail && <View style={s.sidebar}>{sidebar}</View>}
       <View style={s.main}>
         <View style={s.top}>
-          {!rail && <IconButton icon="menu" label={t("Mở danh sách dự án và kênh", "Open projects and channels")} onPress={() => onDrawerChange(true)} />}
-          <IconButton icon="arrow-left" label={t("Quay về màn dự án trước", "Back to previous project screen")} onPress={onBack} />
+          {!rail && <IconButton compact icon="menu" label={t("Mở danh sách dự án và kênh", "Open projects and channels")} onPress={() => onDrawerChange(true)} />}
+          <IconButton compact icon="arrow-left" label={t("Quay về màn dự án trước", "Back to previous project screen")} onPress={onBack} />
           <View style={s.identity}>
-            <Icon name={tab === "chat" && activeGroup ? "hash" : "folder"} size={23} color={colors.primaryDark} />
+            <Icon name={tab === "chat" && activeGroup ? "hash" : "folder"} size={18} color={colors.primaryDark} />
             <View style={s.flex}>
               <Text accessibilityRole="header" style={s.title} numberOfLines={1}>{tab === "chat" && activeGroup ? projectChannelLabel(activeGroup, language) : project.name}</Text>
               <Text numberOfLines={1} style={s.secondary}>{tab === "chat" && activeGroup ? project.name : localeRole}</Text>
             </View>
           </View>
-          <NotificationBell unread={unread} onPress={onInbox} />
-          <IconButton icon="sidebar" label={detailLabel} onPress={() => permanentDetails ? setDetailsOpen(!detailsOpen) : setMobileDetails(true)} />
+          <NotificationBell compact unread={unread} onPress={onInbox} />
+          <IconButton compact icon="sidebar" label={detailLabel} onPress={() => permanentDetails ? setDetailsOpen(!detailsOpen) : setMobileDetails(true)} />
         </View>
         <View accessibilityRole="tablist" style={s.tabs}>
           {mainTabs.map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: item === tab }}
@@ -234,14 +234,14 @@ const s = StyleSheet.create({
   frame: { flex: 1, flexDirection: "row", backgroundColor: colors.surface },
   flex: { flex: 1, minWidth: 0 },
   main: { flex: 1, minWidth: 0 },
-  sidebar: { width: 236, borderRightWidth: 1, borderColor: colors.border, backgroundColor: "#F3F7F4" },
+  sidebar: { width: 236, borderRightWidth: 1, borderColor: colors.border, backgroundColor: "#F8FAFC" },
   sidebarInner: { flex: 1, minWidth: 0, gap: 7, paddingHorizontal: 10 },
   brand: { flexDirection: "row", alignItems: "center", gap: 9, minHeight: 64, paddingHorizontal: 4 },
   brandMark: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   brandName: { fontSize: 16, color: colors.text, fontWeight: "800" },
   search: { height: 42, borderRadius: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, color: colors.text, paddingHorizontal: 10 },
   railContent: { paddingBottom: 12, gap: 2 },
-  railRow: { minHeight: 42, paddingHorizontal: 8, borderRadius: 8, flexDirection: "row", alignItems: "center", gap: 8 },
+  railRow: { minHeight: 42, paddingHorizontal: 8, borderRadius: 8, backgroundColor: "transparent", flexDirection: "row", alignItems: "center", gap: 8 },
   nested: { marginLeft: 6 },
   selected: { backgroundColor: colors.primarySoft },
   pressed: { opacity: 0.65 },
@@ -251,21 +251,21 @@ const s = StyleSheet.create({
   section: { color: colors.textSoft, fontSize: 12, fontWeight: "700", marginTop: 12, marginBottom: 4, marginHorizontal: 6 },
   profile: { flexDirection: "row", gap: 10, alignItems: "center", minHeight: 55, borderTopWidth: 1, borderColor: colors.border },
   avatar: { width: 29, height: 29, borderRadius: 15, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
-  top: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 9, borderBottomWidth: 1, borderColor: colors.border },
-  identity: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 7 },
+  top: { minHeight: 58, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, borderBottomWidth: 1, borderColor: colors.border },
+  identity: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 5, marginHorizontal: 4 },
   title: { color: colors.text, fontWeight: "800", fontSize: 17 },
   secondary: { color: colors.textSoft, fontSize: 12, lineHeight: 17 },
   tabs: { minHeight: 45, flexDirection: "row", borderBottomWidth: 1, borderColor: colors.border, paddingHorizontal: 7 },
   tab: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, borderBottomWidth: 2, borderColor: "transparent" },
   activeTab: { borderColor: colors.primary },
   tabText: { color: colors.textSoft, fontSize: 12, fontWeight: "700", flexShrink: 1 },
-  detailRail: { width: 250, borderLeftWidth: 1, borderColor: colors.border, backgroundColor: "#FAFCFA" },
+  detailRail: { width: 250, borderLeftWidth: 1, borderColor: colors.border, backgroundColor: "#FFFFFF" },
   details: { padding: 12, gap: 4 },
   panelTitle: { color: colors.text, fontWeight: "800", fontSize: 16, flex: 1 },
   person: { flexDirection: "row", gap: 8, alignItems: "center", padding: 5 },
   overlay: { flex: 1, flexDirection: "row", backgroundColor: colors.overlay },
   overlayRight: { flexDirection: "row-reverse" },
-  sheet: { width: "83%", maxWidth: 365, backgroundColor: "#F7FAF8", paddingBottom: 8 },
+  sheet: { width: "83%", maxWidth: 365, backgroundColor: "#F8FAFC", paddingBottom: 8 },
   sheetHeading: { paddingHorizontal: 12, borderBottomWidth: 1, borderColor: colors.border, flexDirection: "row", alignItems: "center" },
   scrim: { flex: 1 },
 });
