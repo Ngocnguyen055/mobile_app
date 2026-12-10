@@ -20,7 +20,11 @@ const searchKey = (value: string) =>
 const projectName = (task: Task) => typeof task.project === "string" ? "" : task.project.name;
 const deadline = (task: Task) => task.dueAt ? Date.parse(task.dueAt) : Number.MAX_SAFE_INTEGER;
 
-export default function MyTasksScreen({ onOpenTask }: { onOpenTask: (task: Task) => void }) {
+export default function MyTasksScreen({ onOpenTask, onRegisterRefresh }: {
+  onOpenTask: (task: Task) => void;
+  /** Lets the parent's pull-to-refresh reuse this screen's own reload. */
+  onRegisterRefresh?: (refresh: (() => Promise<unknown>) | null) => void;
+}) {
   const uiCopy = useUiCopy();
   const { width } = useWindowDimensions();
   const isLargeScreen = width >= 768;
@@ -49,6 +53,10 @@ export default function MyTasksScreen({ onOpenTask }: { onOpenTask: (task: Task)
     void load();
     return () => { request.current += 1; };
   }, [load]);
+  useEffect(() => {
+    onRegisterRefresh?.(load);
+    return () => onRegisterRefresh?.(null);
+  }, [load, onRegisterRefresh]);
 
   const keyword = searchKey(query);
   const done = tasks?.filter((task) => task.status === "done").length ?? 0;

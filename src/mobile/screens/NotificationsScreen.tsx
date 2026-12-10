@@ -103,6 +103,7 @@ export default function NotificationsScreen({
   invitationId,
   filter,
   onFilterChange,
+  onRegisterRefresh,
 }: {
   onOpen: (notification: InboxNotification) => Promise<unknown>;
   onError: (error: string) => void;
@@ -112,6 +113,8 @@ export default function NotificationsScreen({
   invitationId?: string;
   filter: NotificationFilter;
   onFilterChange: (filter: NotificationFilter) => void;
+  /** Lets the parent's pull-to-refresh reuse this screen's own reload. */
+  onRegisterRefresh?: (refresh: (() => Promise<unknown>) | null) => void;
 }) {
   const uiCopy = useUiCopy();
   const [hasPendingInvites, setHasPendingInvites] = useState(false);
@@ -170,6 +173,11 @@ export default function NotificationsScreen({
     }, 15_000);
     return () => { request.current++; clearInterval(timer); };
   }, []);
+  // Same action as the refresh button; re-registered each render so it sees current state.
+  useEffect(() => {
+    onRegisterRefresh?.(() => run(load));
+    return () => onRegisterRefresh?.(null);
+  });
   const unreadItems = items.filter((item) => !item.readAt);
   const visibleItems = filter === "unread" ? unreadItems : items;
   return (

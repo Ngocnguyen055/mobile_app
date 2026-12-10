@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { BackHandler, KeyboardAvoidingView, Linking, Platform, ScrollView, StatusBar, useWindowDimensions, View } from "react-native";
+import { BackHandler, KeyboardAvoidingView, Linking, Platform, RefreshControl, ScrollView, StatusBar, useWindowDimensions, View } from "react-native";
 import TaskDeleteModal from "../components/tasks/TaskDeleteModal.tsx";
 
 import CalendarPanel from "../components/calendar/CalendarPanel.tsx";
@@ -17,6 +17,7 @@ import ProjectWorkspace from "../components/ui/ProjectToolbar.tsx";
 import SegmentedControl from "../components/ui/SegmentedControl.tsx";
 import { useAccountNavigation } from "../hooks/useAccountNavigation.ts";
 import { useDayMateAssistant } from "../hooks/useDayMateAssistant.ts";
+import { usePullToRefresh } from "../hooks/usePullToRefresh.ts";
 import type { useCalendarEvents } from "../hooks/useCalendarEvents.ts";
 import type { useChat } from "../hooks/useChat.ts";
 import { useGoogleCalendar } from "../hooks/useGoogleCalendar.ts";
@@ -160,8 +161,9 @@ export default function AppRouter({
     if (inProject && !chatController.chatContactsReady)
       void chatController.loadDirectConversations().catch(() => {});
   }, [inProject, chatController.chatContactsReady]);
-  const refreshProjects = () => void projectsController.loadProjects().catch(() => undefined);
-  const refreshCalendar = () => void calendarController.loadCalendar().catch(() => undefined);
+  const refreshProjects = () => projectsController.loadProjects().catch(() => undefined);
+  const refreshCalendar = () => calendarController.loadCalendar().catch(() => undefined);
+  const pullToRefresh = usePullToRefresh({ mainView, chatSection, directContact, runAction, reloadCalendar: refreshCalendar, reloadProjects: refreshProjects, chat: chatController });
 
   const projectListScreen = (
     <ProjectListScreen
@@ -372,10 +374,11 @@ export default function AppRouter({
           persistentScrollbar={inProject && tab === "overview"}
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={handleContentSizeChange}
+          refreshControl={pullToRefresh.enabled ? <RefreshControl refreshing={pullToRefresh.refreshing} onRefresh={() => void pullToRefresh.onRefresh()} colors={[colors.primary]} tintColor={colors.primary} /> : undefined}
         >
           <ErrorBanner message={error} onDismiss={onClearError} />
           {mainView === "myTasks" && (
-            <MyTasksScreen onOpenTask={(task) => runAction(() => tasksController.openTaskFromCalendar(task))} />
+            <MyTasksScreen onOpenTask={(task) => runAction(() => tasksController.openTaskFromCalendar(task))} onRegisterRefresh={pullToRefresh.registerScreenRefresh} />
           )}
           {mainView === "calendar" && (
             <FeedNotice
@@ -413,7 +416,7 @@ export default function AppRouter({
               value={chatSection}
               onChange={(section) => {
                 setChatSection(section);
-                if (section === "projects") refreshProjects();
+                if (section === "projects") void refreshProjects();
               }}
             />
           )}
@@ -482,7 +485,7 @@ export default function AppRouter({
               onInvitationJoined={projectsController.loadProjects}
               invitationId={invitationId}
               filter={notificationFilter}
-              onFilterChange={setNotificationFilter}
+              onFilterChange={setNotificationFilter} onRegisterRefresh={pullToRefresh.registerScreenRefresh}
             />
           )}
         </ScrollView>
