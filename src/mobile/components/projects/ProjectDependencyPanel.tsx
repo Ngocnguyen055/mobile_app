@@ -80,8 +80,8 @@ export default function ProjectDependencyPanel({ projectId, canCaptureBaseline, 
 
 const s = StyleSheet.create({
   summary: { flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 10 },
-  summaryIcon: { backgroundColor: tones.plum.paper, padding: 11, borderRadius: 10, borderTopRightRadius: 3 },
-  heading: { color: colors.text, fontFamily: displayFont, fontSize: 23, fontWeight: "700" },
+  summaryIcon: { backgroundColor: tones.plum.paper, padding: 11, borderRadius: 12 },
+  heading: { color: colors.text, fontFamily: displayFont, fontSize: 23, fontWeight: "800", letterSpacing: -0.3 },
   flow: { padding: 11, borderWidth: 1, borderColor: colors.border, borderLeftWidth: 4, borderLeftColor: tones.plum.ink, borderRadius: 10, backgroundColor: colors.surface },
   waiting: { borderLeftColor: tones.ochre.ink },
   waitingText: { color: tones.ochre.ink, fontWeight: "700" },

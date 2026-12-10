@@ -68,9 +68,9 @@ export default function GroupComposer({
         accessibilityLabel={t("Gửi tin nhắn nhóm", "Send channel message")}
         disabled={!canSend}
         onPress={onSend}
-        style={({ pressed }) => [styles.chatSendButton, !canSend && styles.disabled, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.chatSendButton, !canSend && styles.disabledButton, pressed && styles.pressed]}
       >
-        <Icon name="send" color={colors.onWorkspace} size={18} />
+        <Icon name="send" color={canSend ? colors.onWorkspace : colors.textSoft} size={18} />
       </Pressable>
       </View>
     </View>

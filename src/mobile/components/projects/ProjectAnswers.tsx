@@ -204,7 +204,7 @@ const chat = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   header: { minHeight: 55, paddingHorizontal: 15, gap: 10, flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
   headerTitle: { flex: 1 },
-  avatar: { width: 34, height: 34, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: colors.primarySoft },
+  avatar: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: colors.primarySoft },
   thread: { flex: 1 },
   messages: { width: "100%", maxWidth: 780, alignSelf: "center", gap: 15, padding: 14 },
   suggestions: { gap: 8 },

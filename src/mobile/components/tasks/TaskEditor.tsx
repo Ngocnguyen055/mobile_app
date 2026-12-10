@@ -291,7 +291,7 @@ function TaskEditor({
                       editable={!saving}
                       onChangeText={setSearch}
                       placeholder={uiCopy("Tìm theo tên hoặc email...")}
-                      placeholderTextColor="#969DB0"
+                      placeholderTextColor="#94A3B8"
                       returnKeyType="search"
                       style={styles.assigneeSearchInput}
                       value={search}

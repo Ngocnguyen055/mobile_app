@@ -41,20 +41,16 @@ export function ProjectStamp({ icon, tone, compact }: {
 const s = StyleSheet.create({
   cover: {
     backgroundColor: colors.workspace,
-    borderRadius: 14,
-    borderTopRightRadius: 5,
+    borderRadius: 18,
     overflow: "hidden",
   },
   stampBacking: {
-    width: 43,
-    height: 47,
-    borderRadius: 8,
-    backgroundColor: colors.border,
-    paddingBottom: 3,
-    paddingRight: 3,
-    transform: [{ rotate: "-5deg" }],
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: "transparent",
   },
-  compact: { width: 34, height: 37 },
-  stampFace: { flex: 1, borderRadius: 6, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  fold: { position: "absolute", right: 0, top: 0, borderTopWidth: 8, borderLeftWidth: 8, borderLeftColor: "transparent", opacity: 0.45 },
+  compact: { width: 36, height: 36, borderRadius: 10 },
+  stampFace: { flex: 1, borderRadius: 12, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  fold: { display: "none" },
 });

@@ -69,9 +69,9 @@ function DirectComposer({
         accessibilityLabel={uiCopy("Gửi tin nhắn riêng")}
         disabled={!canSend}
         onPress={onSend}
-        style={({ pressed }) => [styles.chatSendButton, !canSend && styles.disabled, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.chatSendButton, !canSend && styles.disabledButton, pressed && styles.pressed]}
       >
-        {sending ? <ActivityIndicator color={colors.onWorkspace} /> : <Icon name="send" color={colors.onWorkspace} size={18} />}
+        {sending ? <ActivityIndicator color={canSend ? colors.onWorkspace : colors.textSoft} /> : <Icon name="send" color={canSend ? colors.onWorkspace : colors.textSoft} size={18} />}
       </Pressable>
     </View>
   );

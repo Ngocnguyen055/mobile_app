@@ -93,7 +93,7 @@ export default function ProjectScheduleHistory({ projectId }: { projectId: strin
 
 const s = StyleSheet.create({
   header: { flexDirection: "row", gap: 10, alignItems: "center", padding: 12 },
-  heading: { color: colors.text, fontFamily: displayFont, fontSize: 22, fontWeight: "700" },
+  heading: { color: colors.text, fontFamily: displayFont, fontSize: 22, fontWeight: "800", letterSpacing: -0.3 },
   card: { padding: 12, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, gap: 6 },
   row: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 },
   detail: { borderTopColor: colors.border, borderTopWidth: 1, paddingTop: 6, gap: 3 },

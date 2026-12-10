@@ -93,7 +93,7 @@ export default function ChannelThread({ thread, readOnly, onClose }: {
         placeholder={t("Trả lời trong luồng…", "Reply in thread…")} placeholderTextColor={colors.textSoft} maxLength={3000} multiline />
       <Pressable accessibilityRole="button" accessibilityLabel={t("Gửi phản hồi", "Send reply")} style={s.send}
         disabled={busy || !body.trim()} onPress={() => void send()}>
-        <Icon name="send" size={18} color={colors.primaryDark} />
+        <Icon name="send" size={18} color={busy || !body.trim() ? colors.textSoft : colors.primaryDark} />
       </Pressable>
     </View>}
   </View>;
@@ -108,7 +108,7 @@ const s = StyleSheet.create({
   parent: { borderRadius: 9, backgroundColor: colors.primarySoft, padding: 9, gap: 5 },
   name: { color: colors.text, fontWeight: "800", fontSize: 13 },
   body: { color: colors.text, fontSize: 13, lineHeight: 19 },
-  meta: { color: colors.textSoft, fontWeight: "500", fontSize: 11 },
+  meta: { color: colors.textSoft, fontWeight: "500", fontSize: 12 },
   reply: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   avatar: { width: 27, height: 27, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceMuted },
   replyBody: { flex: 1, gap: 3 },

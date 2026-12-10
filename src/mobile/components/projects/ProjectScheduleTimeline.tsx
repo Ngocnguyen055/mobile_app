@@ -147,7 +147,7 @@ export default function ProjectScheduleTimeline({ projectId, canCaptureBaseline,
 
 const s = StyleSheet.create({
   header: { backgroundColor: colors.surface, borderRadius: 13, borderWidth: 1, borderColor: colors.border, padding: 13, gap: 8 },
-  heading: { color: colors.text, fontFamily: displayFont, fontSize: 23, fontWeight: "700" },
+  heading: { color: colors.text, fontFamily: displayFont, fontSize: 23, fontWeight: "800", letterSpacing: -0.3 },
   legend: { flexDirection: "row", alignItems: "center", gap: 7 },
   filter: { alignSelf: "flex-start", marginTop: 3 },
   marker: { backgroundColor: colors.danger, width: 9, height: 9, borderRadius: 5 },

@@ -194,7 +194,7 @@ const s = StyleSheet.create({
   oldDate: { color: colors.textSoft, fontSize: 13 },
   newDate: { color: colors.primaryDark, fontSize: 13, fontWeight: "700" },
   rowTitle: { flexDirection: "row", alignItems: "center", gap: 7 },
-  status: { color: tones.leaf.ink, backgroundColor: tones.leaf.paper, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, fontSize: 11, fontWeight: "700" },
+  status: { color: tones.leaf.ink, backgroundColor: tones.leaf.paper, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, fontSize: 12, fontWeight: "700" },
   incoming: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 },
   issue: { padding: 12, borderRadius: 11, backgroundColor: colors.dangerSoft, gap: 5 },
   issueTitle: { color: colors.dangerDark, flexShrink: 1, fontWeight: "700" },
