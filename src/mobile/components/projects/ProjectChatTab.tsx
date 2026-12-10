@@ -17,6 +17,7 @@ import IconButton from "../ui/IconButton.tsx";
 import GroupInfoModal from "../chat/GroupInfoModal.tsx";
 import ProjectCallButton from "../chat/ProjectCallButton.tsx";
 import { ProjectStamp } from "./ProjectCover.tsx";
+import { errorMessage } from "../../utils/errors.ts";
 
 type Props = {
   projectId: string;
@@ -141,14 +142,14 @@ function ProjectChatTab({
       setGroupName("");
       resetPanel();
     } catch (cause) {
-      setCreateError(cause instanceof Error ? cause.message : uiCopy("Chưa tạo được kênh."));
+      setCreateError(errorMessage(cause, uiCopy("Chưa tạo được kênh.")));
     } finally {
       setSavingChannel(false);
     }
   };
   const changePin = (message: Pick<ChatMessage, "messageId" | "senderId">, value: boolean) => {
     void pins.change(message, value).catch((cause) =>
-      Alert.alert(uiCopy("Tin nhắn ghim"), cause instanceof Error ? cause.message : uiCopy("Chưa cập nhật được tin ghim.")),
+      Alert.alert(uiCopy("Tin nhắn ghim"), errorMessage(cause, uiCopy("Chưa cập nhật được tin ghim."))),
     );
   };
   const menuPinned = !!messageMenu && pinnedKeys.has(messageKey(messageMenu.message));

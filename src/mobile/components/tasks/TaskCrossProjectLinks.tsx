@@ -7,6 +7,7 @@ import { addCrossProjectLink, getCrossProjectLinks, removeCrossProjectLink, sear
 import { styles } from "../../styles/app.ts";
 import { colors } from "../../styles/theme.ts";
 import Button from "../ui/Button.tsx";
+import { errorMessage } from "../../utils/errors.ts";
 
 export default function TaskCrossProjectLinks({ projectId, taskId }: { projectId: string; taskId: string }) {
   const uiCopy = useUiCopy();
@@ -18,7 +19,7 @@ export default function TaskCrossProjectLinks({ projectId, taskId }: { projectId
   const [candidates, setCandidates] = useState<CrossProjectTask[] | null>(null);
   const [error, setError] = useState("");
   const pending = useRef(false);
-  const report = (cause: unknown) => setError(cause instanceof Error ? cause.message : uiCopy("Chưa tải được liên kết."));
+  const report = (cause: unknown) => setError(errorMessage(cause, uiCopy("Chưa tải được liên kết.")));
 
   useEffect(() => {
     if (!open) return;

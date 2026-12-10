@@ -7,6 +7,7 @@ import { useLanguage } from "../../services/language.ts";
 import { colors } from "../../styles/theme.ts";
 import Icon from "../ui/Icon.tsx";
 import IconButton from "../ui/IconButton.tsx";
+import { errorMessage } from "../../utils/errors.ts";
 
 export type OpenThread = { group: ChatGroup; message: ChatMessage; authorName: string };
 
@@ -35,7 +36,7 @@ export default function ChannelThread({ thread, readOnly, onClose }: {
       } catch (cause) {
         if (active) {
           setReady(false);
-          setError(cause instanceof Error ? cause.message : t("Chưa tải được luồng.", "Thread could not be loaded."));
+          setError(errorMessage(cause, t("Chưa tải được luồng.", "Thread could not be loaded.")));
         }
       }
     };
@@ -57,7 +58,7 @@ export default function ChannelThread({ thread, readOnly, onClose }: {
       attempt.current = null;
       requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true }));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("Chưa gửi được phản hồi.", "Reply could not be sent."));
+      setError(errorMessage(cause, t("Chưa gửi được phản hồi.", "Reply could not be sent.")));
     } finally {
       sending.current = false;
       setBusy(false);

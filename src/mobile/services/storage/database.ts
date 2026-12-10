@@ -1,5 +1,6 @@
 import * as SQLite from "expo-sqlite";
 import { CREATE_SCHEMA } from "./schema.ts";
+import { errorMessage } from "../../utils/errors.ts";
 
 type DatabaseRuntime = {
   connection?: Promise<SQLite.SQLiteDatabase>;
@@ -18,7 +19,7 @@ const LOCK_RETRY_DELAYS_MS = [80, 200, 500] as const;
 
 const isLockedError = (error: unknown) =>
   /database (?:is )?locked|SQLITE_(?:BUSY|LOCKED)/i.test(
-    error instanceof Error ? error.message : String(error),
+    errorMessage(error),
   );
 
 const wait = (delayMs: number) =>

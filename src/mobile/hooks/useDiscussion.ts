@@ -7,6 +7,7 @@ import {
 import { getDiscussionComments, saveDiscussion } from "../services/api.ts";
 import type { Discussion, DiscussionComment, Project } from "../types/api.ts";
 import { selectedAttachmentValidationError } from "../utils/attachments.ts";
+import { errorMessage } from "../utils/errors.ts";
 
 type Options = {
   project: Project;
@@ -36,7 +37,7 @@ export function useDiscussion({ project, onChanged, onError }: Options) {
       await action();
       if (reload) await onChanged();
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
+      const message = errorMessage(e);
       onError(message);
       if (editorVisible) setEditorError(message);
     } finally {

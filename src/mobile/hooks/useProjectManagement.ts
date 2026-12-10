@@ -11,6 +11,7 @@ import {
   removeProjectMember,
 } from "../services/api.ts";
 import type { Project, ProjectChildSummary, User } from "../types/api.ts";
+import { errorMessage } from "../utils/errors.ts";
 
 type AppointmentTarget = Pick<Project, "_id" | "name" | "version">;
 
@@ -98,7 +99,7 @@ export function useProjectManagement({
       await action();
       if (refresh) await onChanged();
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
+      const message = errorMessage(e);
       if (handleError) handleError(message);
       else onError(message);
     } finally {

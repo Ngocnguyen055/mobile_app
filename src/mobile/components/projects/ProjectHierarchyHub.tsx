@@ -25,6 +25,7 @@ import MemberDropdown from "../ui/MemberDropdown.tsx";
 import { CardGrid, MetricCard } from "../ui/Dashboard.tsx";
 import ProjectManagementPanel from "./ProjectManagementPanel.tsx";
 import { ProjectStamp } from "./ProjectCover.tsx";
+import { errorMessage } from "../../utils/errors.ts";
 
 type HubTab = "overview" | "children" | "members";
 type ChildFilter = "all" | "assigned";
@@ -150,7 +151,7 @@ export default function ProjectHierarchyHub({
       setManagerId("");
       await onChanged();
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : String(caught);
+      const message = errorMessage(caught);
       setCreateError(message);
       onError(message);
     } finally {

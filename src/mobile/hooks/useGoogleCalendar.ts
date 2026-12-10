@@ -9,6 +9,7 @@ import {
   startGoogleCalendarConnection,
   type GoogleCalendarStatus,
 } from "../services/api/googleCalendar.ts";
+import { errorMessage } from "../utils/errors.ts";
 
 const callbackUrl = /^studentplanner:\/\/calendar\/google(?:\?ticket=([A-Za-z0-9_-]{43}))?$/;
 const statusError = "Chưa tải được trạng thái Google Calendar.";
@@ -74,7 +75,7 @@ export function useGoogleCalendar({ userId, visible, calendarVisible, openAccoun
       const updated = await action();
       if (updated) setStatus(updated);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : uiCopy("Không thể kết nối Google Calendar."));
+      setError(errorMessage(cause, uiCopy("Không thể kết nối Google Calendar.")));
     } finally {
       setBusy(false);
       actionInProgress.current = false;

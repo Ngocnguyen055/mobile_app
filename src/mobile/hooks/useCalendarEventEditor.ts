@@ -9,6 +9,7 @@ import {
   parseViDateTime,
   toViDateTimeInput
 } from "../utils/calendar.ts";
+import { errorMessage } from "../utils/errors.ts";
 
 type Options = {
   selectedDay: Date;
@@ -155,7 +156,7 @@ export function useCalendarEventEditor({
       setSelectedDay(start);
       resetEditor();
     } catch (error) {
-      setEditorError(error instanceof Error ? error.message : String(error));
+      setEditorError(errorMessage(error));
     } finally {
       submitting.current = false;
       setSaving(false);

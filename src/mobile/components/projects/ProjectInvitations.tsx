@@ -6,6 +6,7 @@ import { styles } from "../../styles/app.ts";
 import { colors } from "../../styles/theme.ts";
 import Button from "../ui/Button.tsx";
 import Icon from "../ui/Icon.tsx";
+import { errorMessage } from "../../utils/errors.ts";
 
 export default function ProjectInvitations({ onJoined, onPendingChange, invitationId, initiallyExpanded = false }: {
   onPendingChange?: (pending: boolean) => void;
@@ -72,7 +73,7 @@ export default function ProjectInvitations({ onJoined, onPendingChange, invitati
       setFeedback(accept ? uiCopy("Bạn đã tham gia dự án.") : uiCopy("Đã từ chối lời mời."));
       if (accept) await onJoined(row.project.kind).catch(() => setError(uiCopy("Đã tham gia. Hãy làm mới danh sách dự án.")));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : uiCopy("Chưa xử lý được lời mời."));
+      setError(errorMessage(cause, uiCopy("Chưa xử lý được lời mời.")));
     } finally {
       pending.current = "";
       setBusy("");

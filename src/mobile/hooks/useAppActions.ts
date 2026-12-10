@@ -9,6 +9,7 @@ import type { useProjectWorkspace } from "./useProjectWorkspace.ts";
 import type { useProjects } from "./useProjects.ts";
 import type { useReminders } from "./useReminders.ts";
 import type { useTasks } from "./useTasks.ts";
+import { errorMessage } from "../utils/errors.ts";
 
 type Options = {
   projectsController: ReturnType<typeof useProjects>;
@@ -61,7 +62,7 @@ export function useAppActions({
         setMainView("projects");
         void projectsController.loadProjects().catch(() => undefined);
       }
-      setError(caught instanceof Error ? caught.message : String(caught));
+      setError(errorMessage(caught));
     }
   };
 

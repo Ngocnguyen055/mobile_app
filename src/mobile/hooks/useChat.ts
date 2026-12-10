@@ -12,6 +12,7 @@ import { useChatState } from "./chat/useChatState.ts";
 import { useChatSync } from "./chat/useChatSync.ts";
 import { useDirectChat } from "./chat/useDirectChat.ts";
 import { useProjectChat } from "./chat/useProjectChat.ts";
+import { errorMessage } from "../utils/errors.ts";
 export { chatGroupForProject } from "../domain/projectChat.ts";
 type UseChatOptions = {
   user: User | null;
@@ -96,7 +97,7 @@ export function useChat({ user, projectRef, onError, onPreviewFile }: UseChatOpt
           await Promise.all(rows.map((row) => local.put(row)));
           await sync.refreshChatViews();
         } catch (cause) {
-          onError(cause instanceof Error ? cause.message : uiCopy("Chưa thu hồi được tin nhắn."));
+          onError(errorMessage(cause, uiCopy("Chưa thu hồi được tin nhắn.")));
         }
       })(); },
     }],

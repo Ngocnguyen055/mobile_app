@@ -8,6 +8,7 @@ import { styles as management } from "../../styles/projectManagement.ts";
 import Icon from "../ui/Icon.tsx";
 import IconButton from "../ui/IconButton.tsx";
 import Button from "../ui/Button.tsx";
+import { errorMessage } from "../../utils/errors.ts";
 
 export default function ProjectTrash({ onRestored }: { onRestored: () => void }) {
   const uiCopy = useUiCopy();
@@ -20,7 +21,7 @@ export default function ProjectTrash({ onRestored }: { onRestored: () => void })
     setBusy(true);
     setError("");
     try { setRows(await listTrashedProjects()); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : uiCopy("Chưa tải được Thùng rác.")); }
+    catch (cause) { setError(errorMessage(cause, uiCopy("Chưa tải được Thùng rác."))); }
     finally { setBusy(false); }
   };
   const restore = async (row: TrashedProject) => {
@@ -31,7 +32,7 @@ export default function ProjectTrash({ onRestored }: { onRestored: () => void })
       setRows((items) => items.filter((item) => item._id !== row._id));
       onRestored();
     } catch (cause) {
-      Alert.alert(uiCopy("Khôi phục dự án"), cause instanceof Error ? cause.message : uiCopy("Chưa khôi phục được dự án."));
+      Alert.alert(uiCopy("Khôi phục dự án"), errorMessage(cause, uiCopy("Chưa khôi phục được dự án.")));
     } finally { setBusy(false); }
   };
   return <>

@@ -4,10 +4,9 @@ import { AppState } from "react-native";
 import { isUnread, markAllNotificationsRead, markNotificationRead } from "../domain/notifications.ts";
 import { getNotifications, readAllNotifications, readNotification } from "../services/api.ts";
 import type { InboxNotification } from "../types/api.ts";
+import { errorMessage } from "../utils/errors.ts";
 
 const POLL_INTERVAL_MS = 15_000;
-
-const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 /**
  * Notification inbox state: loads on open, polls every 15 seconds while the app

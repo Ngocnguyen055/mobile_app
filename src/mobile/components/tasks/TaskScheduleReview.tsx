@@ -14,6 +14,7 @@ import NativeDateTimeField from "../ui/NativeDateTimeField.tsx";
 import { CardGrid, CompactTable, MetricCard } from "../ui/Dashboard.tsx";
 import ScheduleImpactDiagram from "./ScheduleImpactDiagram.tsx";
 import ScheduleOverlapReview from "./ScheduleOverlapReview.tsx";
+import { errorMessage } from "../../utils/errors.ts";
 
 const dateLabel = (value?: string | null) => value ? formatViDateTime(value) : uiCopy("Chưa có mốc");
 export type ScheduleOverviewView = "diagram" | "table" | "moves" | "manual" | "issues";
@@ -46,7 +47,7 @@ function ManualScheduleEditor({ item, saving, onCancel, onVerify }: {
       setError("");
       onVerify({ taskId: item.taskId, startsAt: from, dueAt: to });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : uiCopy("Kiểm tra lại thời gian."));
+      setError(errorMessage(caught, uiCopy("Kiểm tra lại thời gian.")));
     }
   };
   return <View style={s.manual}>

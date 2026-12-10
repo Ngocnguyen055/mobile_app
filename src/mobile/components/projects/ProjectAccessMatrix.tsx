@@ -8,6 +8,7 @@ import { colors } from "../../styles/theme.ts";
 import type { MemberPermissions, Project, ProjectRole, User } from "../../types/api.ts";
 import Button from "../ui/Button.tsx";
 import Icon from "../ui/Icon.tsx";
+import { errorMessage } from "../../utils/errors.ts";
 
 const permissions = [
   ["inviteMembers", "Mời thành viên", "Invite members"],
@@ -79,7 +80,7 @@ export default function ProjectAccessMatrix({ project, members, onChanged, membe
       reset();
       await onChanged();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("Chưa lưu được quyền.", "Access changes could not be saved."));
+      setError(errorMessage(cause, t("Chưa lưu được quyền.", "Access changes could not be saved.")));
     } finally {
       setBusy(false);
     }

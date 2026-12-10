@@ -10,6 +10,7 @@ import Button from "../ui/Button.tsx";
 import EmptyState from "../ui/EmptyState.tsx";
 import IconButton from "../ui/IconButton.tsx";
 import TextField from "../ui/TextField.tsx";
+import { errorMessage } from "../../utils/errors.ts";
 
 export default function ProjectWorkloadPanel({ project, tasks, members, onSaveCapacity }: {
   project: Project;
@@ -37,7 +38,7 @@ export default function ProjectWorkloadPanel({ project, tasks, members, onSaveCa
       Keyboard.dismiss();
       setEditing(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : uiCopy("Chưa lưu được số giờ mỗi tuần."));
+      setError(errorMessage(cause, uiCopy("Chưa lưu được số giờ mỗi tuần.")));
     } finally {
       setSaving(false);
     }

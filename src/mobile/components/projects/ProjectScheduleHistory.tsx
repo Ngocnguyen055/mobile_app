@@ -10,6 +10,7 @@ import { formatViDateTime } from "../../utils/calendar.ts";
 import Button from "../ui/Button.tsx";
 import EmptyState from "../ui/EmptyState.tsx";
 import Icon from "../ui/Icon.tsx";
+import { errorMessage } from "../../utils/errors.ts";
 
 const dateLabel = (value?: string | null) => value ? formatViDateTime(value) : uiCopy("Chưa có mốc");
 const range = (value: ScheduleWindow) => `${dateLabel(value.startsAt)} → ${dateLabel(value.dueAt)}`;
@@ -31,7 +32,7 @@ export default function ProjectScheduleHistory({ projectId }: { projectId: strin
       setRows(page.items);
       setNext(page.next);
     }).catch((caught: unknown) => {
-      if (active) setError(caught instanceof Error ? caught.message : uiCopy("Chưa tải được lịch sử."));
+      if (active) setError(errorMessage(caught, uiCopy("Chưa tải được lịch sử.")));
     }).finally(() => { if (active) setWaiting(false); });
     return () => { active = false; };
   }, [projectId, requestId]);
@@ -45,7 +46,7 @@ export default function ProjectScheduleHistory({ projectId }: { projectId: strin
       setRows((current) => [...current, ...page.items]);
       setNext(page.next);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : uiCopy("Chưa tải được lịch sử."));
+      setError(errorMessage(caught, uiCopy("Chưa tải được lịch sử.")));
     } finally {
       setWaiting(false);
     }

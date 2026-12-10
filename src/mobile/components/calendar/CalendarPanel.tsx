@@ -61,6 +61,7 @@ import SegmentedControl from "../ui/SegmentedControl.tsx";
 import CalendarGrid from "./CalendarGrid.tsx";
 import EventEditorModal from "./EventEditorModal.tsx";
 import { calendarModeOptions } from "../../services/appPreferences.ts";
+import { errorMessage } from "../../utils/errors.ts";
 
 type Props = {
   tasks: Task[];
@@ -208,7 +209,7 @@ export default function CalendarPanel({
         style: "destructive",
         onPress: async () => {
           try { await onDeleteEvent(event); }
-          catch (error) { onError(error instanceof Error ? error.message : String(error)); }
+          catch (error) { onError(errorMessage(error)); }
         },
       },
     ]);

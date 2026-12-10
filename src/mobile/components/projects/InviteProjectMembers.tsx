@@ -6,6 +6,7 @@ import { styles } from "../../styles/app.ts";
 import { colors } from "../../styles/theme.ts";
 import type { Project, User } from "../../types/api.ts";
 import Icon from "../ui/Icon.tsx";
+import { errorMessage } from "../../utils/errors.ts";
 
 export default function InviteProjectMembers({ project }: { project: Project }) {
   const uiCopy = useUiCopy();
@@ -16,7 +17,7 @@ export default function InviteProjectMembers({ project }: { project: Project }) 
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
   const action = useRef(false);
-  const report = (cause: unknown) => setError(cause instanceof Error ? cause.message : uiCopy("Chưa xử lý được lời mời."));
+  const report = (cause: unknown) => setError(errorMessage(cause, uiCopy("Chưa xử lý được lời mời.")));
   const id = project._id;
   const refresh = useCallback(async () => setSent(await getProjectInvitations(id)), [id]);
 

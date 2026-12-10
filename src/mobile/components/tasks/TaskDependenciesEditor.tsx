@@ -11,6 +11,7 @@ import Button from "../ui/Button.tsx";
 import Icon from "../ui/Icon.tsx";
 import TextField from "../ui/TextField.tsx";
 import TaskStatusBadge from "./TaskStatusBadge.tsx";
+import { errorMessage } from "../../utils/errors.ts";
 
 type Props = {
   tasks: ReadonlyMap<string, Task>;
@@ -56,7 +57,7 @@ export default function TaskDependenciesEditor({ tasks, taskId, value, disabled,
         : [...value, draft]);
       setDraft(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : uiCopy("Kiểm tra lại thời gian chờ."));
+      setError(errorMessage(cause, uiCopy("Kiểm tra lại thời gian chờ.")));
     }
   };
 

@@ -21,6 +21,7 @@ import type { ChatContact, User } from "../../types/api.ts";
 import { selectedAttachmentValidationError } from "../../utils/attachments.ts";
 import type { useChatState } from "./useChatState.ts";
 import type { useChatSync } from "./useChatSync.ts";
+import { errorMessage } from "../../utils/errors.ts";
 type Options = {
   state: ReturnType<typeof useChatState>;
   sync: ReturnType<typeof useChatSync>;
@@ -66,7 +67,7 @@ export function useDirectChat({
     try {
       await fn();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      setError(errorMessage(caught));
     }
   };
 
@@ -133,7 +134,7 @@ export function useDirectChat({
         setBlockedUserIds([...serverBlocked]);
       } catch (caught) {
         setError(
-          uiCopy("Không đồng bộ được danh sách chặn; ứng dụng đang dùng dữ liệu trên máy: {0}", caught instanceof Error ? caught.message : String(caught)),
+          uiCopy("Không đồng bộ được danh sách chặn; ứng dụng đang dùng dữ liệu trên máy: {0}", errorMessage(caught)),
         );
         setBlockedUserIds(await local.listDirectBlocked());
       }

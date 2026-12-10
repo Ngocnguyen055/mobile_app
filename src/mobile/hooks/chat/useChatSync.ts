@@ -7,6 +7,7 @@ import { flushChatOutbox as flushOutbox, pullChatMessages } from "../../services
 import { MobileStore } from "../../services/local.ts";
 import type { User } from "../../types/api.ts";
 import type { useChatState } from "./useChatState.ts";
+import { errorMessage } from "../../utils/errors.ts";
 type Options = {
   state: ReturnType<typeof useChatState>;
   user: User | null
@@ -117,7 +118,7 @@ export function useChatSync({ state, user }: Options) {
         if (chatSyncTimer.current) clearInterval(chatSyncTimer.current);
         void syncPersistentChat().catch((caught) =>
           setLogs((current) => [
-            uiCopy("Đồng bộ chat tạm gián đoạn: {0}", caught instanceof Error ? caught.message : String(caught)),
+            uiCopy("Đồng bộ chat tạm gián đoạn: {0}", errorMessage(caught)),
             ...current,
           ].slice(0, 100)),
         );

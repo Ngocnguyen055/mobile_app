@@ -12,6 +12,7 @@ import { formatViDate, formatViDateTime } from "../../utils/calendar.ts";
 import EmptyState from "../ui/EmptyState.tsx";
 import Button from "../ui/Button.tsx";
 import Icon from "../ui/Icon.tsx";
+import { errorMessage } from "../../utils/errors.ts";
 
 const percent = (value: number): DimensionValue => `${Math.max(0, Math.min(100, value))}%`;
 const displayWindow = (startsAt?: string | null, dueAt?: string | null) =>
@@ -43,7 +44,7 @@ export default function ProjectScheduleTimeline({ projectId, canCaptureBaseline,
     try {
       setBaseline(await (capture ? captureScheduleBaseline(projectId) : getScheduleBaseline(projectId)));
     } catch (cause) {
-      setBaselineError(cause instanceof Error ? cause.message : uiCopy("Chưa tải được kế hoạch gốc."));
+      setBaselineError(errorMessage(cause, uiCopy("Chưa tải được kế hoạch gốc.")));
     } finally {
       setBaselineBusy(false);
     }
