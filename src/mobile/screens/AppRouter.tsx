@@ -264,10 +264,10 @@ export default function AppRouter({
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
       <ProjectWorkspace key={project._id} project={project} projects={projectsController.projects}
         userId={user._id} userName={user.name} tab={tab} drawerVisible={drawerVisible} unread={hasUnreadNotifications}
-        groups={chatController.groups} group={chatController.group} messages={chatController.messages} contacts={chatController.chatContacts}
+        groups={chatController.groups} group={chatController.group} messages={chatController.messages}
         tasks={tasksController.tasks} documents={workspaceController.documents} contentScroll={contentScroll}
         notice={<ErrorBanner message={error} onDismiss={onClearError} />}
-        onDrawerChange={onDrawerVisibleChange} onTab={(next) => next === "answers" ? assistant.onScope(project._id) : onSelectProjectTab(next)}
+        onDrawerChange={onDrawerVisibleChange} onTab={onSelectProjectTab}
         onProjects={onOpenProjectList} onBack={backFromProject} onInbox={openNotifications} onProfile={() => openAccountPage("settings")}
         onGlobalView={(view) => view === "projects" ? onOpenProjectList() : selectBottomTab(view)}
         onProject={(id) => runAction(() => onOpenProject(id))}
@@ -275,11 +275,10 @@ export default function AppRouter({
           onSelectProjectTab("chat");
           runAction(() => chatController.selectProjectGroup(channel));
         }}
-        onContact={(contact) => {
+        onOpenMessages={() => {
           setChatSection("direct");
           onSelectMainView("messages");
-          if (contact) runAction(() => chatController.openDirectConversation(contact));
-          else chatController.closeDirectConversation();
+          chatController.closeDirectConversation();
         }}
         onTask={(task) => runAction(() => tasksController.openTaskInList(task))}
         onFile={(file) => runAction(() => workspaceController.downloadDocument(file))}

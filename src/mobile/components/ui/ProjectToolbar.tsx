@@ -7,7 +7,7 @@ import { idOf } from "../../domain/projectPolicy.ts";
 import { useLanguage } from "../../services/language.ts";
 import { colors } from "../../styles/theme.ts";
 import { styles as appStyles } from "../../styles/app.ts";
-import type { ChatContact, DocumentRow, Project, Task } from "../../types/api.ts";
+import type { DocumentRow, Project, Task } from "../../types/api.ts";
 import { projectTabLabels, type MainView, type ProjectTab } from "../../types/index.ts";
 import ChannelThread, { type OpenThread } from "../chat/ChannelThread.tsx";
 import Icon, { type IconName } from "./Icon.tsx";
@@ -20,9 +20,11 @@ export const WorkspaceThreadContext = createContext<(thread: OpenThread) => void
 const navigation = {
   chat: ["message-square", "Chat"], tasks: ["check-square", "Tasks"], documents: ["folder", "Files"],
   overview: ["grid", "Overview"], children: ["git-branch", "Subprojects"], calendar: ["calendar", "Calendar"],
-  progress: ["bar-chart-2", "Progress"], discussion: ["message-circle", "Discussions"], answers: ["message-circle", "DayMate Assistant"],
+  progress: ["bar-chart-2", "Progress"], discussion: ["message-circle", "Discussions"],
   resources: ["briefcase", "Resources"], members: ["users", "People & access"], management: ["settings", "Project settings"],
-} as const satisfies Record<ProjectTab, readonly [IconName, string]>;
+} as const satisfies Record<Exclude<ProjectTab, "answers">, readonly [IconName, string]>;
+
+type NavigationTab = keyof typeof navigation;
 
 type Props = {
   project: Project;
@@ -33,7 +35,6 @@ type Props = {
   groups: ChatGroup[];
   group: ChatGroup | null;
   messages: StoredMessage[];
-  contacts: ChatContact[];
   tasks: Task[];
   documents: DocumentRow[];
   drawerVisible: boolean;
@@ -42,7 +43,7 @@ type Props = {
   onTab: (tab: ProjectTab) => void;
   onProject: (id: string) => void;
   onGroup: (group: ChatGroup) => void;
-  onContact: (contact?: ChatContact) => void;
+  onOpenMessages: () => void;
   onProjects: () => void;
   onBack: () => void;
   onInbox: () => void;
@@ -84,8 +85,8 @@ function SideSheet({ visible, right, onClose, children, title }: {
 }
 
 export default function ProjectWorkspace(props: Props) {
-  const { project, projects, userId, userName, tab, group, groups, messages, contacts, tasks, documents, drawerVisible,
-    unread, onDrawerChange, onTab, onProject, onGroup, onContact, onProjects, onBack, onInbox, onProfile, onGlobalView, onTask, onFile, contentScroll, notice, children } = props;
+  const { project, projects, userId, userName, tab, group, groups, messages, tasks, documents, drawerVisible,
+    unread, onDrawerChange, onTab, onProject, onGroup, onOpenMessages, onProjects, onBack, onInbox, onProfile, onGlobalView, onTask, onFile, contentScroll, notice, children } = props;
   const { language, t } = useLanguage();
   const { width } = useWindowDimensions();
   const rail = width >= 800;
@@ -107,12 +108,13 @@ export default function ProjectWorkspace(props: Props) {
     unreadByChannel.set(row.message.groupId, (unreadByChannel.get(row.message.groupId) ?? 0) + 1);
   }
   const matches = (name: string) => name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-  const mainTabs: ProjectTab[] = ["chat", "tasks", "documents", "overview"];
-  const otherTabs: ProjectTab[] = [...(startsAtRoot ? ["children" as const] : ["progress" as const]), "calendar", "discussion", "members", "answers", "resources", "management"];
-  const tabLabel = (item: ProjectTab) => item === "chat" ? t("Trao đổi", "Chat")
+  const mainTabs: NavigationTab[] = ["chat", "tasks", "documents", "overview"];
+  const sidebarTabs: NavigationTab[] = [
+    "overview", "tasks", startsAtRoot ? "children" : "progress", "calendar", "discussion", "members", "resources", "management",
+  ];
+  const tabLabel = (item: NavigationTab) => item === "chat" ? t("Trao đổi", "Chat")
     : item === "tasks" && startsAtRoot ? t("Việc tổng", "Program tasks")
     : item === "members" ? t("Thành viên và quyền", "People & access")
-    : item === "answers" ? t("Trợ lý DayMate", "DayMate Assistant")
     : t(projectTabLabels[item], navigation[item][1]);
   const closeDrawer = () => onDrawerChange(false);
   const select = (item: ProjectTab) => { closeDrawer(); onTab(item); };
@@ -136,7 +138,6 @@ export default function ProjectWorkspace(props: Props) {
     <TextInput value={query} onChangeText={setQuery} placeholder={t("Tìm kênh hoặc dự án", "Find a channel or project")}
       placeholderTextColor={colors.textSoft} style={s.search} accessibilityLabel={t("Tìm trong thanh bên", "Search workspace sidebar")} />
     <ScrollView style={s.flex} contentContainerStyle={s.railContent} keyboardShouldPersistTaps="handled">
-      <RailRow icon="inbox" label={t("Thông báo", "Inbox")} badge={unread ? 1 : undefined} onPress={() => go(onInbox)} />
       {switching && <>
         <Text style={s.section}>{projectLabel}</Text>
         <RailRow icon="grid" label={t("Tất cả dự án", "All projects")} onPress={() => go(onProjects)} />
@@ -148,15 +149,17 @@ export default function ProjectWorkspace(props: Props) {
         icon={item.members.includes(userId) ? "hash" : "lock"} label={projectChannelLabel(item, language)} badge={unreadByChannel.get(item.id)}
         active={tab === "chat" && item.id === activeGroup?.id} onPress={() => go(() => onGroup(item))} />)}
       <Text style={s.section}>{projectLabel}</Text>
-      {otherTabs.map((item) => <RailRow key={item} icon={navigation[item][0]} label={tabLabel(item)} active={tab === item} onPress={() => select(item)} />)}
-      <Text style={s.section}>{t("Tin nhắn riêng", "Direct messages")}</Text>
-      {contacts.filter((contact) => matches(contact.name)).slice(0, 5).map((contact) => <RailRow key={contact.id}
-        icon="user" label={contact.name} onPress={() => go(() => onContact(contact))} />)}
-      <RailRow icon="message-circle" label={t("Mở tin nhắn", "Open messages")} onPress={() => go(() => onContact())} />
+      {sidebarTabs.map((item) => <RailRow key={item} icon={navigation[item][0]} label={tabLabel(item)} active={tab === item} onPress={() => select(item)} />)}
+      <View style={s.messagesLink}>
+        <RailRow icon="message-circle" label={t("Mở tin nhắn", "Open messages")} onPress={() => go(onOpenMessages)} />
+      </View>
     </ScrollView>
     <Pressable accessibilityRole="button" onPress={() => go(onProfile)} style={s.profile}>
       <View style={s.avatar}><Text style={s.selectedLabel}>{userName.trim().charAt(0).toUpperCase()}</Text></View>
-      <View style={s.flex}><Text numberOfLines={1} style={s.rowLabel}>{userName}</Text><Text style={s.secondary}>{t("Cài đặt cá nhân", "Account settings")}</Text></View>
+      <View style={s.profileText}>
+        <Text numberOfLines={1} style={s.profileName}>{userName}</Text>
+        <Text style={s.secondary}>{t("Cài đặt cá nhân", "Account settings")}</Text>
+      </View>
       <Icon name="settings" size={17} />
     </Pressable>
   </View>;
@@ -249,7 +252,10 @@ const s = StyleSheet.create({
   selectedLabel: { color: colors.primaryDark, fontWeight: "800" },
   badge: { minWidth: 20, textAlign: "center", color: colors.primaryDark, backgroundColor: colors.primarySoft, borderRadius: 10, paddingHorizontal: 4, fontWeight: "800" },
   section: { color: colors.textSoft, fontSize: 12, fontWeight: "700", marginTop: 12, marginBottom: 4, marginHorizontal: 6 },
-  profile: { flexDirection: "row", gap: 10, alignItems: "center", minHeight: 55, borderTopWidth: 1, borderColor: colors.border },
+  messagesLink: { marginTop: 8 },
+  profile: { flexDirection: "row", gap: 10, alignItems: "center", minHeight: 62, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.border },
+  profileText: { flex: 1, minWidth: 0, gap: 2 },
+  profileName: { color: colors.text, fontSize: 16, fontWeight: "700" },
   avatar: { width: 29, height: 29, borderRadius: 15, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   top: { minHeight: 58, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, borderBottomWidth: 1, borderColor: colors.border },
   identity: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 5, marginHorizontal: 4 },

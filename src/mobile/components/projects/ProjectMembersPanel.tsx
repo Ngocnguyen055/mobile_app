@@ -53,12 +53,12 @@ export default function ProjectMembersPanel({ project, currentUserId, controller
       <View style={s.memberCountBadge}><Text style={s.memberCountText}>{members.length}</Text></View>
     </View>
     {writable && project.parentProject && project.permissions.manageMembers &&
-      <ChildMemberPicker key={project._id} projectId={project._id} members={members}
+      <ChildMemberPicker key={`child-members-${project._id}`} projectId={project._id} members={members}
         rootMembers={controller.rootMembers} loaded={controller.root?._id === project.rootProject}
         busy={busy} run={controller.run} />}
-    {writable && !project.parentProject && invite && <InviteProjectMembers key={project._id} project={project} />}
+    {writable && !project.parentProject && invite && <InviteProjectMembers key={`invite-members-${project._id}`} project={project} />}
     {owner && writable
-      ? <ProjectAccessMatrix key={project._id} project={project} members={members} onChanged={onChanged} memberActions={memberActions} />
+      ? <ProjectAccessMatrix key={`access-matrix-${project._id}`} project={project} members={members} onChanged={onChanged} memberActions={memberActions} />
       : <View style={s.memberList}>
         {members.map((member) => (
           <View key={member._id} style={s.memberCard}>
