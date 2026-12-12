@@ -1,6 +1,6 @@
 import { useUiCopy } from "../../services/language.ts";
 import { useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { listTrashedProjects, restoreTrashedProject, type TrashedProject } from "../../services/api/projects.ts";
 import { styles } from "../../styles/app.ts";
@@ -9,9 +9,11 @@ import Icon from "../ui/Icon.tsx";
 import IconButton from "../ui/IconButton.tsx";
 import Button from "../ui/Button.tsx";
 import { errorMessage } from "../../utils/errors.ts";
+import { DialogModal, useDialog } from "../ui/DialogProvider.tsx";
 
 export default function ProjectTrash({ onRestored }: { onRestored: () => void }) {
   const uiCopy = useUiCopy();
+  const { show: showDialog } = useDialog();
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<TrashedProject[]>([]);
@@ -32,12 +34,12 @@ export default function ProjectTrash({ onRestored }: { onRestored: () => void })
       setRows((items) => items.filter((item) => item._id !== row._id));
       onRestored();
     } catch (cause) {
-      Alert.alert(uiCopy("Khôi phục dự án"), errorMessage(cause, uiCopy("Chưa khôi phục được dự án.")));
+      showDialog(uiCopy("Khôi phục dự án"), errorMessage(cause, uiCopy("Chưa khôi phục được dự án.")));
     } finally { setBusy(false); }
   };
   return <>
     <IconButton icon="trash-2" label={uiCopy("Thùng rác")} onPress={() => void open()} />
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => setVisible(false)}>
+    <DialogModal visible={visible} transparent animationType="slide" onRequestClose={() => setVisible(false)}>
       <View style={styles.modalOverlay}>
         <Pressable style={styles.modalDismissArea} onPress={() => setVisible(false)} accessibilityLabel={uiCopy("Đóng Thùng rác")} />
         <SafeAreaView edges={["bottom"]} style={styles.createProjectSheet} accessibilityViewIsModal>
@@ -62,6 +64,6 @@ export default function ProjectTrash({ onRestored }: { onRestored: () => void })
           </ScrollView>
         </SafeAreaView>
       </View>
-    </Modal>
+    </DialogModal>
   </>;
 }

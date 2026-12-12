@@ -1,6 +1,6 @@
-import { useUiCopy } from "../../services/language.ts";
+import { useLanguage, useUiCopy } from "../../services/language.ts";
 import { useRef, useState } from "react";
-import { taskWorkflowStatuses } from "../../../shared/taskDependencyProgress.ts";
+import { taskWorkflowStatuses, type TaskWorkflowStatus } from "../../../shared/taskDependencyProgress.ts";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { idOf, taskStatusLabels } from "../../domain/projectPolicy.ts";
 import { workStyles as w } from "../../styles/projectWork.ts";
@@ -26,6 +26,7 @@ type Props = {
   project: Project;
   members: User[];
   currentUserId: string;
+  filtered: boolean;
   onChangeStatus: (task: Task, status: Task["status"], note?: string) => void;
   onEditTask: (task: Task) => void;
   onOpenRelatedTask: (task: Task) => void;
@@ -33,16 +34,21 @@ type Props = {
 };
 
 export default function ProjectTaskBoard({
-  tasks, tasksById, project, members, currentUserId, onChangeStatus, onEditTask, onOpenRelatedTask, onDeleteTask,
+  tasks, tasksById, project, members, currentUserId, filtered, onChangeStatus, onEditTask, onOpenRelatedTask, onDeleteTask,
 }: Props) {
   const uiCopy = useUiCopy();
+  const { t } = useLanguage();
   const viewport = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = useState(0);
-  const [selected, setSelected] = useState(0);
+  const [selectedStatus, setSelectedStatus] = useState<TaskWorkflowStatus>();
   const scroll = useRef<ScrollView>(null);
   const width = measuredWidth || Math.max(1, viewport.width - 32);
+  const taskStatuses = new Set(tasks.map((task) => task.status));
   const statuses = taskWorkflowStatuses.filter((status) => project.reviewRequired ||
-    (status !== "review" && status !== "changes") || tasks.some((task) => task.status === status));
+    (status !== "review" && status !== "changes") || taskStatuses.has(status));
+  const firstMatch = filtered ? Math.max(0, statuses.findIndex((status) => taskStatuses.has(status))) : 0;
+  const selectedIndex = selectedStatus ? statuses.indexOf(selectedStatus) : -1;
+  const selected = selectedIndex < 0 ? firstMatch : selectedIndex;
   const wide = width >= statuses.length * 212;
   const columnWidth = wide ? (width - gap * (statuses.length - 1)) / statuses.length : Math.max(1, width - 18);
   const stride = columnWidth + gap;
@@ -58,7 +64,7 @@ export default function ProjectTaskBoard({
         <Text style={w.laneTitle}>{uiCopy(taskStatusLabels[status])}</Text>
         <Text style={w.columnCount}>{rows.length}</Text>
       </View>
-      {!rows.length && <Text style={w.laneEmpty}>{uiCopy("Chưa có công việc")}</Text>}
+      {!rows.length && <Text style={w.laneEmpty}>{t("Chưa có công việc trong cột này", "No tasks in this column")}</Text>}
       {rows.map((task) => (
         <TaskCard
           key={task._id}
@@ -92,7 +98,7 @@ export default function ProjectTaskBoard({
                 accessibilityState={{ selected: index === selected }}
                 accessibilityLabel={uiCopy("{0}, {1} công việc", uiCopy(taskStatusLabels[status]), rows.length)}
                 onPress={() => {
-                  setSelected(index);
+                  setSelectedStatus(status);
                   scroll.current?.scrollTo({ x: offsetFor(index), animated: true });
                 }}
                 style={[w.columnChip, index === selected && { borderColor: laneAppearance[status].tone.ink, backgroundColor: laneAppearance[status].tone.paper }]}
@@ -107,12 +113,14 @@ export default function ProjectTaskBoard({
             horizontal
             nestedScrollEnabled
             ref={scroll}
+            contentOffset={filtered ? { x: offsetFor(firstMatch), y: 0 } : undefined}
             contentContainerStyle={w.columns}
             style={w.horizontalBoard}
             snapToOffsets={statuses.map((_, index) => offsetFor(index))}
             decelerationRate="fast"
             onMomentumScrollEnd={({ nativeEvent }) => {
-              setSelected(Math.max(0, Math.min(statuses.length - 1, Math.round(nativeEvent.contentOffset.x / stride))));
+              const index = Math.max(0, Math.min(statuses.length - 1, Math.round(nativeEvent.contentOffset.x / stride)));
+              setSelectedStatus(statuses[index]);
             }}
           >
             {columns}

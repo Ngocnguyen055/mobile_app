@@ -24,7 +24,8 @@ export function describeProjectViewerAccess(access: ProjectAccess, userId: strin
   if (archived) return `${roleLine}\n\n${t("Dự án đang được lưu trữ và chỉ có thể xem.", "This project is archived and read-only.")}`;
 
   const labels = [
-    [permissions.manageProject, role === "MANAGER"
+    [permissions.manageProject && scope === "program", t("Quản lý cài đặt dự án tổng và công việc trong các dự án con", "Manage program settings and tasks in subprojects")],
+    [permissions.manageProject && scope !== "program", role === "MANAGER"
       ? t("Quản lý cài đặt, tạo công việc và phân công trong nhóm, trừ chủ dự án tổng", "Manage settings, create tasks, and assign them to team members other than the program owner")
       : t("Quản lý cài đặt, tạo và phân công công việc", "Manage project settings, create and assign tasks")],
     [permissions.inviteMembers && scope !== "subproject", t("Gửi lời mời vào dự án", "Send project invitations")],

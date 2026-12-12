@@ -1,7 +1,6 @@
 import { uiCopy, useLanguage, useUiCopy } from "../../services/language.ts";
 import { useMemo, useState } from "react";
 import {
-  Alert,
   Linking,
   Pressable,
   Text,
@@ -62,6 +61,7 @@ import CalendarGrid from "./CalendarGrid.tsx";
 import EventEditorModal from "./EventEditorModal.tsx";
 import { calendarModeOptions } from "../../services/appPreferences.ts";
 import { errorMessage } from "../../utils/errors.ts";
+import { useDialog } from "../ui/DialogProvider.tsx";
 
 type Props = {
   tasks: Task[];
@@ -141,12 +141,15 @@ export default function CalendarPanel({
   onError,
 }: Props) {
   const uiCopy = useUiCopy();
-  const { language } = useLanguage();
+  const { show: showDialog } = useDialog();
+  const { language, t } = useLanguage();
   const { width } = useWindowDimensions();
   const isLargeScreen = width >= 768;
   const fixedProjectId = project?._id;
   const [mode, setMode] = useState<CalendarMode>(initialMode);
   const [selectedDay, setSelectedDay] = useState(new Date());
+  const [dayAgendaExpanded, setDayAgendaExpanded] = useState(false);
+  const useDaySummary = !isLargeScreen && (mode === "month" || mode === "week");
 
   const taskEntries = useMemo(
     () =>
@@ -196,13 +199,16 @@ export default function CalendarPanel({
     canCreateEvent: permissions.canCreateEvent,
     initialEvent,
     defaultReminderOffsets,
-    onInitialEventHandled,
+    onInitialEventHandled: () => {
+      setDayAgendaExpanded(true);
+      onInitialEventHandled?.();
+    },
     onSaveEvent,
   });
   const { beginNew, beginEdit } = editor;
 
   const confirmDeleteEvent = (event: CalendarEvent) =>
-    Alert.alert(event.source === "google" ? uiCopy("Xóa sự kiện trên Google Calendar?") : uiCopy("Xóa sự kiện?"), event.title, [
+    showDialog(event.source === "google" ? uiCopy("Xóa sự kiện trên Google Calendar?") : uiCopy("Xóa sự kiện?"), event.title, [
       { text: uiCopy("Hủy"), style: "cancel" },
       {
         text: uiCopy("Xóa"),
@@ -228,13 +234,47 @@ export default function CalendarPanel({
         ? "Google Calendar" : projectNameOf(other.value.project, projects);
       return [`${interval} · ${other.value.title} (${scopeLabel})`];
     });
-    Alert.alert(uiCopy("Trùng giờ · {0}", title), [formatViDate(selectedDay), ...details].join("\n\n"));
+    showDialog(uiCopy("Trùng giờ · {0}", title), [formatViDate(selectedDay), ...details].join("\n\n"),
+      undefined, { tone: "warning", icon: "clock" });
   };
   const overlapBadge = (id: string, title: string) => overlappingIds.has(id) && (
     <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Xem lịch trùng với {0}", title)}
       onPress={() => showOverlapsFor(id, title)} hitSlop={6} style={styles.overlapBadge}>
       <Text style={styles.overlapText}>{uiCopy("! Trùng giờ")}</Text>
     </Pressable>
+  );
+
+  const selectedDate = formatWeekdayDate(selectedDay, language);
+  const isToday = sameDay(selectedDay, new Date());
+  const eventButton = !readOnly && canManageEvents && permissions.canCreateEvent && mode !== "year" && (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={fixedProjectId ? uiCopy("Thêm mục vào lịch dự án") : uiCopy("Thêm sự kiện")}
+      onPress={beginNew}
+      style={({ pressed }) => [
+        styles.addEventButton,
+        pressed && styles.addEventButtonPressed,
+      ]}
+    >
+      <Icon name="plus" color={colors.onWorkspace} size={17} />
+      <Text style={styles.addEventText}>{fixedProjectId ? uiCopy("Thêm mục") : uiCopy("Sự kiện")}</Text>
+    </Pressable>
+  );
+  const periodDetails = (
+    <View style={styles.periodDetails}>
+      <View style={styles.legend}>
+        <Text style={styles.legendTask}>{uiCopy("● Công việc")}</Text>
+        <Text style={styles.legendEvent}>{uiCopy("◆ Sự kiện")}</Text>
+        {visibleEvents.some((event) => event.kind === "project_deadline") && <Text style={styles.legendOverlap}>▲ Deadline</Text>}
+        {mode !== "year" && <>
+          <Text style={styles.legendOverdue}>{t("■ Việc quá hạn", "■ Overdue tasks")}</Text>
+          <Text style={styles.legendOverlap}>{uiCopy("! Trùng giờ")}</Text>
+        </>}
+      </View>
+      {showPeriodSummary && mode !== "year" && (
+        <Text style={styles.muted}>{periodTasks} {uiCopy("công việc ·")} {periodEvents} {uiCopy("mục lịch trong")} {mode === "week" ? uiCopy("tuần") : uiCopy("tháng")}</Text>
+      )}
+    </View>
   );
 
   return (
@@ -264,42 +304,41 @@ export default function CalendarPanel({
           setSelectedDay={setSelectedDay}
           setMode={setMode}
         />
-        <View style={styles.legend}>
-          <Text style={styles.legendTask}>{uiCopy("● Công việc")}</Text>
-          <Text style={styles.legendEvent}>{uiCopy("◆ Sự kiện")}</Text>
-          {visibleEvents.some((event) => event.kind === "project_deadline") && <Text style={styles.legendOverlap}>▲ Deadline</Text>}
-          {mode !== "year" && <Text style={styles.legendOverlap}>{uiCopy("! Trùng giờ")}</Text>}
-        </View>
-        {showPeriodSummary && mode !== "year" && (
-          <Text style={styles.muted}>{periodTasks} {uiCopy("công việc ·")} {periodEvents} {uiCopy("mục lịch trong")} {mode === "week" ? uiCopy("tuần") : uiCopy("tháng")}</Text>
+        {useDaySummary && (
+          <View style={styles.daySummary}>
+            <View style={styles.agendaHeader}>
+              <View style={styles.calendarTitleWrap}>
+                <Text accessibilityRole="header" style={styles.daySummaryTitle}>{isToday ? uiCopy("Hôm nay · {0}", selectedDate) : selectedDate}</Text>
+                <Text style={styles.muted}>
+                  {selectedTasks.length} {t("công việc", selectedTasks.length === 1 ? "task" : "tasks")}
+                  {" · "}{selectedEvents.length} {t("mục lịch", selectedEvents.length === 1 ? "calendar item" : "calendar items")}
+                </Text>
+              </View>
+              {eventButton}
+            </View>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: dayAgendaExpanded }}
+              onPress={() => setDayAgendaExpanded((expanded) => !expanded)}
+              style={({ pressed }) => [styles.dayAgendaToggle, pressed && styles.addEventButtonPressed]}>
+              <Text style={styles.dayAgendaToggleLabel}>{dayAgendaExpanded ? t("Thu gọn lịch ngày", "Hide daily agenda") : t("Xem lịch ngày này", "View this day’s agenda")}</Text>
+              <Icon name={dayAgendaExpanded ? "chevron-up" : "chevron-down"} size={17} color={colors.primaryDark} />
+            </Pressable>
+          </View>
         )}
+        {(!useDaySummary || !dayAgendaExpanded) && periodDetails}
       </View>
 
-      <View style={[styles.container, isLargeScreen && styles.agendaPane]}>
-      <View style={styles.agendaHeader}>
+      {(!useDaySummary || dayAgendaExpanded) && <View style={[styles.container, isLargeScreen && styles.agendaPane]}>
+      {!useDaySummary && <View style={styles.agendaHeader}>
         <View style={styles.calendarTitleWrap}>
           <Text accessibilityRole="header" style={styles.selectedTitle}>
-            {mode === "year" ? uiCopy("Tổng quan năm {0}", selectedYear) : sameDay(selectedDay, new Date()) ? uiCopy("Hôm nay") : formatWeekdayDate(selectedDay, language)}
+            {mode === "year" ? uiCopy("Tổng quan năm {0}", selectedYear) : isToday ? uiCopy("Hôm nay") : selectedDate}
           </Text>
-          {mode !== "year" && sameDay(selectedDay, new Date()) && (
-            <Text style={styles.muted}>{formatWeekdayDate(selectedDay, language)}</Text>
+          {mode !== "year" && isToday && (
+            <Text style={styles.muted}>{selectedDate}</Text>
           )}
         </View>
-        {!readOnly && canManageEvents && permissions.canCreateEvent && mode !== "year" && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={fixedProjectId ? uiCopy("Thêm mục vào lịch dự án") : uiCopy("Thêm sự kiện")}
-            onPress={beginNew}
-            style={({ pressed }) => [
-              styles.addEventButton,
-              pressed && styles.addEventButtonPressed,
-            ]}
-          >
-            <Icon name="plus" color={colors.onWorkspace} size={17} />
-            <Text style={styles.addEventText}>{fixedProjectId ? uiCopy("Thêm mục") : uiCopy("Sự kiện")}</Text>
-          </Pressable>
-        )}
-      </View>
+        {eventButton}
+      </View>}
 
       {onCreateTask && mode !== "year" && (
         <View style={styles.wrap}>
@@ -419,7 +458,8 @@ export default function CalendarPanel({
         );
       })}
 
-      </View>
+      </View>}
+      {useDaySummary && dayAgendaExpanded && periodDetails}
       <EventEditorModal editor={editor} selectedDay={selectedDay} />
     </View>
   );

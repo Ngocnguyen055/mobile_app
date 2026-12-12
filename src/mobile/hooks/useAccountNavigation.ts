@@ -8,13 +8,17 @@ import { getNotifications } from "../services/api/notifications.ts";
 import type { MainView } from "../types/index.ts";
 import type { DayMateGuideDestination } from "../../shared/projectAnswers.ts";
 
-export function useAccountNavigation(mainView: MainView, selectView: (view: MainView) => void) {
+export function useAccountNavigation(mainView: MainView, selectView: (view: MainView) => void, invitation: { id: string } | null) {
   const [accountPage, setAccountPage] = useState<AccountPage>("home");
   const [notificationFilter, setNotificationFilter] = useState<NotificationFilter>("all");
   const [hasUnreadNotifications, setHasUnreadNotifications] = useState(false);
   const [hasPendingInvitations, setHasPendingInvitations] = useState(false);
   const [remindersFromInbox, setRemindersFromInbox] = useState(false);
   const notificationOrigin = useRef<MainView>("calendar");
+
+  useEffect(() => {
+    if (invitation) setNotificationFilter("invitations");
+  }, [invitation]);
 
   useEffect(() => {
     if (mainView === "notifications") return;

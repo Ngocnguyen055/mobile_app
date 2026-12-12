@@ -2,10 +2,11 @@ import { createContext, useState, type ReactNode, type RefObject } from "react";
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { projectRoleLabels } from "../../../shared/memberPermissions.ts";
+import { isProjectGroup } from "../../../shared/projectHierarchy.ts";
 import { projectChannelLabel, type ChatGroup, type StoredMessage } from "../../domain/chat.ts";
 import { idOf } from "../../domain/projectPolicy.ts";
 import { useLanguage } from "../../services/language.ts";
-import { colors } from "../../styles/theme.ts";
+import { colors, spacing } from "../../styles/theme.ts";
 import { styles as appStyles } from "../../styles/app.ts";
 import type { DocumentRow, Project, Task } from "../../types/api.ts";
 import { projectTabLabels, type MainView, type ProjectTab } from "../../types/index.ts";
@@ -62,7 +63,7 @@ function RailRow({ icon, label, active, onPress, badge, nested }: {
   return <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress}
     style={({ pressed }) => [s.railRow, nested && s.nested, active && s.selected, pressed && s.pressed]}>
     <Icon name={icon} color={active ? colors.primaryDark : colors.textSoft} size={17} />
-    <Text numberOfLines={1} style={[s.rowLabel, active && s.selectedLabel]}>{label}</Text>
+    <Text style={[s.rowLabel, active && s.selectedLabel]}>{label}</Text>
     {!!badge && <Text style={s.badge}>{badge > 99 ? "99+" : badge}</Text>}
   </Pressable>;
 }
@@ -96,7 +97,7 @@ export default function ProjectWorkspace(props: Props) {
   const [mobileDetails, setMobileDetails] = useState(false);
   const [query, setQuery] = useState("");
   const [switching, setSwitching] = useState(false);
-  const startsAtRoot = project.kind === "hierarchical" && !project.parentProject;
+  const projectGroup = isProjectGroup(project);
   const activeGroup = group?.projectId === project._id ? group : null;
   const currentThread = tab === "chat" && thread?.group.id === activeGroup?.id ? thread : null;
   const channels = groups.filter((item) => item.projectId === project._id);
@@ -108,12 +109,13 @@ export default function ProjectWorkspace(props: Props) {
     unreadByChannel.set(row.message.groupId, (unreadByChannel.get(row.message.groupId) ?? 0) + 1);
   }
   const matches = (name: string) => name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-  const mainTabs: NavigationTab[] = ["chat", "tasks", "documents", "overview"];
+  const workTab = projectGroup ? "children" : "tasks";
+  const mainTabs: NavigationTab[] = ["overview", workTab, "chat", "documents"];
   const sidebarTabs: NavigationTab[] = [
-    "overview", "tasks", startsAtRoot ? "children" : "progress", "calendar", "discussion", "members", "resources", "management",
+    "overview", workTab, ...(projectGroup ? [] : ["progress" as const]), "calendar", "discussion", "members", "resources", "management",
   ];
   const tabLabel = (item: NavigationTab) => item === "chat" ? t("Trao đổi", "Chat")
-    : item === "tasks" && startsAtRoot ? t("Việc tổng", "Program tasks")
+    : item === "calendar" ? t("Lịch dự án", "Project calendar")
     : item === "members" ? t("Thành viên và quyền", "People & access")
     : t(projectTabLabels[item], navigation[item][1]);
   const closeDrawer = () => onDrawerChange(false);
@@ -209,7 +211,7 @@ export default function ProjectWorkspace(props: Props) {
           <IconButton compact icon="sidebar" label={detailLabel} onPress={() => permanentDetails ? setDetailsOpen(!detailsOpen) : setMobileDetails(true)} />
         </View>
         <View accessibilityRole="tablist" style={s.tabs}>
-          {mainTabs.map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: item === tab }}
+          {mainTabs.map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityLabel={tabLabel(item)} accessibilityState={{ selected: item === tab }}
             onPress={() => select(item)} style={[s.tab, tab === item && s.activeTab]}>
             <Icon name={navigation[item][0]} size={16} color={tab === item ? colors.primaryDark : colors.textSoft} />
             <Text numberOfLines={1} style={[s.tabText, tab === item && s.selectedLabel]}>{tabLabel(item)}</Text>
@@ -242,9 +244,9 @@ const s = StyleSheet.create({
   brand: { flexDirection: "row", alignItems: "center", gap: 9, minHeight: 64, paddingHorizontal: 4 },
   brandMark: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   brandName: { fontSize: 16, color: colors.text, fontWeight: "800" },
-  search: { height: 42, borderRadius: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, color: colors.text, paddingHorizontal: 10 },
+  search: { minHeight: spacing.control, borderRadius: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, color: colors.text, paddingHorizontal: 10, paddingVertical: 8 },
   railContent: { paddingBottom: 12, gap: 2 },
-  railRow: { minHeight: 42, paddingHorizontal: 8, borderRadius: 8, backgroundColor: "transparent", flexDirection: "row", alignItems: "center", gap: 8 },
+  railRow: { minHeight: spacing.control, paddingHorizontal: 8, paddingVertical: 8, borderRadius: 8, backgroundColor: "transparent", flexDirection: "row", alignItems: "center", gap: 8 },
   nested: { marginLeft: 6 },
   selected: { backgroundColor: colors.primarySoft },
   pressed: { opacity: 0.65 },

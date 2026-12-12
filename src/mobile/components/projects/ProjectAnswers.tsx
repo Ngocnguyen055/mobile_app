@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { projectAnswerHistoryLimit, projectAnswerMinLength, type ProjectAnswer, type ProjectAnswerSource } from "../../../shared/projectAnswers.ts";
 import { translateSystemCopy, useLanguage } from "../../services/language.ts";
 import { askDayMate } from "../../services/api/projects.ts";
@@ -9,6 +9,7 @@ import { colors } from "../../styles/theme.ts";
 import Button from "../ui/Button.tsx";
 import Icon from "../ui/Icon.tsx";
 import IconButton from "../ui/IconButton.tsx";
+import { useDialog } from "../ui/DialogProvider.tsx";
 
 export type ProjectAnswerTurn = { id: number; question: string; result?: ProjectAnswer; error?: string };
 export type UpdateProjectAnswers = (update: (turns: ProjectAnswerTurn[]) => ProjectAnswerTurn[]) => void;
@@ -69,6 +70,7 @@ export default function ProjectAnswers({ projectId, turns, onUpdate, onOpenSourc
   scopePicker?: ReactNode;
 }) {
   const { t, language } = useLanguage();
+  const { show: showDialog } = useDialog();
   const [composerKey, setComposerKey] = useState(0);
   const [sourceVisibility, setSourceVisibility] = useState<Record<number, boolean>>({});
   const inFlight = useRef(false);
@@ -101,7 +103,7 @@ export default function ProjectAnswers({ projectId, turns, onUpdate, onOpenSourc
   };
 
   const startNewChat = () => {
-    Alert.alert(t("Bắt đầu cuộc trò chuyện mới?", "Start a new chat?"),
+    showDialog(t("Bắt đầu cuộc trò chuyện mới?", "Start a new chat?"),
       t("Nội dung cuộc trò chuyện hiện tại sẽ được xóa khỏi màn hình này.", "This clears the current conversation from this screen."),
       [
         { text: t("Hủy", "Cancel"), style: "cancel" },

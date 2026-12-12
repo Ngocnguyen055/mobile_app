@@ -60,6 +60,7 @@ const remove = (path: string) =>
 beforeEach(async () => {
   scope.archived = false;
   scope.project.kind = "hierarchical";
+  scope.project.parentProject = null;
   scope.role = "EMPLOYEE";
   scope.permissions = access.permissionsForProject("hierarchical", true, "EMPLOYEE");
   vi.spyOn(mongoose.connection, "transaction").mockImplementation(
@@ -132,6 +133,56 @@ describe("personal calendar reads", () => {
       ],
     });
     expect(taskQuery.populate).toHaveBeenCalledWith("project", "name archived");
+  });
+});
+
+describe("assigned task sources", () => {
+  it("returns the project kind and parent name within the user's task scope", async () => {
+    const childId = "200000000000000000000002";
+    vi.mocked(access.accessibleProjectIds).mockResolvedValue([projectId, childId]);
+    const tasks = [
+      { title: "Standalone work", project: { _id: projectId, name: "Design", kind: "independent", archived: true } },
+      { title: "Child work", project: {
+        _id: childId, name: "Design", kind: "hierarchical",
+        parentProject: { _id: "200000000000000000000003", name: "Launch program" },
+      } },
+    ];
+    const taskQuery = {
+      populate: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue([...tasks, { title: "Missing project", project: null }]),
+    };
+    const find = vi.spyOn(Task, "find").mockReturnValue(taskQuery as never);
+
+    const response = await fetch(`${base}/my-tasks`, { headers: { Authorization: `Bearer ${token}` } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(tasks);
+    expect(find).toHaveBeenCalledWith({ assignee: userId, project: { $in: [projectId, childId] } });
+    expect(taskQuery.populate).toHaveBeenCalledWith({
+      path: "project",
+      select: "name archived kind parentProject",
+      populate: { path: "parentProject", select: "name" },
+    });
+  });
+});
+
+describe("task creation scope", () => {
+  it.each([
+    ["hierarchical", false, 403],
+    ["hierarchical", true, 201],
+    ["independent", false, 201],
+  ] as const)("creates tasks in %s (subproject: %s) with status %s", async (kind, isChild, status) => {
+    scope.project.kind = kind;
+    scope.project.parentProject = isChild ? new mongoose.Types.ObjectId() : null;
+    scope.role = kind === "hierarchical" ? "DIRECTOR" : "OWNER";
+    scope.permissions = access.permissionsForProject(kind, isChild, scope.role);
+    const task = new Task({ _id: recordId, project: projectId, title: "New task" });
+    const create = vi.spyOn(Task, "create").mockResolvedValue([task] as never);
+
+    const response = await post(`/projects/${projectId}/tasks`, { title: task.title });
+
+    expect(response.status).toBe(status);
+    expect(create).toHaveBeenCalledTimes(status === 201 ? 1 : 0);
   });
 });
 

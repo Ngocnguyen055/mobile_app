@@ -1,5 +1,5 @@
 import { useUiCopy } from "../../services/language.ts";
-import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { useDiscussion } from "../../hooks/useDiscussion.ts";
 import { styles as s } from "../../styles/discussion.ts";
@@ -7,6 +7,7 @@ import { colors } from "../../styles/theme.ts";
 import Icon from "../ui/Icon.tsx";
 import IconButton from "../ui/IconButton.tsx";
 import Button from "../ui/Button.tsx";
+import { DialogModal } from "../ui/DialogProvider.tsx";
 
 const isImage = (file: { name: string; mimeType?: string }) =>
   file.mimeType?.startsWith("image/") || /\.(?:jpe?g|png|webp|gif)$/i.test(file.name);
@@ -23,7 +24,7 @@ export default function PostEditorModal({ controller, projectName }: {
   const close = () => { if (!busy) reset(); };
 
   return (
-    <Modal animationType="slide" visible={editorVisible} onRequestClose={close}>
+    <DialogModal animationType="slide" visible={editorVisible} onRequestClose={close}>
       <SafeAreaView style={s.editorPage}>
         <KeyboardAvoidingView style={s.editorPage} behavior={Platform.OS === "ios" ? "padding" : "height"}>
           <View style={s.editorHeader}>
@@ -74,6 +75,6 @@ export default function PostEditorModal({ controller, projectName }: {
           </View>}
         </KeyboardAvoidingView>
       </SafeAreaView>
-    </Modal>
+    </DialogModal>
   );
 }

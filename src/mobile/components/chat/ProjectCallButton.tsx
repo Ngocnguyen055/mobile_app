@@ -1,12 +1,13 @@
 import { translateSystemCopy, useLanguage, useUiCopy } from "../../services/language.ts";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { ActivityIndicator, Alert, Keyboard, NativeModules, Platform, Pressable } from "react-native";
+import { ActivityIndicator, Keyboard, NativeModules, Platform, Pressable } from "react-native";
 import { requestChannelCall } from "../../services/api/chat.ts";
 import { ApiError } from "../../services/api/client.ts";
 import { groupStyles } from "../../styles/projectChat.ts";
 import { colors } from "../../styles/theme.ts";
 import Icon from "../ui/Icon.tsx";
 import type { ProjectCallRoomProps } from "./ProjectCallRoom.tsx";
+import { useDialog } from "../ui/DialogProvider.tsx";
 
 class CallAddressError extends Error {}
 
@@ -16,6 +17,7 @@ export default function ProjectCallButton({ channelId, channelName, composer }: 
   composer: ReactNode;
 }) {
   const uiCopy = useUiCopy();
+  const { show: showDialog } = useDialog();
   const { language } = useLanguage();
   const [joining, setJoining] = useState(false);
   const [retryError, setRetryError] = useState("");
@@ -43,7 +45,7 @@ export default function ProjectCallButton({ channelId, channelName, composer }: 
     Keyboard.dismiss();
     try {
       if (!NativeModules.LivekitReactNativeModule) {
-        Alert.alert(uiCopy("Cần bản Android có hỗ trợ gọi"), uiCopy("Hãy cài bản DayMate có hỗ trợ gọi, video và chia sẻ màn hình."));
+        showDialog(uiCopy("Cần bản Android có hỗ trợ gọi"), uiCopy("Hãy cài bản DayMate có hỗ trợ gọi, video và chia sẻ màn hình."));
         return;
       }
       const credentials = await requestChannelCall(channelId);
@@ -64,7 +66,7 @@ export default function ProjectCallButton({ channelId, channelName, composer }: 
           ? cause.message
           : uiCopy("DayMate chưa mở được phòng gọi. Kiểm tra kết nối với máy chủ DayMate rồi thử lại.");
       if (retry) setRetryError(message);
-      else Alert.alert(uiCopy("Chưa mở được phòng gọi"), message, [
+      else showDialog(uiCopy("Chưa mở được phòng gọi"), message, [
         { text: uiCopy("Về kênh"), style: "cancel" },
         { text: uiCopy("Thử lại"), onPress: () => void join() },
       ]);

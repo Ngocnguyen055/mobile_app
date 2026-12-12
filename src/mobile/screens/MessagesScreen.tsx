@@ -7,7 +7,6 @@ import { type ChatContact } from "../services/api.ts";
 import { formatViDate, formatViDateTime, formatViTime, sameDay } from "../utils/calendar.ts";
 import {
   directMessageStatusLabel,
-  directMessagesForContact,
   latestDirectMessagesByContact,
 } from "../domain/directChatPolicy.ts";
 import { styles } from "../styles/app.ts";
@@ -202,11 +201,6 @@ function MessagesScreen({
   }
 
   const contactBlocked = blockedUserIds.includes(selectedContact.id);
-  const visibleMessages = directMessagesForContact(
-    selectedMessages,
-    currentUserId,
-    selectedContact.id,
-  );
 
   return (
     <>
@@ -216,13 +210,13 @@ function MessagesScreen({
           </Text>
         </View>
       )}
-      {opening && !visibleMessages.length && (
+      {opening && !selectedMessages.length && (
         <Text style={styles.muted}>{uiCopy("Đang tải lịch sử trên thiết bị…")}</Text>
       )}
-      {!opening && !visibleMessages.length && (
+      {!opening && !selectedMessages.length && (
         <EmptyState icon="message-circle" title={uiCopy("Chưa có tin nhắn với ") + selectedContact.name} />
       )}
-      {visibleMessages.map((row) => {
+      {selectedMessages.map((row) => {
         const outgoing = row.message.senderId === currentUserId;
         const status = directMessageStatusLabel(row.status, outgoing);
         return (

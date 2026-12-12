@@ -1,6 +1,5 @@
 import { uiCopy } from "../../services/language.ts";
 import * as DocumentPicker from "expo-document-picker";
-import { Alert } from "react-native";
 import {
   type ChatAttachment,
   type ChatMessage
@@ -22,6 +21,7 @@ import { selectedAttachmentValidationError } from "../../utils/attachments.ts";
 import type { useChatState } from "./useChatState.ts";
 import type { useChatSync } from "./useChatSync.ts";
 import { errorMessage } from "../../utils/errors.ts";
+import { useDialog } from "../../components/ui/DialogProvider.tsx";
 type Options = {
   state: ReturnType<typeof useChatState>;
   sync: ReturnType<typeof useChatSync>;
@@ -34,6 +34,7 @@ export function useDirectChat({
   user,
   onError: setError,
 }: Options) {
+  const { show: showDialog } = useDialog();
   const {
     setMessages,
     setLogs,
@@ -311,7 +312,7 @@ export function useDirectChat({
 
   const confirmChangeDirectBlock = (contact: ChatContact) => {
     const blocked = blockedUserIds.includes(contact.id);
-    Alert.alert(
+    showDialog(
       blocked ? uiCopy("Bỏ chặn người dùng?") : uiCopy("Chặn người dùng?"),
       blocked
         ? uiCopy("Bạn sẽ có thể gửi và nhận tin nhắn với {0}.", contact.name)
@@ -349,7 +350,7 @@ export function useDirectChat({
   };
 
   const confirmDeleteDirectConversation = (contact: ChatContact) =>
-    Alert.alert(
+    showDialog(
       uiCopy("Xóa đoạn chat?"),
       uiCopy("Tin nhắn sẽ bị ẩn khỏi tài khoản và xóa khỏi thiết bị này. Thao tác không xóa lịch sử của người kia."),
       [
@@ -364,7 +365,7 @@ export function useDirectChat({
 
   const showDirectConversationActions = (contact: ChatContact) => {
     const blocked = blockedUserIds.includes(contact.id);
-    Alert.alert(contact.name, contact.email, [
+    showDialog(contact.name, contact.email, [
       {
         text: uiCopy("Xóa đoạn chat"),
         style: "destructive",
@@ -395,7 +396,7 @@ export function useDirectChat({
       result.assets,
     );
     if (validationError) {
-      Alert.alert(uiCopy("Không thể gửi tệp"), validationError);
+      showDialog(uiCopy("Không thể gửi tệp"), validationError);
       return;
     }
     setDirectUploading(true);

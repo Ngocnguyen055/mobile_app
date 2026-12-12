@@ -12,6 +12,7 @@ export const workStyles = StyleSheet.create({
   activeToolbarText: { color: colors.primaryDark, fontWeight: "800" },
   headingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   metric: { width: "48%", flexGrow: 1, minHeight: 77, justifyContent: "center", gap: 3, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.control + 2, padding: 14, ...cardShadow },
+  filterSummary: { flexGrow: 1, flexShrink: 1 },
   resourceField: { gap: 5 },
   resourceError: { color: colors.dangerDark, fontSize: 13 },
   actionRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },

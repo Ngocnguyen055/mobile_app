@@ -40,7 +40,7 @@ export function useProjectCoordinator({
     chatController.setProjectGroups(loaded.chatGroups);
     if (open) {
       tasksController.resetTaskWorkspace();
-      onSelectProjectTab(loaded.project.kind === "hierarchical" && !loaded.project.parentProject ? "overview" : "chat");
+      onSelectProjectTab("overview");
       onOpenProjectView();
     }
     return loaded;

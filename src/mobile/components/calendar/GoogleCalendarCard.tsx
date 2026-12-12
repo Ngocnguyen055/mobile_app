@@ -1,11 +1,12 @@
 import { translateSystemCopy, useLanguage, useUiCopy } from "../../services/language.ts";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { useGoogleCalendar } from "../../hooks/useGoogleCalendar.ts";
 import { styles } from "../../styles/app.ts";
 import { formatViDateTime } from "../../utils/calendar.ts";
 import { colors } from "../../styles/theme.ts";
 import Icon from "../ui/Icon.tsx";
 import Button from "../ui/Button.tsx";
+import { useDialog } from "../ui/DialogProvider.tsx";
 
 export default function GoogleCalendarCard({
   googleCalendar,
@@ -13,6 +14,7 @@ export default function GoogleCalendarCard({
   googleCalendar: ReturnType<typeof useGoogleCalendar>;
 }) {
   const uiCopy = useUiCopy();
+  const { show: showDialog } = useDialog();
   const { language } = useLanguage();
   const { status, busy, error, refresh, connect, sync, disconnect } = googleCalendar;
   const issue = error || status?.issue;
@@ -82,7 +84,7 @@ export default function GoogleCalendarCard({
           )}
           <Button
             label={uiCopy("Ngắt kết nối")}
-            onPress={() => Alert.alert(uiCopy("Ngắt kết nối Google Calendar?"), uiCopy("DayMate sẽ dừng đồng bộ. Những mục đã xuất vẫn có trên Google Calendar."), [
+            onPress={() => showDialog(uiCopy("Ngắt kết nối Google Calendar?"), uiCopy("DayMate sẽ dừng đồng bộ. Những mục đã xuất vẫn có trên Google Calendar."), [
               { text: uiCopy("Hủy"), style: "cancel" },
               { text: uiCopy("Ngắt kết nối"), style: "destructive", onPress: () => void disconnect() },
             ])}

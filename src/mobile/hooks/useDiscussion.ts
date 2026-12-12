@@ -1,13 +1,11 @@
 import { uiCopy } from "../services/language.ts";
 import * as DocumentPicker from "expo-document-picker";
 import { useState } from "react";
-import {
-  Alert
-} from "react-native";
 import { getDiscussionComments, saveDiscussion } from "../services/api.ts";
 import type { Discussion, DiscussionComment, Project } from "../types/api.ts";
 import { selectedAttachmentValidationError } from "../utils/attachments.ts";
 import { errorMessage } from "../utils/errors.ts";
+import { useDialog } from "../components/ui/DialogProvider.tsx";
 
 type Options = {
   project: Project;
@@ -15,6 +13,7 @@ type Options = {
   onError: (error: string) => void
 };
 export function useDiscussion({ project, onChanged, onError }: Options) {
+  const { show: showDialog } = useDialog();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [editing, setEditing] = useState<Discussion | null>(null);
@@ -83,7 +82,7 @@ export function useDiscussion({ project, onChanged, onError }: Options) {
       result.assets,
     );
     if (validationError) {
-      Alert.alert(uiCopy("Không thể đính kèm tệp"), validationError);
+      showDialog(uiCopy("Không thể đính kèm tệp"), validationError);
       return;
     }
     const next = [...files, ...result.assets];
@@ -99,7 +98,7 @@ export function useDiscussion({ project, onChanged, onError }: Options) {
     reset();
   };
   const confirmDelete = (title: string, action: () => Promise<unknown>) =>
-    Alert.alert(title, uiCopy("Thao tác này xóa nội dung khỏi dự án."), [
+    showDialog(title, uiCopy("Thao tác này xóa nội dung khỏi dự án."), [
       { text: uiCopy("Hủy") },
       { text: uiCopy("Xóa"), style: "destructive", onPress: () => void run(action) },
     ]);

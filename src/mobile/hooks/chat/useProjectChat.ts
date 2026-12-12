@@ -1,7 +1,6 @@
 import { uiCopy } from "../../services/language.ts";
 import * as DocumentPicker from "expo-document-picker";
 import { type MutableRefObject } from "react";
-import { Alert } from "react-native";
 import {
   type ChatAttachment,
   type ChatGroup,
@@ -21,6 +20,7 @@ import type { Project, User } from "../../types/api.ts";
 import { selectedAttachmentValidationError } from "../../utils/attachments.ts";
 import type { useChatState } from "./useChatState.ts";
 import type { useChatSync } from "./useChatSync.ts";
+import { useDialog } from "../../components/ui/DialogProvider.tsx";
 type Options = {
   state: ReturnType<typeof useChatState>;
   sync: ReturnType<typeof useChatSync>;
@@ -33,6 +33,7 @@ export function useProjectChat({
   user,
   projectRef,
 }: Options) {
+  const { show: showDialog } = useDialog();
   const {
     groups,
     messageBody,
@@ -238,7 +239,7 @@ export function useProjectChat({
       result.assets,
     );
     if (validationError) {
-      Alert.alert(uiCopy("Không thể gửi tệp"), validationError);
+      showDialog(uiCopy("Không thể gửi tệp"), validationError);
       return;
     }
     setGroupUploading(true);

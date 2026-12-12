@@ -21,6 +21,7 @@ import { useProjectCoordinator } from "./hooks/useProjectCoordinator.ts";
 import { useAppLifecycle } from "./hooks/useAppLifecycle.ts";
 import { useAppActions } from "./hooks/useAppActions.ts";
 import LoadingScreen from "./components/ui/LoadingScreen.tsx";
+import DialogProvider, { useDialog } from "./components/ui/DialogProvider.tsx";
 import { defaultAppPreferences, loadAppPreferences, saveAppPreference, type AppPreferences } from "./services/appPreferences.ts";
 
 Notifications.setNotificationHandler({
@@ -33,6 +34,11 @@ Notifications.setNotificationHandler({
 });
 
 export default function App() {
+  return <DialogProvider><DayMateApp /></DialogProvider>;
+}
+
+function DayMateApp() {
+  const { clear: clearDialogs } = useDialog();
   const [error, setError] = useState("");
   const [invitation, setInvitation] = useState<{ id: string } | null>(null);
   const [previewFile, setPreviewFile] = useState<PreviewFile | null>(null);
@@ -66,7 +72,7 @@ export default function App() {
   });
 
   const [drawerVisible, setDrawerVisible] = useState(false);
-  const [tab, setTab] = useState<ProjectTab>("tasks");
+  const [tab, setTab] = useState<ProjectTab>("overview");
 
   const projectsController = useProjects({
     onOpenProject: (projectId) => loadProject(projectId),
@@ -229,7 +235,7 @@ export default function App() {
       tab={tab}
       drawerVisible={drawerVisible}
       error={error}
-      invitationId={invitation?.id}
+      invitation={invitation}
       contentScroll={contentScroll}
       projectsController={projectsController}
       workspaceController={workspaceController}
@@ -249,6 +255,7 @@ export default function App() {
       onOpenCalendarEvent={openEventFromCalendar}
       onOpenNotification={openNotification}
       onLogout={async () => {
+        clearDialogs();
         setPreviewFile(null);
         setInvitation(null);
         await logout();

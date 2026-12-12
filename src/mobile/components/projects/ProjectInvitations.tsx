@@ -5,19 +5,22 @@ import { getIncomingInvitations, respondToProjectInvitation, type IncomingInvita
 import { styles } from "../../styles/app.ts";
 import { colors } from "../../styles/theme.ts";
 import Button from "../ui/Button.tsx";
+import EmptyState from "../ui/EmptyState.tsx";
 import Icon from "../ui/Icon.tsx";
 import { errorMessage } from "../../utils/errors.ts";
 
-export default function ProjectInvitations({ onJoined, onPendingChange, invitationId, initiallyExpanded = false }: {
-  onPendingChange?: (pending: boolean) => void;
+export default function ProjectInvitations({ onJoined, onCountChange, invitationId, tabActive, onRegisterRefresh }: {
+  onCountChange?: (count: number) => void;
   invitationId?: string;
-  initiallyExpanded?: boolean;
+  /** When omitted, show the expandable panel used in the project list. */
+  tabActive?: boolean;
+  onRegisterRefresh?: (refresh: (() => Promise<unknown>) | null) => void;
   onJoined: (kind: IncomingInvitation["project"]["kind"]) => Promise<unknown>;
 }) {
   const uiCopy = useUiCopy();
   const [rows, setRows] = useState<IncomingInvitation[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [expanded, setExpanded] = useState(initiallyExpanded);
+  const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -25,6 +28,7 @@ export default function ProjectInvitations({ onJoined, onPendingChange, invitati
   const sequence = useRef(0);
 
   const load = useCallback(async () => {
+    if (pending.current) return;
     const request = ++sequence.current;
     try {
       const invitations = await getIncomingInvitations();
@@ -41,23 +45,23 @@ export default function ProjectInvitations({ onJoined, onPendingChange, invitati
   useEffect(() => {
     void load();
     const timer = setInterval(() => {
-      if (!pending.current && AppState.currentState === "active") void load();
+      if (AppState.currentState === "active") void load();
     }, 15_000);
     return () => { sequence.current++; clearInterval(timer); };
-  }, [load]);
+  }, [invitationId, load, tabActive]);
 
   useEffect(() => {
-    onPendingChange?.(rows.length > 0);
-  }, [rows.length, onPendingChange]);
+    if (loaded) onCountChange?.(rows.length);
+  }, [loaded, rows.length, onCountChange]);
+
+  useEffect(() => {
+    if (!tabActive) return;
+    onRegisterRefresh?.(load);
+    return () => onRegisterRefresh?.(null);
+  }, [load, onRegisterRefresh, tabActive]);
 
   const linked = rows.find((row) => row._id === invitationId);
   const ordered = linked ? [linked, ...rows.filter((row) => row._id !== linked._id)] : rows;
-  useEffect(() => {
-    if (invitationId) {
-      setExpanded(true);
-      void load();
-    }
-  }, [invitationId, load]);
 
   const respond = async (row: IncomingInvitation, accept: boolean) => {
     if (pending.current) return;
@@ -80,24 +84,31 @@ export default function ProjectInvitations({ onJoined, onPendingChange, invitati
     }
   };
 
+  if (tabActive === false) return null;
+  const empty = !rows.length && !invitationId && !error && !feedback;
+  if (tabActive && loaded && empty) {
+    return <EmptyState icon="mail" title={uiCopy("Chưa có lời mời đang chờ.")} />;
+  }
   return (
     <View style={s.panel}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-        style={s.row}
-        onPress={() => { setExpanded(!expanded); if (!expanded) void load(); }}>
-        <Icon name="mail" size={18} color={colors.primaryDark} />
-        <Text style={[styles.strong, s.title]}>{uiCopy("Lời mời dự án")}</Text>
-        {!!rows.length && <Text style={s.count}>{rows.length}</Text>}
-        <Icon name={expanded ? "chevron-up" : "chevron-down"} size={17} />
-      </Pressable>
-      {expanded && (
-        <View style={s.body}>
+      {tabActive === undefined && (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+          style={s.row}
+          onPress={() => { setExpanded(!expanded); if (!expanded) void load(); }}>
+          <Icon name="mail" size={18} color={colors.primaryDark} />
+          <Text style={[styles.strong, s.title]}>{uiCopy("Lời mời dự án")}</Text>
+          {!!rows.length && <Text style={s.count}>{rows.length}</Text>}
+          <Icon name={expanded ? "chevron-up" : "chevron-down"} size={17} />
+        </Pressable>
+      )}
+      {(tabActive || expanded) && (
+        <View style={[s.body, tabActive && s.tabBody]}>
           {!!error && <Text style={styles.error}>{error}</Text>}
           {!!feedback && <Text style={styles.muted} accessibilityLiveRegion="polite">{feedback}</Text>}
           {loaded && !linked && !!invitationId && !feedback && <Text style={styles.muted}>{uiCopy("Liên kết đã hết hạn, đã được xử lý hoặc dành cho tài khoản khác.")}</Text>}
-          {!rows.length && !invitationId && !error && !feedback && <Text style={styles.muted}>{loaded ? uiCopy("Chưa có lời mời đang chờ.") : uiCopy("Đang tải lời mời…")}</Text>}
-          {ordered.map((row) => (
-            <View key={row._id} style={s.item}>
+          {empty && <Text style={styles.muted}>{loaded ? uiCopy("Chưa có lời mời đang chờ.") : uiCopy("Đang tải lời mời…")}</Text>}
+          {ordered.map((row, index) => (
+            <View key={row._id} style={[s.item, (!tabActive || index > 0) && s.itemDivider]}>
               <Text style={styles.strong}>{row.project.name}</Text>
               <Text style={styles.muted}>
                 {row.invitedBy?.name || uiCopy("Thành viên dự án")} {uiCopy("mời bạn ·")} {row.role === "manager" ? uiCopy("Người phụ trách") : row.project.parentProject ? uiCopy("Dự án con") : row.project.kind === "hierarchical" ? uiCopy("Dự án tổng") : uiCopy("Dự án")}
@@ -120,6 +131,8 @@ const s = StyleSheet.create({
   title: { flex: 1, fontSize: 14 },
   count: { color: colors.primaryDark, fontWeight: "800", borderRadius: 9, backgroundColor: colors.primarySoft, paddingHorizontal: 7, paddingVertical: 3 },
   body: { padding: 12, paddingTop: 0, gap: 9 },
-  item: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 9, gap: 5 },
+  tabBody: { paddingTop: 12 },
+  item: { gap: 5 },
+  itemDivider: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 9 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

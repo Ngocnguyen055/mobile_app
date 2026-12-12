@@ -13,9 +13,7 @@ import { colors } from "../styles/theme.ts";
 import type { InboxNotification } from "../types/api.ts";
 
 const notificationFilters = [["all", "Tất cả"], ["unread", "Chưa đọc"]] as const;
-export type NotificationFilter = (typeof notificationFilters)[number][0];
-
-/** Notification inbox: project invitations on top, then the notification list. */
+export type NotificationFilter = (typeof notificationFilters)[number][0] | "invitations";
 export default function NotificationsScreen({
   onOpen,
   onError,
@@ -42,14 +40,16 @@ export default function NotificationsScreen({
   const inbox = useNotificationInbox({ onOpen, onError, onUnreadChange });
   const { items, unreadItems, busy, loaded } = inbox;
 
-  const [hasPendingInvites, setHasPendingInvites] = useState(false);
-  const updatePendingInvitations = useCallback((pending: boolean) => {
-    setHasPendingInvites(pending);
-    onInvitationPendingChange(pending);
+  const showInvitations = filter === "invitations";
+  const [invitationCount, setInvitationCount] = useState(0);
+  const updateInvitationCount = useCallback((count: number) => {
+    setInvitationCount(count);
+    onInvitationPendingChange(count > 0);
   }, [onInvitationPendingChange]);
 
-  // Same action as the refresh button; re-registered each render so it sees current state.
+  // The invitations tab registers its own refresh.
   useEffect(() => {
+    if (showInvitations) return;
     onRegisterRefresh?.(inbox.refresh);
     return () => onRegisterRefresh?.(null);
   });
@@ -61,34 +61,49 @@ export default function NotificationsScreen({
 
   return (
     <>
-      <ProjectInvitations initiallyExpanded invitationId={invitationId} onJoined={onInvitationJoined} onPendingChange={updatePendingInvitations} />
-      <SegmentedControl label={uiCopy("Lọc thông báo")} options={notificationFilters} value={filter} onChange={onFilterChange} />
-      <View style={s.toolbar}>
-        <Text style={s.count} accessibilityLiveRegion="polite">{status}</Text>
-        {unreadItems.length > 0 && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={uiCopy("Đánh dấu tất cả đã đọc")}
-            accessibilityState={{ disabled: busy }}
-            disabled={busy}
-            onPress={() => void inbox.markAllRead()}
-            style={({ pressed }) => [s.markAction, (pressed || busy) && s.pressed]}
-          >
-            <Text style={s.markActionLabel}>{uiCopy("Đánh dấu đã đọc")}</Text>
-          </Pressable>
-        )}
-        <IconButton icon="refresh-cw" label={uiCopy("Làm mới thông báo")} onPress={() => void inbox.refresh()} busy={busy} />
-      </View>
+      <SegmentedControl
+        label={uiCopy("Lọc thông báo")}
+        options={[...notificationFilters, ["invitations", "Lời mời", invitationCount]]}
+        value={filter}
+        onChange={onFilterChange}
+      />
+      <ProjectInvitations
+        invitationId={invitationId}
+        tabActive={showInvitations}
+        onJoined={onInvitationJoined}
+        onCountChange={updateInvitationCount}
+        onRegisterRefresh={onRegisterRefresh}
+      />
+      {!showInvitations && (
+        <>
+          <View style={s.toolbar}>
+            <Text style={s.count} accessibilityLiveRegion="polite">{status}</Text>
+            {unreadItems.length > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={uiCopy("Đánh dấu tất cả đã đọc")}
+                accessibilityState={{ disabled: busy }}
+                disabled={busy}
+                onPress={() => void inbox.markAllRead()}
+                style={({ pressed }) => [s.markAction, (pressed || busy) && s.pressed]}
+              >
+                <Text style={s.markActionLabel}>{uiCopy("Đánh dấu đã đọc")}</Text>
+              </Pressable>
+            )}
+            <IconButton icon="refresh-cw" label={uiCopy("Làm mới thông báo")} onPress={() => void inbox.refresh()} busy={busy} />
+          </View>
 
-      {!loaded && busy && <ActivityIndicator accessibilityLabel={uiCopy("Đang tải thông báo")} color={colors.primary} />}
-      {loaded && !items.length && !hasPendingInvites && <EmptyState icon="bell" title={uiCopy("Chưa có thông báo")} />}
-      {!!items.length && !visibleItems.length && <EmptyState icon="check-circle" title={uiCopy("Bạn đã đọc hết thông báo")} />}
-      {!!visibleItems.length && (
-        <View style={s.list}>
-          {visibleItems.map((item, index) => (
-            <NotificationItem key={item._id} item={item} divided={index > 0} disabled={busy} onPress={() => void inbox.open(item)} />
-          ))}
-        </View>
+          {!loaded && busy && <ActivityIndicator accessibilityLabel={uiCopy("Đang tải thông báo")} color={colors.primary} />}
+          {loaded && !items.length && <EmptyState icon="bell" title={uiCopy("Chưa có thông báo")} />}
+          {!!items.length && !visibleItems.length && <EmptyState icon="check-circle" title={uiCopy("Bạn đã đọc hết thông báo")} />}
+          {!!visibleItems.length && (
+            <View style={s.list}>
+              {visibleItems.map((item, index) => (
+                <NotificationItem key={item._id} item={item} divided={index > 0} disabled={busy} onPress={() => void inbox.open(item)} />
+              ))}
+            </View>
+          )}
+        </>
       )}
     </>
   );

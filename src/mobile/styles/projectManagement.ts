@@ -164,23 +164,6 @@ export const styles = StyleSheet.create({
     paddingTop: 24,
     paddingBottom: 24,
   },
-  confirmationDialog: {
-    width: "100%",
-    maxWidth: 400,
-    maxHeight: "100%",
-    borderRadius: 22,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...cardShadow,
-  },
-  confirmationContent: { gap: 16, padding: 20 },
-  confirmationHeader: { gap: 5 },
-  confirmationTitle: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: colors.text,
-  },
   confirmationPeople: {
     flexDirection: "row",
     alignItems: "center",
@@ -196,19 +179,6 @@ export const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "700",
   },
-  confirmationActions: { flexDirection: "row", gap: 10 },
-  confirmationButton: {
-    flex: 1,
-    minHeight: 46,
-    marginVertical: 0,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  confirmationCancel: {
-    backgroundColor: colors.surfaceMuted,
-  },
-  confirmationCancelText: { color: colors.text },
-  confirmationDanger: { backgroundColor: colors.dangerDark },
   confirmationDeleteSubject: {
     borderRadius: 14,
     padding: 14,

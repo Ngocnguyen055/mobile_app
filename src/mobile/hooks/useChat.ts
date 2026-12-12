@@ -1,7 +1,6 @@
 import { uiCopy } from "../services/language.ts";
 import type { PreviewFile } from "../components/ui/AttachmentPreview.tsx";
 import { type MutableRefObject } from "react";
-import { Alert } from "react-native";
 import {
   type ChatAttachment
 } from "../domain/chat.ts";
@@ -13,6 +12,7 @@ import { useChatSync } from "./chat/useChatSync.ts";
 import { useDirectChat } from "./chat/useDirectChat.ts";
 import { useProjectChat } from "./chat/useProjectChat.ts";
 import { errorMessage } from "../utils/errors.ts";
+import { useDialog } from "../components/ui/DialogProvider.tsx";
 export { chatGroupForProject } from "../domain/projectChat.ts";
 type UseChatOptions = {
   user: User | null;
@@ -23,6 +23,7 @@ type UseChatOptions = {
 
 /** Compose chat flows while retaining the controller used by screens. */
 export function useChat({ user, projectRef, onError, onPreviewFile }: UseChatOptions) {
+  const { show: showDialog } = useDialog();
   const state = useChatState();
   const sync = useChatSync({ state, user });
   const direct = useDirectChat({ state, sync, user, onError });
@@ -85,11 +86,12 @@ export function useChat({ user, projectRef, onError, onPreviewFile }: UseChatOpt
     const uri = await ensureCachedChatAttachment(user._id, attachment);
     onPreviewFile({ userId: user._id, uri, name: attachment.name, mime: attachment.mime });
   };
-  const confirmRecallMessage = (messageId: string) => Alert.alert(
+  const confirmRecallMessage = (messageId: string, onConfirmed?: () => void) => showDialog(
     uiCopy("Thu hồi tin nhắn?"),
     uiCopy("Nội dung và tệp sẽ được gỡ khỏi cuộc trò chuyện của mọi người sau khi đồng bộ."),
     [{ text: uiCopy("Hủy"), style: "cancel" }, {
       text: uiCopy("Thu hồi"), style: "destructive", onPress: () => { void (async () => {
+        onConfirmed?.();
         try {
           const local = state.store.current;
           const rows = await recallStoredMessage(messageId);

@@ -55,7 +55,7 @@ Trong **Mobile → ⋯ → Thành viên → Thêm thành viên**, An chọn Dũn
 
 #### 3. Người phụ trách giao việc, nhân viên cập nhật
 
-Bình mở **Mobile → Công việc**, chọn tạo việc, điền nội dung, giờ bắt đầu, hạn chót và người phụ trách. Bình chỉ giao được cho người đã tham gia Mobile. Ở **Quản lý → Duyệt công việc**, bật yêu cầu duyệt để dùng **Cần làm → Đang làm → Chờ duyệt → Hoàn thành**. Người phụ trách có thể trả việc về **Cần sửa** kèm ghi chú. Dùng **Công việc tổng** để giao và duyệt đầu việc chung cho các nhánh. Chế độ **Theo người** cho phép xem khối lượng của từng thành viên. **⋯ → Tiến độ** hiển thị kết quả theo người, việc sắp đến hạn và quá hạn.
+Bình mở **Mobile → Công việc**, chọn tạo việc, điền nội dung, giờ bắt đầu, hạn chót và người phụ trách. Bình chỉ giao được cho người đã tham gia Mobile. Ở **Quản lý → Duyệt công việc**, bật yêu cầu duyệt để dùng **Cần làm → Đang làm → Chờ duyệt → Hoàn thành**. Người phụ trách có thể trả việc về **Cần sửa** kèm ghi chú. Chế độ **Theo người** cho phép xem khối lượng của từng thành viên. **⋯ → Tiến độ** hiển thị kết quả theo người, việc sắp đến hạn và quá hạn.
 
 Ví dụ, đặt quan hệ **FS** từ *Thiết kế màn hình* đến *Tích hợp API* trong Mobile. Dũng chỉ bắt đầu *Tích hợp API* khi việc thiết kế đã hoàn thành và đủ thời gian chờ đã đặt. Nếu nút đang mờ, Dũng chạm vào để xem lý do. DayMate chỉ cho chọn công việc làm mốc trong cùng một nhánh. Khi Dũng nhận việc từ nhiều nhánh, **Việc của tôi** tập hợp chúng theo trạng thái, còn **Lịch** giúp xem thời gian và các việc trùng giờ.
 

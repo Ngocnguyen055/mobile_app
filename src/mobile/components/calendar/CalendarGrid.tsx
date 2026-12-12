@@ -43,7 +43,7 @@ export default function CalendarGrid({
   setMode,
 }: Props) {
   const uiCopy = useUiCopy();
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const weekdays = language === "en" ? ENGLISH_WEEKDAY_LABELS : WEEKDAY_LABELS;
   const cells =
     mode === "year"
@@ -136,7 +136,7 @@ export default function CalendarGrid({
               key={dayKey}
               accessibilityRole="button"
               accessibilityState={{ selected: isSelected }}
-              accessibilityLabel={uiCopy("{0}, {1} công việc, {2} sự kiện, {3} mốc deadline{4}", formatViDate(day), taskItems.length, eventItems.length - deadlines, deadlines, overlap ? uiCopy(", có lịch trùng giờ") : "")}
+              accessibilityLabel={uiCopy("{0}, {1} công việc, {2} sự kiện, {3} mốc deadline{4}", formatViDate(day), taskItems.length, eventItems.length - deadlines, deadlines, overlap ? uiCopy(", có lịch trùng giờ") : "") + (overdue ? t(", có công việc quá hạn", ", has overdue tasks") : "")}
               onPress={() => setSelectedDay(day)}
               style={[
                 styles.dayCell,
@@ -156,7 +156,7 @@ export default function CalendarGrid({
               <View style={styles.dotRow}>
                 {!!taskItems.length && (
                   <Text style={[styles.dot, overdue && styles.overdueDot]}>
-                    ●
+                    {overdue ? "■" : "●"}
                   </Text>
                 )}
                 {eventItems.length > deadlines && (

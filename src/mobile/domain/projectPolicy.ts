@@ -5,6 +5,7 @@ import type {
   Task,
   User,
 } from "../services/api.ts";
+import { isProjectGroup } from "../../shared/projectHierarchy.ts";
 
 export const roleLabels: Record<ProjectRole, string> = {
   OWNER: "Chủ dự án",
@@ -28,7 +29,7 @@ const memberRoleOrder: Record<ProjectRole, number> = {
 /** Root summaries show child managers without changing their root membership role. */
 export function memberDisplayRole(project: Project, member: User): ProjectRole {
   if (member.role === "DIRECTOR" || member.role === "OWNER") return member.role;
-  if (project.kind === "hierarchical" && !project.parentProject) {
+  if (isProjectGroup(project)) {
     const managesChild = project.childManagerIds
       ? project.childManagerIds.includes(member._id)
       : project.children?.some((child) =>
@@ -76,10 +77,10 @@ export function orderedProjectMembers(
 export const idOf = (user?: User | string | null) =>
   typeof user === "string" ? user : user?._id || user?.id || "";
 export function canCreateTask(project: Project) {
-  return !project.archived && project.permissions.manageProject;
+  return !isProjectGroup(project) && !project.archived && project.permissions.manageProject;
 }
 export function canManageTask(project: Project, task: Pick<Task, "assignee">) {
-  if (!canCreateTask(project)) return false;
+  if (project.archived || !project.permissions.manageProject) return false;
   if (project.myRole !== "MANAGER") return true;
 
   const assigneeId = idOf(task.assignee);

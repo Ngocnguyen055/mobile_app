@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 
-import { cardShadow, colors, displayFont, radius, tones } from "./theme.ts";
+import { cardShadow, colors, displayFont, radius, spacing, tones } from "./theme.ts";
 
 export const styles = StyleSheet.create({
   container: { gap: 12 },
@@ -17,6 +17,14 @@ export const styles = StyleSheet.create({
     ...cardShadow,
   },
   agendaHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+  daySummary: { borderTopWidth: 1, borderColor: colors.border, paddingTop: spacing.row, gap: 8 },
+  daySummaryTitle: { color: colors.text, fontSize: 15, fontWeight: "800" },
+  dayAgendaToggle: {
+    minHeight: spacing.control, paddingHorizontal: spacing.row, paddingVertical: 8,
+    flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8,
+    backgroundColor: colors.primarySoft, borderRadius: radius.control,
+  },
+  dayAgendaToggleLabel: { flex: 1, color: colors.primaryDark, fontSize: 13, fontWeight: "700" },
   addEventButton: {
     minHeight: 44,
     paddingHorizontal: 14,
@@ -115,10 +123,12 @@ export const styles = StyleSheet.create({
   deadlineDot: { color: colors.warning },
   overdueDot: { color: colors.danger },
   overlapDot: { color: colors.warning, fontWeight: "800" },
+  periodDetails: { gap: 8 },
   legend: { flexDirection: "row", flexWrap: "wrap", gap: 14 },
   legendTask: { color: colors.primary, fontSize: 12, fontWeight: "600" },
   legendEvent: { color: tones.plum.ink, fontSize: 12, fontWeight: "600" },
   legendOverlap: { color: colors.warning, fontSize: 12, fontWeight: "700" },
+  legendOverdue: { color: colors.dangerDark, fontSize: 12, fontWeight: "700" },
   selectedTitle: {
     fontSize: 19,
     fontFamily: displayFont,

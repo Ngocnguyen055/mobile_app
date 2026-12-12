@@ -1,6 +1,6 @@
 import { uiCopy, useUiCopy } from "../../services/language.ts";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View, type DimensionValue } from "react-native";
+import { Pressable, StyleSheet, Text, View, type DimensionValue } from "react-native";
 import { compareScheduleBaseline, type ScheduleBaseline } from "../../../shared/scheduleBaseline.ts";
 import { analyzeProjectSchedule } from "../../../shared/taskSchedule.ts";
 import { formatScheduleDuration } from "../../domain/taskSchedule.ts";
@@ -13,6 +13,7 @@ import EmptyState from "../ui/EmptyState.tsx";
 import Button from "../ui/Button.tsx";
 import Icon from "../ui/Icon.tsx";
 import { errorMessage } from "../../utils/errors.ts";
+import { useDialog } from "../ui/DialogProvider.tsx";
 
 const percent = (value: number): DimensionValue => `${Math.max(0, Math.min(100, value))}%`;
 const displayWindow = (startsAt?: string | null, dueAt?: string | null) =>
@@ -31,6 +32,7 @@ export default function ProjectScheduleTimeline({ projectId, canCaptureBaseline,
   onOpenTask: (task: Task) => void;
 }) {
   const uiCopy = useUiCopy();
+  const { show: showDialog } = useDialog();
   const [criticalOnly, setCriticalOnly] = useState(false);
   const [showBaseline, setShowBaseline] = useState(true);
   const [baseline, setBaseline] = useState<ScheduleBaseline | null>(null);
@@ -50,7 +52,7 @@ export default function ProjectScheduleTimeline({ projectId, canCaptureBaseline,
     }
   }, [projectId]);
   useEffect(() => { void refreshBaseline(); }, [refreshBaseline]);
-  const confirmCapture = () => Alert.alert(uiCopy("Chốt kế hoạch gốc?"), uiCopy("DayMate sẽ giữ một bản lịch công việc đã lưu để đối chiếu với những lần thay đổi sau."), [
+  const confirmCapture = () => showDialog(uiCopy("Chốt kế hoạch gốc?"), uiCopy("DayMate sẽ giữ một bản lịch công việc đã lưu để đối chiếu với những lần thay đổi sau."), [
     { text: uiCopy("Hủy"), style: "cancel" },
     { text: uiCopy("Chốt kế hoạch"), onPress: () => void refreshBaseline(true) },
   ]);

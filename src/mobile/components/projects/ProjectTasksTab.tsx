@@ -1,6 +1,7 @@
-import { useUiCopy } from "../../services/language.ts";
+import { useLanguage, useUiCopy } from "../../services/language.ts";
 import { memo, useMemo, useState } from "react";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { isProjectGroup } from "../../../shared/projectHierarchy.ts";
 import type { SchedulePreview } from "../../../shared/taskSchedule.ts";
 
 import type { Project, Task, User } from "../../services/api.ts";
@@ -16,6 +17,7 @@ import TaskGroup from "../tasks/TaskGroup.tsx";
 import ProjectTaskBoard from "./ProjectTaskBoard.tsx";
 import ProjectDependencyPanel from "./ProjectDependencyPanel.tsx";
 import ProjectWorkloadPanel from "./ProjectWorkloadPanel.tsx";
+import EmptyState from "../ui/EmptyState.tsx";
 import Icon from "../ui/Icon.tsx";
 
 type ProjectTasksTabProps = {
@@ -102,11 +104,18 @@ function ProjectTasksTab({
   onSaveTask,
 }: ProjectTasksTabProps) {
   const uiCopy = useUiCopy();
+  const { t } = useLanguage();
   const tasksById = useMemo(() => new Map(tasks.map((task) => [task._id, task])), [tasks]);
   const { width } = useWindowDimensions();
-  const showTaskList = taskView === "board" || taskView === "people";
+  const projectGroup = isProjectGroup(project);
+  const view = projectGroup ? "people" : taskView;
+  const showTaskList = view === "board" || view === "people";
   const [showFilters, setShowFilters] = useState(false);
   const shown = filterProjectWork(tasks, tasksById, workFilter, currentUserId, Date.now());
+  const filtered = workFilter !== "all";
+  const filterLabel = uiCopy(projectWorkFilters.find(([value]) => value === workFilter)?.[1] ?? "");
+  const matchCount = t(`${shown.length} việc`, `${shown.length} ${shown.length === 1 ? "task" : "tasks"}`);
+  const clearFilter = () => onFilterChange("all");
   const visibleIds = new Set(shown.map((task) => task._id));
   const visibleGroups = workFilter === "all" ? groups : groups
     .map((item) => ({ ...item, tasks: item.tasks.filter((task) => visibleIds.has(task._id)) }))
@@ -116,7 +125,7 @@ function ProjectTasksTab({
       <View style={styles.taskListTitleRow}>
         <View style={styles.contactText}>
           <Text style={styles.pageTitle}>{uiCopy("Công việc")}</Text>
-          <Text style={styles.muted}>{shown.length} / {tasks.length} {uiCopy("công việc")}</Text>
+          {(!showTaskList || !filtered) && <Text style={styles.muted}>{shown.length} / {tasks.length} {uiCopy("công việc")}</Text>}
         </View>
         {canCreateTask(project) && (
           <Pressable
@@ -129,7 +138,7 @@ function ProjectTasksTab({
           </Pressable>
         )}
       </View>
-      <View style={w.viewChooser}>
+      {!projectGroup && <View style={w.viewChooser}>
         {([["board", uiCopy("Bảng"), "columns"], ["people", uiCopy("Theo người"), "users"], ["dependencies", uiCopy("Liên kết"), "git-merge"], ["workload", uiCopy("Tải việc"), "clock"]] as const).map(([mode, label, icon]) => (
           <Pressable key={mode} accessibilityRole="tab" accessibilityState={{ selected: taskView === mode }}
             onPress={() => onViewChange(mode)}
@@ -138,17 +147,24 @@ function ProjectTasksTab({
             <Text style={[w.toolbarTabText, taskView === mode && w.activeToolbarText]}>{label}</Text>
           </Pressable>
         ))}
-      </View>
-      {showTaskList && <View style={w.headingRow}>
-        <Text style={styles.muted}>{uiCopy(projectWorkFilters.find(([value]) => value === workFilter)?.[1] ?? "")}</Text>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: showFilters }}
-          onPress={() => setShowFilters((open) => !open)} style={styles.scopeChip}>
-          <Text style={styles.scopeChipText}>{showFilters ? uiCopy("Ẩn bộ lọc") : uiCopy("Lọc công việc")}</Text>
-        </Pressable>
       </View>}
-      {taskView === "dependencies" && <ProjectDependencyPanel key={project._id} projectId={project._id} canCaptureBaseline={canCreateTask(project)} tasks={tasksById} onOpenTask={onOpenRelatedTask} />}
-      {taskView === "workload" && <ProjectWorkloadPanel key={project._id} project={project} tasks={tasks} members={members} onSaveCapacity={onSaveWorkloadCapacity} />}
-      {showFilters && showTaskList && (
+      {!projectGroup && showTaskList && <View style={styles.row}>
+        <Text accessibilityLiveRegion="polite" style={[styles.strong, w.filterSummary]}>
+          {filtered ? `${filterLabel} · ${matchCount}` : filterLabel}
+        </Text>
+        <View style={w.actionRow}>
+          {filtered && <Pressable accessibilityRole="button" onPress={clearFilter} style={styles.scopeChip}>
+            <Text style={styles.scopeChipText}>{uiCopy("Xóa bộ lọc")}</Text>
+          </Pressable>}
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: showFilters }}
+            onPress={() => setShowFilters((open) => !open)} style={styles.scopeChip}>
+            <Text style={styles.scopeChipText}>{showFilters ? uiCopy("Ẩn bộ lọc") : uiCopy("Lọc công việc")}</Text>
+          </Pressable>
+        </View>
+      </View>}
+      {view === "dependencies" && <ProjectDependencyPanel key={project._id} projectId={project._id} canCaptureBaseline={canCreateTask(project)} tasks={tasksById} onOpenTask={onOpenRelatedTask} />}
+      {view === "workload" && <ProjectWorkloadPanel key={project._id} project={project} tasks={tasks} members={members} onSaveCapacity={onSaveWorkloadCapacity} />}
+      {!projectGroup && showFilters && showTaskList && (
         <View style={styles.wrap}>
           {projectWorkFilters.map(([filter, label]) => (
             <Pressable key={filter} accessibilityRole="radio" accessibilityState={{ checked: filter === workFilter }}
@@ -158,16 +174,15 @@ function ProjectTasksTab({
           ))}
         </View>
       )}
-      {taskView === "board" && (
-        <ProjectTaskBoard tasks={shown} tasksById={tasksById} project={project} members={members}
+      {showTaskList && !shown.length && (
+        <EmptyState icon={filtered ? "search" : "check-square"}
+          title={uiCopy(filtered ? "Không có công việc phù hợp" : "Chưa có công việc")} />
+      )}
+      {view === "board" && !!shown.length && (
+        <ProjectTaskBoard key={workFilter} tasks={shown} tasksById={tasksById} project={project} members={members} filtered={filtered}
           currentUserId={currentUserId} onChangeStatus={onChangeStatus} onEditTask={onEditTask} onOpenRelatedTask={onOpenRelatedTask} onDeleteTask={onDeleteTask} />
       )}
-      {taskView === "people" && !visibleGroups.length && (
-        <View style={styles.emptyCard}>
-          <Text style={styles.strong}>{tasks.length ? uiCopy("Không có công việc phù hợp") : uiCopy("Chưa có công việc")}</Text>
-        </View>
-      )}
-      {taskView === "people" && visibleGroups.map((group) => (
+      {view === "people" && visibleGroups.map((group) => (
         <TaskGroup
           key={group.key}
           group={group}

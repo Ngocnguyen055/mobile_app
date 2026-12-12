@@ -24,6 +24,17 @@ function compareMessageOrder(left: StoredMessage, right: StoredMessage) {
     left.message.receiverId.localeCompare(right.message.receiverId);
 }
 
+export function hasNewDirectIncomingMessage(previous: StoredMessage[], current: StoredMessage[], contactId: string) {
+  const latest = previous.at(-1);
+  if (!latest) return false;
+
+  const latestTimestamp = latest.message.timestamp;
+  const knownIncoming = new Set(previous.filter(({ message }) => message.senderId === contactId)
+    .map(({ message }) => message.messageId));
+  return current.some(({ message }) => message.senderId === contactId && !message.recalledAt &&
+    message.timestamp >= latestTimestamp && !knownIncoming.has(message.messageId));
+}
+
 export function latestDirectMessagesByContact(rows: StoredMessage[], currentUserId: string) {
   const latest = new Map<string, StoredMessage>();
   for (const row of rows) {

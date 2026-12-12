@@ -3,7 +3,6 @@ import Icon from "../ui/Icon.tsx";
 import IconButton from "../ui/IconButton.tsx";
 import { useState } from "react";
 import {
-  Modal,
   Pressable,
   ScrollView,
   Text,
@@ -20,6 +19,7 @@ import {
 import { styles } from "../../styles/app.ts";
 import { colors } from "../../styles/theme.ts";
 import CachedChatImage from "./CachedChatImage.tsx";
+import { DialogModal } from "../ui/DialogProvider.tsx";
 
 type Props = {
   openedGroup: ChatGroup;
@@ -63,7 +63,7 @@ export default function GroupInfoModal({
     (attachment) => !attachment.mime.startsWith("image/"),
   );
 
-  return (<Modal
+  return (<DialogModal
     animationType="slide"
     onRequestClose={() => setInfoVisible(false)}
     transparent
@@ -162,10 +162,7 @@ export default function GroupInfoModal({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={uiCopy("Xóa kênh {0}", openedGroup.name)}
-                onPress={() => {
-                  setInfoVisible(false);
-                  confirmDeleteGroup(openedGroup);
-                }}
+                onPress={() => confirmDeleteGroup(openedGroup)}
                 style={styles.deleteConversationButton}
               >
                 <Text style={styles.deleteConversationText}>{uiCopy("Xóa kênh")}</Text>
@@ -178,7 +175,7 @@ export default function GroupInfoModal({
         </ScrollView>
       </SafeAreaView>
     </View>
-  </Modal>
+  </DialogModal>
 
   );
 }

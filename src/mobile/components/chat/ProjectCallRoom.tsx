@@ -2,12 +2,13 @@ import { useUiCopy } from "../../services/language.ts";
 import { AudioSession, LiveKitRoom, VideoTrack, registerGlobals, useConnectionState, useLocalParticipant, useParticipants, useTracks } from "@livekit/react-native";
 import { ConnectionState, Track } from "livekit-client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Alert, Modal, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
 import { colors, displayFont } from "../../styles/theme.ts";
 import { describeCallConnectionError } from "../../domain/callFeedback.ts";
 import Icon, { type IconName } from "../ui/Icon.tsx";
 import Button from "../ui/Button.tsx";
+import { DialogModal, useDialog } from "../ui/DialogProvider.tsx";
 
 registerGlobals();
 
@@ -38,6 +39,7 @@ function CallControl({ label, icon, active, danger, disabled, onPress }: {
 
 function CallMedia({ composer, onLeave }: { composer: ReactNode; onLeave: () => void }) {
   const uiCopy = useUiCopy();
+  const { show: showDialog } = useDialog();
   const connection = useConnectionState();
   const participants = useParticipants();
   const tracks = useTracks([Track.Source.Camera, Track.Source.ScreenShare]);
@@ -56,7 +58,7 @@ function CallMedia({ composer, onLeave }: { composer: ReactNode; onLeave: () => 
       if (!enabled && Platform.OS === "android" && source !== "screen") {
         const permission = source === "mic" ? PermissionsAndroid.PERMISSIONS.RECORD_AUDIO : PermissionsAndroid.PERMISSIONS.CAMERA;
         if (await PermissionsAndroid.request(permission) !== PermissionsAndroid.RESULTS.GRANTED) {
-          Alert.alert(uiCopy("Thiếu quyền thiết bị"), source === "mic" ? uiCopy("Cho phép DayMate dùng mic trong cài đặt Android để nói.") : uiCopy("Cho phép DayMate dùng camera trong cài đặt Android để bật video."));
+          showDialog(uiCopy("Thiếu quyền thiết bị"), source === "mic" ? uiCopy("Cho phép DayMate dùng mic trong cài đặt Android để nói.") : uiCopy("Cho phép DayMate dùng camera trong cài đặt Android để bật video."));
           return;
         }
       }
@@ -69,7 +71,7 @@ function CallMedia({ composer, onLeave }: { composer: ReactNode; onLeave: () => 
       const message = /disconnect|reconnect/i.test(detail) ? uiCopy("Kết nối phòng vừa gián đoạn. Hãy thử lại khi đã kết nối.") :
         source === "screen" ? uiCopy("Chưa đổi được chế độ chia sẻ. Nếu đang bắt đầu chia sẻ, hãy chọn màn hình và xác nhận trong hộp thoại Android.") :
           uiCopy("Chưa truy cập được thiết bị. Kiểm tra quyền của DayMate và thử lại.");
-      Alert.alert(uiCopy("Cuộc gọi"), message);
+      showDialog(uiCopy("Cuộc gọi"), message);
     } finally {
       changing.current = false;
       setWorking(false);
@@ -142,7 +144,7 @@ export default function ProjectCallRoom({ url, token, channelName, attempt, retr
   const error = retryError || (audioError ? uiCopy("DayMate chưa khởi động được âm thanh trên thiết bị. Hãy mở lại phòng để thử lại.") :
     failure?.attempt === attempt ? failure.message : "");
   return (
-    <Modal visible animationType="slide" onRequestClose={onLeave} statusBarTranslucent>
+    <DialogModal visible animationType="slide" onRequestClose={onLeave} statusBarTranslucent>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <SafeAreaView style={s.page}>
           <View style={s.header}>
@@ -174,7 +176,7 @@ export default function ProjectCallRoom({ url, token, channelName, attempt, retr
           ) : <View style={s.preparation}><ActivityIndicator color={colors.highlight} /><Text style={s.status} accessibilityLiveRegion="polite">{uiCopy("Đang chuẩn bị âm thanh…")}</Text></View>}
         </SafeAreaView>
       </SafeAreaProvider>
-    </Modal>
+    </DialogModal>
   );
 }
 

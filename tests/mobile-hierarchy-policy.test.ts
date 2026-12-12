@@ -87,6 +87,18 @@ describe("mobile hierarchical project policy", () => {
     expect(canChangeTaskStatus(root, { ...task, assignee: "manager" }, "manager")).toBe(true);
   });
 
+  it("allows updates to existing program tasks and creation inside its subprojects", () => {
+    const program: Project = {
+      ...project,
+      kind: "hierarchical",
+      myRole: "DIRECTOR",
+      permissions: { ...project.permissions, manageProject: true },
+    };
+    expect(canCreateTask(program)).toBe(false);
+    expect(canManageTask(program, task)).toBe(true);
+    expect(canCreateTask({ ...program, parentProject: "parent" })).toBe(true);
+  });
+
   it("derives overdue without discarding the workflow status", () => {
     expect(effectiveTaskStatus(task, Date.parse("2026-10-01"))).toBe("overdue");
     expect(

@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { useLanguage, useUiCopy } from "../services/language.ts";
 import config from "../app.json";
 import GoogleCalendarCard from "../components/calendar/GoogleCalendarCard.tsx";
+import { useDialog } from "../components/ui/DialogProvider.tsx";
 import Icon, { type IconName } from "../components/ui/Icon.tsx";
 import ReminderSelect from "../components/ui/ReminderSelect.tsx";
 import type { useGoogleCalendar } from "../hooks/useGoogleCalendar.ts";
@@ -122,6 +123,7 @@ export default function AccountScreen({ user, page, preferences, reminders, goog
   hasUnreadNotifications, onOpenPage, onOpenInbox, onOpenDeviceSettings, onPreferenceChange, runAction, onLogout }: Props) {
   const uiCopy = useUiCopy();
   const { language, t } = useLanguage();
+  const { show: showDialog } = useDialog();
   const localeChoice = language === "en" ? "English" : "Tiếng Việt";
   if (page === "integrations") return <GoogleCalendarCard googleCalendar={googleCalendar} />;
   if (page === "help") return <Help />;
@@ -173,10 +175,15 @@ export default function AccountScreen({ user, page, preferences, reminders, goog
 
   const names = user.name.trim().split(/\s+/);
   const initials = (names[0].charAt(0) + (names.length > 1 ? names[names.length - 1].charAt(0) : "")).toUpperCase();
-  const confirmLogout = () => Alert.alert(uiCopy("Đăng xuất khỏi DayMate?"), uiCopy("Lời nhắc đã lên lịch trên thiết bị này sẽ được hủy."), [
-    { text: uiCopy("Ở lại"), style: "cancel" },
-    { text: uiCopy("Đăng xuất"), style: "destructive", onPress: onLogout },
-  ]);
+  const confirmLogout = () => showDialog(
+    uiCopy("Đăng xuất khỏi DayMate?"),
+    uiCopy("Lời nhắc đã lên lịch trên thiết bị này sẽ được hủy."),
+    [
+      { text: uiCopy("Ở lại"), style: "cancel" },
+      { text: uiCopy("Đăng xuất"), style: "destructive", onPress: onLogout },
+    ],
+    { icon: "log-out" },
+  );
   return (
     <>
       <View style={styles.profileCard}>

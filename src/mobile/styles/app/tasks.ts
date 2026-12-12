@@ -1,5 +1,5 @@
 import { Platform, StyleSheet } from "react-native";
-import { cardShadow, colors } from "../theme.ts";
+import { cardShadow, colors, radius, spacing } from "../theme.ts";
 export const tasksStyles = StyleSheet.create({
   overdue: { color: colors.danger, fontWeight: "700" },
   progressPersonHeader: {
@@ -221,6 +221,20 @@ export const tasksStyles = StyleSheet.create({
   taskScheduleHidden: { display: "none" },
   taskScheduleDetail: { flex: 1, minWidth: 0, minHeight: 0, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 9 },
   taskEditorContent: { gap: 12, paddingBottom: 8 },
+  taskEditorField: { gap: 5 },
+  taskEditorAdvancedToggle: {
+    minHeight: spacing.control,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.row,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.control,
+    backgroundColor: colors.surface,
+    padding: spacing.row,
+  },
+  taskEditorAdvancedTitle: { flex: 1, color: colors.text, fontSize: 14, fontWeight: "700" },
   taskEditorScrollArea: { flex: 1, flexDirection: "row", minHeight: 0 },
   taskEditorScrollView: { flex: 1 },
   taskEditorScrollRail: { width: 22, marginLeft: 4 },

@@ -1,5 +1,6 @@
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
+import { isProjectGroup } from "../../shared/projectHierarchy.ts";
 import { ApiError } from "../services/api.ts";
 import { clearAllReminders } from "../services/local.ts";
 import type { MainView, ProjectTab } from "../types/index.ts";
@@ -108,7 +109,8 @@ export function useAppActions({
 
   const selectProjectTab = (nextTab: ProjectTab) => {
     calendarController.setPendingCalendarEvent(null);
-    setTab(nextTab);
+    const project = workspaceController.projectRef.current;
+    setTab(nextTab === "tasks" && project && isProjectGroup(project) ? "children" : nextTab);
     setDrawerVisible(false);
     if (nextTab === "chat") void run(chatController.ensureGroup);
   };

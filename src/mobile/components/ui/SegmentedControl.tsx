@@ -4,7 +4,7 @@ import { useUiCopy } from "../../services/language.ts";
 import { colors, radius, spacing } from "../../styles/theme.ts";
 
 export default function SegmentedControl<T extends string>({ options, value, onChange, label }: {
-  options: ReadonlyArray<readonly [T, string]>;
+  options: ReadonlyArray<readonly [T, string, number?]>;
   value: T;
   onChange: (value: T) => void;
   label: string;
@@ -12,7 +12,7 @@ export default function SegmentedControl<T extends string>({ options, value, onC
   const uiCopy = useUiCopy();
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label} style={s.track}>
-      {options.map(([option, title]) => {
+      {options.map(([option, title, count]) => {
         const selected = option === value;
         return (
           <Pressable
@@ -22,7 +22,7 @@ export default function SegmentedControl<T extends string>({ options, value, onC
             onPress={() => onChange(option)}
             style={({ pressed }) => [s.item, selected && s.selected, pressed && s.pressed]}
           >
-            <Text style={[s.label, selected && s.selectedLabel]}>{uiCopy(title)}</Text>
+            <Text style={[s.label, selected && s.selectedLabel]}>{uiCopy(title)}{count ? ` (${count})` : ""}</Text>
           </Pressable>
         );
       })}

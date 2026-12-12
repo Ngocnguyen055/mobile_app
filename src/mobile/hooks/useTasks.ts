@@ -3,7 +3,6 @@ import {
   useState,
   type MutableRefObject
 } from "react";
-import { Alert } from "react-native";
 import type { ScrollView } from "react-native";
 import { taskDependencyBlockedCode } from "../../shared/taskDependencyProgress.ts";
 import type { ScheduleOverride, SchedulePreview } from "../../shared/taskSchedule.ts";
@@ -30,6 +29,7 @@ import {
   parseViDateTime,
   toViDateTimeInput,
 } from "../utils/calendar.ts";
+import { useDialog } from "../components/ui/DialogProvider.tsx";
 
 type UseTasksOptions = {
   project: Project | null;
@@ -68,6 +68,7 @@ export function useTasks({
   onReloadProject,
   onReloadCalendar,
 }: UseTasksOptions) {
+  const { show: showDialog } = useDialog();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [editTask, setEditTask] = useState<Task | null>(null);
   const [taskTitle, setTaskTitle] = useState("");
@@ -136,7 +137,8 @@ export function useTasks({
   };
 
   const beginNewTask = (prefill?: Pick<Task, "title" | "description">, selectedDay?: Date) => {
-    if (!project || !canCreateTask(project)) return;
+    const activeProject = projectRef.current;
+    if (!activeProject || !canCreateTask(activeProject)) return;
     resetTaskForm(selectedDay);
     if (prefill) {
       setTaskTitle(prefill.title);
@@ -286,7 +288,8 @@ export function useTasks({
       throw new Error(uiCopy("Bạn không có quyền cập nhật trạng thái công việc này."));
     const saved = await patchTask(project._id, task._id, { status, version: task.version, workflowNote }).catch((error: unknown) => {
       if (!(error instanceof ApiError) || error.code !== taskDependencyBlockedCode) throw error;
-      Alert.alert(status === "done" ? uiCopy("Chưa thể hoàn thành") : uiCopy("Chưa thể bắt đầu"), error.message);
+      showDialog(status === "done" ? uiCopy("Chưa thể hoàn thành") : uiCopy("Chưa thể bắt đầu"),
+        error.message, undefined, { tone: "warning", icon: "link" });
       return null;
     });
     if (!saved) {

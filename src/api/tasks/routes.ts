@@ -1,3 +1,4 @@
+import { isProjectGroup } from "../../shared/projectHierarchy.ts";
 import { dependencyMilestones, nextTaskStatuses } from "../../shared/taskDependencyProgress.ts";
 import { CrossProjectLink, ScheduleRevision, Task } from "../models.ts";
 import {
@@ -28,7 +29,11 @@ export function installTaskRoutes(app: Express) {
   app.get("/my-tasks", async (req, res) => {
     const projectIds = await accessibleProjectIds(req.userId!);
     const tasks = await Task.find({ assignee: req.userId, project: { $in: projectIds } })
-      .populate("project", "name archived")
+      .populate({
+        path: "project",
+        select: "name archived kind parentProject",
+        populate: { path: "parentProject", select: "name" },
+      })
       .select("-__v")
       .lean();
     res.json(tasks.filter((task) => task.project));
@@ -63,6 +68,7 @@ export function installTaskRoutes(app: Express) {
       req.userId!,
       async (access, session) => {
         const project = access.project;
+        if (isProjectGroup(project)) throw new HttpError(403, "Hãy mở một dự án con để tạo công việc.");
         if (data.assignee && !projectMemberIds(project).includes(data.assignee))
           throw new HttpError(400, "assignee not a member");
         if (!canManageTask(access, data.assignee ?? ""))

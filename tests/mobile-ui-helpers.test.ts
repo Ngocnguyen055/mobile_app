@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { pullRefreshAction, type PullSources } from "../src/mobile/hooks/usePullToRefresh.ts";
 import type { ChatContact } from "../src/mobile/types/api.ts";
 import { formatWeekdayDate } from "../src/mobile/utils/calendar.ts";
-import { taskFilterCounts } from "../src/mobile/utils/myTasks.ts";
+import { taskFilterCounts, taskProjectSource } from "../src/mobile/utils/myTasks.ts";
 
 describe("calendar weekday heading", () => {
   it("names the Vietnamese weekday before the date", () => {
@@ -52,6 +52,25 @@ describe("My tasks filter counts", () => {
 
   it("returns zeros for an empty list", () => {
     expect(taskFilterCounts([], now)).toEqual({ all: 0, open: 0, late: 0, done: 0 });
+  });
+});
+
+describe("My tasks project sources", () => {
+  const project = { _id: "project-1", name: "Design" };
+  const parent = { _id: "parent-1", name: "Launch program" };
+
+  it("distinguishes identically named standalone and child projects", () => {
+    expect(taskProjectSource({ ...project, kind: "independent", archived: true }))
+      .toMatchObject({ kind: "standalone", name: "Design", archived: true });
+    expect(taskProjectSource({ ...project, kind: "hierarchical", parentProject: parent }))
+      .toMatchObject({ kind: "child", name: "Design", groupName: "Launch program" });
+  });
+
+  it("uses truthful labels for older responses and tasks directly on a group", () => {
+    expect(taskProjectSource(project)?.kind).toBe("project");
+    expect(taskProjectSource({ ...project, parentProject: parent._id })?.kind).toBe("child");
+    expect(taskProjectSource({ ...project, kind: "hierarchical", parentProject: null })?.kind).toBe("group");
+    expect(taskProjectSource(project._id)).toBeUndefined();
   });
 });
 

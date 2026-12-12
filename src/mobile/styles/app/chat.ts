@@ -91,6 +91,7 @@ export const chatStyles = StyleSheet.create({
     gap: 6,
   },
   directTimeline: { flexGrow: 1, justifyContent: "flex-end" },
+  directNewMessages: { alignSelf: "center", maxWidth: "95%", paddingVertical: 5 },
   messageRow: { width: "100%" },
   messageRowOutgoing: { alignItems: "flex-end" },
   messageRowIncoming: { alignItems: "flex-start" },

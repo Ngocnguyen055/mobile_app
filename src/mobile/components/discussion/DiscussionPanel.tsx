@@ -2,7 +2,6 @@ import { useUiCopy } from "../../services/language.ts";
 import Icon, { type IconName } from "../ui/Icon.tsx";
 import { useState } from "react";
 import {
-  Modal,
   Pressable,
   ScrollView,
   Text,
@@ -22,6 +21,7 @@ import { formatViDateTime } from "../../utils/calendar.ts";
 
 import { useDiscussion } from "../../hooks/useDiscussion.ts";
 import PostEditorModal from "./PostEditorModal.tsx";
+import { DialogModal } from "../ui/DialogProvider.tsx";
 import DiscussionAttachments from "./DiscussionAttachments.tsx";
 import { colors } from "../../styles/theme.ts";
 type Props = {
@@ -259,7 +259,7 @@ export default function DiscussionPanel({
           ))}
         </>
       )}
-      <Modal visible={!!menu} transparent animationType="fade" onRequestClose={() => setMenu(null)}>
+      <DialogModal visible={!!menu} transparent animationType="fade" onRequestClose={() => setMenu(null)}>
         <View style={s.postMenuOverlay}>
           <Pressable style={s.menuBackdrop} accessibilityLabel={uiCopy("Đóng tùy chọn bài viết")} onPress={() => setMenu(null)} />
           {menu && <View style={s.postMenu} accessibilityViewIsModal>
@@ -268,11 +268,14 @@ export default function DiscussionPanel({
             {project.permissions.moderate && <Action title={menu.hidden ? uiCopy("Hiện lại bài") : uiCopy("Ẩn bài")} icon={menu.hidden ? "eye" : "eye-off"}
               disabled={busy} action={() => { setMenu(null); void run(() => setDiscussionHidden(project._id, menu._id, !menu.hidden)); }} />}
             <Action title={uiCopy("Xóa bài")} icon="trash-2" danger disabled={busy}
-              action={() => { setMenu(null); setTimeout(() => confirmDelete(uiCopy("Xóa bài đăng?"), () => removeDiscussion(project._id, menu._id)), 200); }} />
+              action={() => confirmDelete(uiCopy("Xóa bài đăng?"), async () => {
+                setMenu(null);
+                await removeDiscussion(project._id, menu._id);
+              })} />
             <Action title={uiCopy("Đóng")} icon="x" action={() => setMenu(null)} />
           </View>}
         </View>
-      </Modal>
+      </DialogModal>
     </>
   );
 }

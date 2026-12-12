@@ -2,7 +2,7 @@ import { useUiCopy } from "../../services/language.ts";
 import Icon from "../ui/Icon.tsx";
 import IconButton from "../ui/IconButton.tsx";
 import { memo } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import type {
@@ -14,6 +14,7 @@ import { directMessagesForContact } from "../../domain/directChatPolicy.ts";
 import { styles } from "../../styles/app.ts";
 import Button from "../ui/Button.tsx";
 import CachedChatImage from "./CachedChatImage.tsx";
+import { DialogModal } from "../ui/DialogProvider.tsx";
 
 type DirectInfoModalProps = {
   contact: ChatContact;
@@ -57,7 +58,7 @@ function DirectInfoModal({
   );
 
   return (
-    <Modal
+    <DialogModal
       animationType="slide"
       onRequestClose={onClose}
       transparent
@@ -152,7 +153,7 @@ function DirectInfoModal({
           </ScrollView>
         </SafeAreaView>
       </View>
-    </Modal>
+    </DialogModal>
   );
 }
 

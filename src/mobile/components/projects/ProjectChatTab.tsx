@@ -1,5 +1,5 @@
 import { memo, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Alert, BackHandler, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { BackHandler, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { projectChannelLabel, type ChatAttachment, type ChatGroup, type ChatMessage, type StoredMessage } from "../../domain/chat.ts";
 import { useChannelPins } from "../../hooks/chat/useChannelPins.ts";
@@ -18,6 +18,7 @@ import GroupInfoModal from "../chat/GroupInfoModal.tsx";
 import ProjectCallButton from "../chat/ProjectCallButton.tsx";
 import { ProjectStamp } from "./ProjectCover.tsx";
 import { errorMessage } from "../../utils/errors.ts";
+import { DialogModal, useDialog } from "../ui/DialogProvider.tsx";
 
 type Props = {
   projectId: string;
@@ -38,7 +39,7 @@ type Props = {
   onCreateGroup: (name: string) => Promise<void>;
   onCreateTaskFromMessage?: (message: ChatMessage, channelName: string) => void;
   onDeleteGroup: (group: ChatGroup) => void;
-  onRecallMessage: (messageId: string) => void;
+  onRecallMessage: (messageId: string, onConfirmed?: () => void) => void;
   onDownloadAttachment: (attachment: ChatAttachment) => void;
 };
 
@@ -54,6 +55,7 @@ function ProjectChatTab({
   onBack, onRefreshGroup, onSelectGroup, onCreateGroup, onCreateTaskFromMessage, onDeleteGroup, onDownloadAttachment, onRecallMessage,
 }: Props) {
   const uiCopy = useUiCopy();
+  const { show: showDialog } = useDialog();
   const { language, t } = useLanguage();
   const openThread = useContext(WorkspaceThreadContext);
   const [drawer, setDrawer] = useState(false);
@@ -147,17 +149,20 @@ function ProjectChatTab({
       setSavingChannel(false);
     }
   };
-  const changePin = (message: Pick<ChatMessage, "messageId" | "senderId">, value: boolean) => {
-    void pins.change(message, value).catch((cause) =>
-      Alert.alert(uiCopy("Tin nhắn ghim"), errorMessage(cause, uiCopy("Chưa cập nhật được tin ghim."))),
+  const changePin = (message: Pick<ChatMessage, "messageId" | "senderId">, value: boolean, onChanged?: () => void) => {
+    void pins.change(message, value).then(onChanged).catch((cause) =>
+      showDialog(uiCopy("Tin nhắn ghim"), errorMessage(cause, uiCopy("Chưa cập nhật được tin ghim."))),
     );
   };
   const menuPinned = !!messageMenu && pinnedKeys.has(messageKey(messageMenu.message));
   const confirmDeleteChannel = (selected: ChatGroup) => {
     if (selected.isDefault) return;
-    Alert.alert(uiCopy("Xóa kênh chat?"), uiCopy("Xóa kênh “{0}” khỏi dự án.", selected.name), [
+    showDialog(uiCopy("Xóa kênh chat?"), uiCopy("Xóa kênh “{0}” khỏi dự án.", selected.name), [
       { text: uiCopy("Hủy"), style: "cancel" },
-      { text: uiCopy("Xóa"), style: "destructive", onPress: () => onDeleteGroup(selected) },
+      { text: uiCopy("Xóa"), style: "destructive", onPress: () => {
+        setFilesVisible(false);
+        onDeleteGroup(selected);
+      } },
     ]);
   };
 
@@ -414,7 +419,7 @@ function ProjectChatTab({
           </View>
         </KeyboardAvoidingView>
       </Modal>
-      <Modal transparent visible={!!messageMenu} animationType="fade" onRequestClose={() => setMessageMenu(null)}>
+      <DialogModal transparent visible={!!messageMenu} animationType="fade" onRequestClose={() => setMessageMenu(null)}>
         <View style={groupStyles.modalOverlay}>
           <Pressable style={styles.modalDismissArea} onPress={() => setMessageMenu(null)} accessibilityLabel={uiCopy("Đóng tùy chọn tin nhắn")} />
           <View style={groupStyles.creatorModal} accessibilityViewIsModal>
@@ -423,12 +428,12 @@ function ProjectChatTab({
               onPress={() => { setMessageMenu(null); onCreateTaskFromMessage(messageMenu.message, channel.name); }}>
               <Icon name="check-square" size={18} /><Text style={styles.strong}>{uiCopy("Tạo công việc")}</Text>
             </Pressable>}
-            {messageMenu?.canPin && <Pressable accessibilityRole="button" style={groupStyles.menuAction}
-              onPress={() => { setMessageMenu(null); changePin(messageMenu.message, !menuPinned); }}>
+            {messageMenu?.canPin && <Pressable accessibilityRole="button" style={groupStyles.menuAction} disabled={pins.saving}
+              onPress={() => changePin(messageMenu.message, !menuPinned, () => setMessageMenu(null))}>
               <Icon name="bookmark" size={18} /><Text style={styles.strong}>{menuPinned ? uiCopy("Bỏ ghim") : uiCopy("Ghim cho cả kênh")}</Text>
             </Pressable>}
             {messageMenu?.canRecall && <Pressable accessibilityRole="button" style={groupStyles.menuAction}
-              onPress={() => { setMessageMenu(null); setTimeout(() => onRecallMessage(messageMenu.message.messageId), 200); }}>
+              onPress={() => onRecallMessage(messageMenu.message.messageId, () => setMessageMenu(null))}>
               <Icon name="corner-up-left" size={18} color={colors.dangerDark} /><Text style={[styles.strong, { color: colors.dangerDark }]}>{uiCopy("Thu hồi tin nhắn")}</Text>
             </Pressable>}
             <Pressable accessibilityRole="button" onPress={() => setMessageMenu(null)} style={groupStyles.menuAction}>
@@ -437,7 +442,7 @@ function ProjectChatTab({
           </View>
           <Pressable style={styles.modalDismissArea} onPress={() => setMessageMenu(null)} accessibilityElementsHidden importantForAccessibility="no" />
         </View>
-      </Modal>
+      </DialogModal>
     </View>
   );
 }

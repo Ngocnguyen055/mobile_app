@@ -123,6 +123,8 @@ export default function ProjectHierarchyHub({
   const [managerId, setManagerId] = useState("");
   const [busy, setBusy] = useState(false);
   const [createError, setCreateError] = useState("");
+  const canCreateChild = !project.archived && project.permissions.createChildren;
+  const canInviteMember = !project.archived && (project.permissions.inviteMembers ?? project.permissions.manageMembers);
   const children = childSummaries(project);
   const members = orderedProjectMembers(project, currentUserId);
   const managerCandidates = useMemo(() => members.map((member) =>
@@ -179,24 +181,20 @@ export default function ProjectHierarchyHub({
             <MetricCard label={uiCopy("Việc hoàn thành trong các nhánh bạn xem được")} value={`${done}/${total}`} icon="check-square" tone="ochre"
               progress={total ? Math.round(done / total * 100) : 0} onPress={() => onSelectTab("children")} />
           </CardGrid>
-          <View style={s.actionRow}>
-            <Pressable accessibilityRole="button" onPress={() => onSelectTab("tasks")} style={s.secondaryAction}>
-              <Icon name="check-square" size={16} color={colors.primaryDark} />
-              <Text style={s.secondaryActionText}>{uiCopy("Công việc tổng")}</Text>
-            </Pressable>
-            {project.permissions.createChildren && !project.archived && (
+          {(canCreateChild || canInviteMember) && <View style={s.actionRow}>
+            {canCreateChild && (
               <Pressable accessibilityRole="button" onPress={() => setCreateVisible(true)} style={s.primaryAction}>
                 <Icon name="plus" size={17} color={colors.onWorkspace} />
                 <Text style={s.primaryActionText}>{uiCopy("Tạo dự án con")}</Text>
               </Pressable>
             )}
-            {(project.permissions.inviteMembers ?? project.permissions.manageMembers) && !project.archived && (
+            {canInviteMember && (
               <Pressable accessibilityRole="button" onPress={() => onSelectTab("members")} style={s.secondaryAction}>
                 <Icon name="user-plus" size={16} color={colors.primaryDark} />
                 <Text style={s.secondaryActionText}>{uiCopy("Mời thành viên")}</Text>
               </Pressable>
             )}
-          </View>
+          </View>}
           <View style={s.sectionHeading}>
             <Text style={s.sectionTitle}>{uiCopy("Tiến độ từng dự án")}</Text>
             <Pressable accessibilityRole="button" onPress={() => onSelectTab("children")}>
@@ -220,7 +218,7 @@ export default function ProjectHierarchyHub({
         <>
           <View style={s.sectionHeading}>
             <Text style={s.sectionTitle}>{uiCopy("Danh sách dự án con")}</Text>
-            {project.permissions.createChildren && !project.archived && (
+            {canCreateChild && (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setCreateVisible(true)}

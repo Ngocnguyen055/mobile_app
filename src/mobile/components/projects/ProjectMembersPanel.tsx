@@ -1,4 +1,4 @@
-import { Alert, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { idOf, memberDisplayRole, roleLabels } from "../../domain/projectPolicy.ts";
 import type { useProjectManagement } from "../../hooks/useProjectManagement.ts";
 import { removeProjectMember } from "../../services/api/projects.ts";
@@ -9,6 +9,7 @@ import ChildMemberPicker from "./ChildMemberPicker.tsx";
 import InviteProjectMembers from "./InviteProjectMembers.tsx";
 import MemberManagementModals from "./MemberManagementModals.tsx";
 import ProjectAccessMatrix from "./ProjectAccessMatrix.tsx";
+import { useDialog } from "../ui/DialogProvider.tsx";
 
 type Props = {
   project: Project;
@@ -20,6 +21,7 @@ type Props = {
 
 export default function ProjectMembersPanel({ project, currentUserId, controller, onChanged, onLeft }: Props) {
   const uiCopy = useUiCopy();
+  const { show: showDialog } = useDialog();
   const { t } = useLanguage();
   const { members, writable, busy, setAppoint, setRemove, setReplacements, setReassign, children } = controller;
   const owner = project.myRole === "DIRECTOR" || project.myRole === "OWNER";
@@ -72,7 +74,7 @@ export default function ProjectMembersPanel({ project, currentUserId, controller
         ))}
       </View>}
     {canLeave && <Pressable accessibilityRole="button" disabled={busy} style={s.removeMemberButton}
-      onPress={() => Alert.alert(t("Rời nhóm dự án?", "Leave this project?"),
+      onPress={() => showDialog(t("Rời nhóm dự án?", "Leave this project?"),
         t("Bạn sẽ mất quyền truy cập dự án và các nhánh thuộc nhóm này. Các việc đang giao cho bạn sẽ trở về chưa phân công.",
           "You will lose access to this project and its subprojects. Your assigned tasks will become unassigned."), [
           { text: t("Ở lại", "Stay"), style: "cancel" },

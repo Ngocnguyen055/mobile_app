@@ -177,12 +177,12 @@ export const dayMateGuides: readonly DayMateGuide[] = [
     terms: ["task", "kanban", "task board", "assign a task", "create task", "add task", "task workflow", "task status", "submit for review", "approve a task", "request changes", "công việc", "bảng công việc", "giao việc", "tạo việc", "tạo task", "cần làm", "chờ duyệt", "gửi duyệt", "yêu cầu sửa", "duyệt việc", "trạng thái công việc"],
     destination: { area: "project", tab: "tasks" },
     vi: { title: "Tạo, phân công và duyệt công việc", steps: [
-      "Mở dự án → Công việc. Nếu có quyền, dùng nút thêm công việc, nhập tiêu đề, chọn người thực hiện và đặt thời gian.",
+      "Trong nhóm dự án, vào Dự án con rồi chọn nhánh phụ trách. Mở Công việc để tạo việc, chọn người thực hiện và đặt thời gian theo quyền.",
       "Người thực hiện mở công việc, chọn Bắt đầu làm rồi Gửi duyệt và cung cấp kết quả theo yêu cầu của biểu mẫu.",
       "Người duyệt kiểm tra công việc đang Chờ duyệt, rồi chọn Hoàn thành hoặc Yêu cầu sửa và ghi lý do. Dùng bảng trạng thái hoặc danh sách để theo dõi các việc.",
     ] },
     en: { title: "Create, assign, and review tasks", steps: [
-      "Open a project → Tasks. If you have permission, add a task, enter its title, select an assignee, and set its schedule.",
+      "In a program, open Subprojects and choose the relevant branch. Open Tasks to add work, select an assignee, and set its schedule if you have permission.",
       "The assignee opens the task, chooses Start work, then submits it for review with the requested result.",
       "The reviewer opens a task In review and marks it Done or requests changes with a note. Use the board or list to follow tasks.",
     ] },

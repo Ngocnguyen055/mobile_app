@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { ProjectAnswer, ProjectAnswerSource } from "../../../shared/projectAnswers.ts";
 import { useLanguage } from "../../services/language.ts";
@@ -7,6 +7,7 @@ import { colors } from "../../styles/theme.ts";
 import type { Project } from "../../types/api.ts";
 import Icon from "../ui/Icon.tsx";
 import ProjectAnswers, { type ProjectAnswerTurn } from "./ProjectAnswers.tsx";
+import { DialogModal } from "../ui/DialogProvider.tsx";
 
 export type AssistantScope = { projectId: string | null } | null;
 
@@ -29,7 +30,7 @@ export default function DayMateAssistantModal({ scope, projects, onClose, onScop
   const choose = (id: string | null) => { setPicking(false); onScope(id); };
   const close = () => { setPicking(false); onClose(); };
 
-  return <Modal visible={!!scope} onRequestClose={picking ? () => setPicking(false) : close}
+  return <DialogModal visible={!!scope} onRequestClose={picking ? () => setPicking(false) : close}
     animationType="slide" presentationStyle="fullScreen" hardwareAccelerated>
     <SafeAreaView style={s.safe} accessibilityViewIsModal>
       {/* The Android modal window already resizes when the keyboard opens. */}
@@ -61,7 +62,7 @@ export default function DayMateAssistantModal({ scope, projects, onClose, onScop
         />
       </KeyboardAvoidingView>
     </SafeAreaView>
-  </Modal>;
+  </DialogModal>;
 }
 
 const s = StyleSheet.create({

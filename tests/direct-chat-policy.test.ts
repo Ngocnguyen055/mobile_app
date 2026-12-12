@@ -7,6 +7,7 @@ import {
   canSendDirect,
   directMessageStatusLabel,
   directMessagesForContact,
+  hasNewDirectIncomingMessage,
   latestDirectMessagesByContact,
 } from "../src/mobile/domain/directChatPolicy.ts";
 
@@ -118,6 +119,22 @@ describe("mobile direct-chat policy", () => {
     const previews = latestDirectMessagesByContact(rows, CURRENT);
     expect(previews.get(CONTACT)).toBe(directMessagesForContact(rows, CURRENT, CONTACT).at(-1));
     expect([...previews.entries()]).toEqual([[CONTACT, last], [OTHER, other]]);
+  });
+
+  it("notices incoming messages at the recent end without treating older history or updates as new", () => {
+    const lastReceived = stored("last", CONTACT, CURRENT, 20);
+    const previous = [lastReceived];
+    const older = stored("older", CONTACT, CURRENT, 10);
+    const outgoing = stored("sent", CURRENT, CONTACT, 30);
+    const incoming = stored("incoming", CONTACT, CURRENT, 35);
+    const simultaneous = stored("same-time", CONTACT, CURRENT, 20);
+    const recalled = { ...incoming, message: { ...incoming.message, recalledAt: "2026-12-12" } };
+
+    expect(hasNewDirectIncomingMessage([], [lastReceived], CONTACT)).toBe(false);
+    expect(hasNewDirectIncomingMessage(previous, [older, { ...lastReceived, status: "read" }, outgoing], CONTACT)).toBe(false);
+    expect(hasNewDirectIncomingMessage(previous, [lastReceived, recalled], CONTACT)).toBe(false);
+    expect(hasNewDirectIncomingMessage(previous, [lastReceived, outgoing, incoming], CONTACT)).toBe(true);
+    expect(hasNewDirectIncomingMessage(previous, [lastReceived, simultaneous], CONTACT)).toBe(true);
   });
 
   it("maps delivery states and validates the composer", () => {

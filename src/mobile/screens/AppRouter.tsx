@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { BackHandler, KeyboardAvoidingView, Linking, Platform, RefreshControl, ScrollView, StatusBar, useWindowDimensions, View } from "react-native";
+import { isProjectGroup } from "../../shared/projectHierarchy.ts";
 import TaskDeleteModal from "../components/tasks/TaskDeleteModal.tsx";
 
 import CalendarPanel from "../components/calendar/CalendarPanel.tsx";
@@ -15,6 +16,7 @@ import FeedNotice from "../components/ui/FeedNotice.tsx";
 import Header from "../components/ui/Header.tsx";
 import ProjectWorkspace from "../components/ui/ProjectToolbar.tsx";
 import SegmentedControl from "../components/ui/SegmentedControl.tsx";
+import { useDirectChatScroll } from "../hooks/chat/useDirectChatScroll.ts";
 import { useAccountNavigation } from "../hooks/useAccountNavigation.ts";
 import { useDayMateAssistant } from "../hooks/useDayMateAssistant.ts";
 import { usePullToRefresh } from "../hooks/usePullToRefresh.ts";
@@ -46,7 +48,7 @@ type Props = {
   tab: ProjectTab;
   drawerVisible: boolean;
   error: string;
-  invitationId?: string;
+  invitation: { id: string } | null;
   contentScroll: React.RefObject<ScrollView | null>;
   projectsController: ReturnType<typeof useProjects>;
   workspaceController: ReturnType<typeof useProjectWorkspace>;
@@ -76,7 +78,7 @@ export default function AppRouter({
   tab,
   drawerVisible,
   error,
-  invitationId,
+  invitation,
   contentScroll,
   projectsController,
   workspaceController,
@@ -108,13 +110,16 @@ export default function AppRouter({
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
   const showDirectChat = mainView === "messages" && chatSection === "direct";
   const directContact = showDirectChat ? chatController.directContact : null;
+  const directTimeline = useDirectChatScroll(directContact?.id, user._id, chatController.directMessages, contentScroll);
   const project = workspaceController.project;
   const inProject = mainView === "project" && !!project;
+  const projectTab = tab === "tasks" && project && isProjectGroup(project) &&
+    tasksController.taskView !== "people" && !tasksController.taskEditorVisible ? "children" : tab;
   const projectChatActive = inProject && tab === "chat";
   const { accountPage, backFromAccount, openAccountPage, notificationFilter, setNotificationFilter,
     hasUnreadNotifications, setHasUnreadNotifications, setHasPendingInvitations,
     openNotifications, openInboxSettings, closeNotifications, bottomView, selectBottomTab, openGuideScreen } =
-    useAccountNavigation(mainView, onSelectMainView);
+    useAccountNavigation(mainView, onSelectMainView, invitation);
   const assistant = useDayMateAssistant({ activeProjectId: inProject ? project?._id ?? null : null,
     runAction, onOpenProject, onSelectProjectTab, onOpenCalendarEvent, onOpenProjectList, openGuideScreen,
     workspace: workspaceController, tasks: tasksController, chat: chatController });
@@ -216,16 +221,11 @@ export default function AppRouter({
     />
   );
 
-  const handleContentSizeChange = (_width: number, _height: number) => {
-    if (showDirectChat && chatController.directContact)
-      contentScroll.current?.scrollToEnd({ animated: true });
-  };
-
   const projectDetailScreen = project && (
     <ProjectDetailScreen
       project={project}
       projects={projectsController.projects}
-      tab={tab}
+      tab={projectTab}
       currentUserId={user._id}
       events={workspaceController.events}
       discussions={workspaceController.discussions}
@@ -263,7 +263,7 @@ export default function AppRouter({
     <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
       <ProjectWorkspace key={project._id} project={project} projects={projectsController.projects}
-        userId={user._id} userName={user.name} tab={tab} drawerVisible={drawerVisible} unread={hasUnreadNotifications}
+        userId={user._id} userName={user.name} tab={projectTab} drawerVisible={drawerVisible} unread={hasUnreadNotifications}
         groups={chatController.groups} group={chatController.group} messages={chatController.messages}
         tasks={tasksController.tasks} documents={workspaceController.documents} contentScroll={contentScroll}
         notice={<ErrorBanner message={error} onDismiss={onClearError} />}
@@ -366,13 +366,13 @@ export default function AppRouter({
           contentContainerStyle={[
             styles.content,
             isLargeScreen && (directContact ? styles.wideChatContent : styles.wideContent),
-            directContact && chatController.directMessages.length > 0 && styles.directTimeline,
+            directTimeline.rows.length > 0 && styles.directTimeline,
           ]}
           nestedScrollEnabled
           showsVerticalScrollIndicator
           persistentScrollbar={inProject && tab === "overview"}
           keyboardShouldPersistTaps="handled"
-          onContentSizeChange={handleContentSizeChange}
+          {...directTimeline.scrollProps}
           refreshControl={pullToRefresh.enabled ? <RefreshControl refreshing={pullToRefresh.refreshing} onRefresh={() => void pullToRefresh.onRefresh()} colors={[colors.primary]} tintColor={colors.primary} /> : undefined}
         >
           <ErrorBanner message={error} onDismiss={onClearError} />
@@ -446,7 +446,7 @@ export default function AppRouter({
               blockedUserIds={chatController.blockedUserIds}
               selectedContact={chatController.directContact}
               messages={chatController.messages}
-              selectedMessages={chatController.directMessages}
+              selectedMessages={directTimeline.rows}
               opening={chatController.directOpening}
               onSearchChange={chatController.changeChatSearch}
               onSearch={() => void chatController.searchDirectUsers()}
@@ -482,19 +482,18 @@ export default function AppRouter({
               onUnreadChange={setHasUnreadNotifications}
               onInvitationPendingChange={setHasPendingInvitations}
               onInvitationJoined={projectsController.loadProjects}
-              invitationId={invitationId}
+              invitationId={invitation?.id}
               filter={notificationFilter}
               onFilterChange={setNotificationFilter} onRegisterRefresh={pullToRefresh.registerScreenRefresh}
             />
           )}
         </ScrollView>
-        {showDirectChat && chatController.directContact && (
+        {directContact && (
           <DirectComposer
-            contact={chatController.directContact}
+            contact={directContact}
             body={chatController.directMessageBody}
-            blocked={chatController.blockedUserIds.includes(
-              chatController.directContact.id,
-            )}
+            blocked={chatController.blockedUserIds.includes(directContact.id)}
+            onJumpToLatest={directTimeline.onJumpToLatest}
             sending={chatController.directSending}
             uploading={chatController.directUploading}
             onBodyChange={chatController.setDirectMessageBody}

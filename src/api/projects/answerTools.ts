@@ -1,3 +1,4 @@
+import { isProjectGroup } from "../../shared/projectHierarchy.ts";
 import { z } from "zod";
 import { Task, User } from "../models.ts";
 import { idOf, projectMemberIds, type ProjectAccess } from "../projectAccess.ts";
@@ -62,7 +63,7 @@ type ToolResult = { evidence?: FactEvidence[]; taskDraft?: ProjectAnswer["taskDr
 const evidence = (source: ProjectAnswerSource, text = source.excerpt): FactEvidence => ({ ...source, text });
 
 export function projectAssistantTools(access: ProjectAccess | null, userId: string, language: AnswerLanguage, now: Date, googleEnabled = false) {
-  const canDraft = access && !access.archived && access.permissions.manageProject;
+  const canDraft = access && !access.archived && access.permissions.manageProject && !isProjectGroup(access.project);
   let taskScopes: ReturnType<typeof workProjectScopes> | undefined;
 
   return {

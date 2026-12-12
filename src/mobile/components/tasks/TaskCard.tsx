@@ -1,6 +1,6 @@
 import { useUiCopy } from "../../services/language.ts";
 import { memo, useEffect, useReducer, useState } from "react";
-import { Alert, Linking, Pressable, Text, TextInput, View } from "react-native";
+import { Linking, Pressable, Text, TextInput, View } from "react-native";
 
 import { nextTaskStatuses, taskProgressBlocks } from "../../../shared/taskDependencyProgress.ts";
 import type { Project, Task, User } from "../../services/api.ts";
@@ -19,6 +19,7 @@ import Button from "../ui/Button.tsx";
 import Icon from "../ui/Icon.tsx";
 import TaskStatusBadge from "./TaskStatusBadge.tsx";
 import TaskCrossProjectLinks from "./TaskCrossProjectLinks.tsx";
+import { useDialog } from "../ui/DialogProvider.tsx";
 
 type TaskCardProps = {
   task: Task;
@@ -52,6 +53,7 @@ function TaskCard({
   onDelete,
 }: TaskCardProps) {
   const uiCopy = useUiCopy();
+  const { show: showDialog } = useDialog();
   const status = effectiveTaskStatus(task);
   const isMine = userIdOf(task.assignee) === currentUserId;
   const [showDetails, setShowDetails] = useState(false);
@@ -82,11 +84,11 @@ function TaskCard({
     const currentBlocks = blocksFor(next);
     if (currentBlocks.length) {
       const first = tasksById.get(currentBlocks[0].predecessorId);
-      Alert.alert(next === "done" ? uiCopy("Chưa thể hoàn thành") : uiCopy("Chưa thể bắt đầu"),
+      showDialog(next === "done" ? uiCopy("Chưa thể hoàn thành") : uiCopy("Chưa thể bắt đầu"),
         currentBlocks.map((block) => block.message).join("\n\n"), [
           { text: uiCopy("Đóng"), style: "cancel" },
           ...(first ? [{ text: uiCopy("Mở việc làm mốc"), onPress: () => onOpenRelatedTask(first) }] : []),
-        ]);
+        ], { tone: "warning", icon: "link" });
       return;
     }
     if (next === "review" || next === "changes") {
@@ -183,7 +185,7 @@ function TaskCard({
         <Text style={styles.strong}>{uiCopy("Kết quả bàn giao")}</Text>
         <Text selectable style={styles.taskDescription}>{task.submission}</Text>
         {!!submittedLink && <Button label={uiCopy("Mở liên kết bàn giao")} secondary
-          onPress={() => void Linking.openURL(submittedLink).catch(() => Alert.alert(uiCopy("Chưa mở được liên kết")))} />}
+          onPress={() => void Linking.openURL(submittedLink).catch(() => showDialog(uiCopy("Chưa mở được liên kết")))} />}
       </>}
       {expanded && !!task.reviewNote && <>
         <Text style={styles.strong}>{uiCopy("Nội dung cần sửa")}</Text>

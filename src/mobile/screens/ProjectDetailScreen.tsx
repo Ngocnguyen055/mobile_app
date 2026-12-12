@@ -155,7 +155,6 @@ export default function ProjectDetailScreen({
           onSelectCalendarEvent(event);
         }}
         onOpenBoard={tasksController.openTaskBoard}
-        onCreateTask={() => tasksController.beginNewTask()}
         onOpenTask={(task) => runAction(() => tasksController.openTaskInList(task))}
         onSelectTab={onSelectProjectTab}
       />

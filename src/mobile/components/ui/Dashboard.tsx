@@ -37,7 +37,7 @@ export function DetailSheet({ title, onClose, children }: PropsWithChildren<{ ti
   </Modal>;
 }
 
-function ProgressTrack({ value, tone = "leaf", label }: { value: number; tone?: Tone; label?: string }) {
+export function ProgressTrack({ value, tone = "leaf", label }: { value: number; tone?: Tone; label?: string }) {
   const clamped = Math.max(0, Math.min(100, value));
   return <View style={s.track} accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: clamped }}>
     <View style={[s.fill, { width: `${clamped}%`, backgroundColor: tones[tone].ink }]} />

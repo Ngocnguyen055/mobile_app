@@ -1,6 +1,5 @@
 import { useUiCopy } from "../../services/language.ts";
 import {
-  Alert,
   Pressable,
   Switch,
   Text,
@@ -17,6 +16,7 @@ import { useProjectManagement } from "../../hooks/useProjectManagement.ts";
 import { Action } from "./ManagementControls.tsx";
 import ManagerAppointmentModal from "./ManagerAppointmentModal.tsx";
 import ProjectMembersPanel from "./ProjectMembersPanel.tsx";
+import { useDialog } from "../ui/DialogProvider.tsx";
 type Props = {
   project: Project;
   currentUserId: string;
@@ -37,6 +37,7 @@ export default function ProjectManagementPanel({
   onDeleted,
 }: Props) {
   const uiCopy = useUiCopy();
+  const { show: showDialog } = useDialog();
   const controller = useProjectManagement({ project, currentUserId, onChanged, onError });
   const {
     root,
@@ -169,7 +170,7 @@ export default function ProjectManagementPanel({
             title={project.archived ? uiCopy("Khôi phục") : uiCopy("Lưu trữ")}
             disabled={busy}
             onPress={() =>
-              Alert.alert(
+              showDialog(
                 project.archived ? uiCopy("Khôi phục dự án?") : uiCopy("Lưu trữ dự án?"),
                 project.name,
                 [
@@ -191,7 +192,7 @@ export default function ProjectManagementPanel({
         <View style={s.card}>
           <Text style={s.strong}>{uiCopy("Thùng rác")}</Text>
           <Text style={s.muted}>{uiCopy("Bạn có thể khôi phục dự án trong Thùng rác ở danh sách dự án.")}</Text>
-          <Action title={uiCopy("Xóa dự án")} danger disabled={busy} onPress={() => Alert.alert(
+          <Action title={uiCopy("Xóa dự án")} danger disabled={busy} onPress={() => showDialog(
             uiCopy("Đưa dự án vào Thùng rác?"),
             project.kind === "hierarchical" && !project.parentProject
               ? uiCopy("Dự án tổng và các dự án con sẽ được ẩn đến khi bạn khôi phục dự án tổng.")
