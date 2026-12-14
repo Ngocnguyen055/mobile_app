@@ -13,8 +13,9 @@ type OutboxStore = Pick<MobileStore,
 type SyncStore = Pick<MobileStore, "getChatSyncCursor" | "setChatSyncCursor" | "put">;
 
 /** Keep transient failures queued; permanent rejection fails all local deliveries. */
-export async function flushChatOutbox(local: OutboxStore) {
-  for (const item of await local.listChatOutbox()) {
+export async function flushChatOutbox(local: OutboxStore): Promise<number> {
+  const queued = await local.listChatOutbox();
+  for (const item of queued) {
     try {
       if (item.targetKind === "direct") {
         const row = await persistDirectChatMessage(item.targetId, item.payload);
@@ -38,6 +39,7 @@ export async function flushChatOutbox(local: OutboxStore) {
       throw caught;
     }
   }
+  return queued.length;
 }
 
 /** Advance each cursor only after its complete page has reached local storage. */

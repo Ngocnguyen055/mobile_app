@@ -1,4 +1,6 @@
 # Replace these hostnames with domains that resolve to your server.
 api.example.org {
+  # Compress JSON responses (task lists, notifications, chat sync) on the way out.
+  encode zstd gzip
   reverse_proxy 127.0.0.1:4000
 }

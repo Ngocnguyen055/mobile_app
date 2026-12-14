@@ -1,8 +1,9 @@
+import { AppState } from "react-native";
 import { uiCopy } from "../../services/language.ts";
 import {
   type StoredMessage
 } from "../../domain/chat.ts";
-import { loadChatUser } from "../../services/api.ts";
+import { ApiError, loadChatUser } from "../../services/api.ts";
 import { flushChatOutbox as flushOutbox, pullChatMessages } from "../../services/chat/persistence.ts";
 import { MobileStore } from "../../services/local.ts";
 import type { User } from "../../types/api.ts";
@@ -38,7 +39,7 @@ export function useChatSync({ state, user }: Options) {
 
   const flushChatOutbox = async () => {
     const local = store.current;
-    if (local) await flushOutbox(local);
+    return local ? flushOutbox(local) : 0;
   };
 
   const rememberContactsFromMessages = async (rows: StoredMessage[]) => {
@@ -79,15 +80,23 @@ export function useChatSync({ state, user }: Options) {
     }
   };
 
-  const syncPersistentChat = async () => {
+  /** `quiet` skips re-reading SQLite and re-rendering when nothing was sent or received. */
+  const syncPersistentChat = async ({ quiet = false }: { quiet?: boolean } = {}) => {
     const local = store.current;
     if (!local || chatSyncing.current) return;
     chatSyncing.current = true;
     try {
-      await flushChatOutbox();
+      let flushed = 0;
+      try {
+        flushed = await flushChatOutbox();
+      } catch (caught) {
+        // A permanent rejection marks local deliveries as failed: show that state.
+        if (caught instanceof ApiError && caught.status < 500) await refreshChatViews();
+        throw caught;
+      }
       const received = await pullChatMessages(local);
       await rememberContactsFromMessages(received);
-      await refreshChatViews();
+      if (!quiet || flushed > 0 || received.length > 0) await refreshChatViews();
     } finally {
       chatSyncing.current = false;
     }
@@ -123,7 +132,8 @@ export function useChatSync({ state, user }: Options) {
           ].slice(0, 100)),
         );
         chatSyncTimer.current = setInterval(() => {
-          void syncPersistentChat().catch(() => {
+          if (AppState.currentState !== "active") return;
+          void syncPersistentChat({ quiet: true }).catch(() => {
             /* A queued message remains in SQLite until the API is reachable. */
           });
         }, 3_000);

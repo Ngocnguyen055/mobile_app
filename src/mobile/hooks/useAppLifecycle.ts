@@ -1,5 +1,6 @@
 import { uiCopy } from "../services/language.ts";
 import { useEffect } from "react";
+import { AppState } from "react-native";
 
 import type { User } from "../services/api.ts";
 import type { MainView, ProjectTab } from "../types/index.ts";
@@ -45,11 +46,13 @@ export function useAppLifecycle({
   useEffect(() => {
     if (!user || mainView !== "project" || !projectId) return;
     const timer = setInterval(
-      () =>
+      () => {
+        if (AppState.currentState !== "active") return;
         runAction(async () => {
           await projectCoordinator.loadProject(projectId, false);
           if (tab === "chat") await chatController.ensureGroup();
-        }),
+        });
+      },
       30_000,
     );
     return () => clearInterval(timer);

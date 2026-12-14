@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import type { ChatGroup, ChatMessage, ThreadReply } from "../../domain/chat.ts";
 import { getChannelReplies, sendChannelReply } from "../../services/api/chat.ts";
@@ -41,7 +41,7 @@ export default function ChannelThread({ thread, readOnly, onClose }: {
       }
     };
     void refresh();
-    const timer = setInterval(() => void refresh(), 8000);
+    const timer = setInterval(() => { if (AppState.currentState === "active") void refresh(); }, 8000);
     return () => { active = false; clearInterval(timer); };
   }, [group.id, message.messageId, message.senderId, language]);
   const send = async () => {
