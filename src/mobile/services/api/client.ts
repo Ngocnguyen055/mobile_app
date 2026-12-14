@@ -1,3 +1,4 @@
+import { fetch as expoFetch } from "expo/fetch";
 import * as SecureStore from "expo-secure-store";
 export const API_URL =
   process.env.EXPO_PUBLIC_API_URL || "http://10.0.2.2:4000";
@@ -25,17 +26,28 @@ export function getToken() {
   return token;
 }
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, {
-    ...init,
-    headers: {
-      ...(init.body instanceof FormData
-        ? {}
-        : { "Content-Type": "application/json" }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init.headers || {}),
-    },
-  });
-  return readApiResponse<T>(path, response);
+  const headers = new Headers(init.headers);
+  if (!(init.body instanceof FormData) && !headers.has("Content-Type"))
+    headers.set("Content-Type", "application/json");
+  if (token && !headers.has("Authorization"))
+    headers.set("Authorization", `Bearer ${token}`);
+
+  try {
+    // React Native's XHR-based fetch can throw outside the request promise on an invalid status.
+    const response = await expoFetch(`${API_URL}${path}`, {
+      ...init,
+      body: init.body ?? undefined,
+      signal: init.signal ?? undefined,
+      headers,
+    });
+    return await readApiResponse<T>(path, response);
+  } catch (error) {
+    if (init.signal?.aborted) {
+      throw Object.assign(new Error("Aborted", { cause: error }), { name: "AbortError" });
+    }
+    if (error instanceof ApiError || error instanceof SyntaxError) throw error;
+    throw new TypeError("Network request failed", { cause: error });
+  }
 }
 
 export async function readApiResponse<T>(
