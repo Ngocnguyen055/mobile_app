@@ -15,7 +15,8 @@
       "expo-dev-client",
       "expo-notifications",
       ["@livekit/react-native-expo-plugin", { "android": { "audioType": "communication", "enableScreenShareService": true } }],
-      "@config-plugins/react-native-webrtc"
+      "@config-plugins/react-native-webrtc",
+      "./withReactNativeAndroidFix.cjs"
     ]
   }
 }

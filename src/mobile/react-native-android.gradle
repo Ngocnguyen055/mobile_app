@@ -1,0 +1,47 @@
+import com.android.build.api.instrumentation.AsmClassVisitorFactory
+import com.android.build.api.instrumentation.ClassContext
+import com.android.build.api.instrumentation.ClassData
+import com.android.build.api.instrumentation.InstrumentationParameters
+import com.android.build.api.instrumentation.InstrumentationScope
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
+
+// React Native 0.81 shares this pool between Android bridge threads. Remove this
+// backport when upgrading to a release with react-native#55793.
+abstract class DynamicArrayPoolFix implements AsmClassVisitorFactory<InstrumentationParameters.None> {
+    private static final String POOL = 'androidx/core/util/Pools$SimplePool'
+    private static final String SYNCHRONIZED_POOL = 'androidx/core/util/Pools$SynchronizedPool'
+
+    @Override
+    boolean isInstrumentable(ClassData data) {
+        return data.className == 'com.facebook.react.bridge.DynamicFromArray'
+    }
+
+    @Override
+    ClassVisitor createClassVisitor(ClassContext context, ClassVisitor next) {
+        return new ClassVisitor(Opcodes.ASM9, next) {
+            @Override
+            MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+                def method = super.visitMethod(access, name, descriptor, signature, exceptions)
+                if (name != '<clinit>') return method
+                return new MethodVisitor(Opcodes.ASM9, method) {
+                    @Override
+                    void visitTypeInsn(int opcode, String type) {
+                        super.visitTypeInsn(opcode, opcode == Opcodes.NEW && type == POOL ? SYNCHRONIZED_POOL : type)
+                    }
+
+                    @Override
+                    void visitMethodInsn(int opcode, String owner, String invokedName, String desc, boolean isInterface) {
+                        def poolConstructor = opcode == Opcodes.INVOKESPECIAL && owner == POOL && invokedName == '<init>'
+                        super.visitMethodInsn(opcode, poolConstructor ? SYNCHRONIZED_POOL : owner, invokedName, desc, isInterface)
+                    }
+                }
+            }
+        }
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    variant.instrumentation.transformClassesWith(DynamicArrayPoolFix, InstrumentationScope.ALL) { }
+}
