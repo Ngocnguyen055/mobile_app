@@ -112,7 +112,7 @@ Local dùng API `:4000`, MongoDB `:27017` và Metro `:8081`. Emulator truy cập
 
 ## Giới hạn kiến trúc
 
-- Polling 3 giây phù hợp bài tập, không tối ưu pin/băng thông cho sản phẩm lớn.
+- Chat polling 3 giây khi app ở foreground; khi app ở nền thì các vòng polling tạm dừng, và app chỉ đọc lại SQLite khi có tin gửi đi hoặc tin mới về. Vẫn chưa có push nên chưa tối ưu pin/băng thông cho sản phẩm lớn.
 - Attachment bytes trong MongoDB chỉ phù hợp tệp nhỏ.
 - Không có E2EE; server đọc được nội dung.
 - `newArchEnabled` hiện tắt để giữ build ổn định; cần đánh giá lại khi nâng Expo/React Native.

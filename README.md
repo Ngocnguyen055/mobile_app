@@ -301,7 +301,7 @@ Tài liệu chính:
 
 Khi demo cùng Wi-Fi, chạy API trên máy tính, đặt `EXPO_PUBLIC_API_URL` thành địa chỉ LAN của máy đó rồi khởi động lại Metro. Điện thoại phải truy cập được API qua Wi-Fi. Có thể tạo tài khoản ngay trong bản local.
 
-Nếu cần dùng app khi máy phát triển đã tắt, triển khai API trên máy chủ luôn chạy và trỏ tới MongoDB Atlas hoặc replica set. Dùng `deploy/internet.env.example` cho `.env` ở thư mục gốc trên máy chủ và tạo `JWT_SECRET` riêng tối thiểu 32 ký tự. Trong `deploy/Caddyfile.example`, đổi hostname thành tên miền của API và dùng cổng trùng với `API_PORT`. Khởi động API từ gốc dự án bằng `npm.cmd run start -w @daymate/api` trên Windows hoặc `npm run start -w @daymate/api` trên Linux.
+Nếu cần dùng app khi máy phát triển đã tắt, triển khai API trên máy chủ luôn chạy và trỏ tới MongoDB Atlas hoặc replica set. Dùng `deploy/internet.env.example` cho `.env` ở thư mục gốc trên máy chủ và tạo `JWT_SECRET` riêng tối thiểu 32 ký tự. Trong `deploy/Caddyfile.example`, đổi hostname thành tên miền của API và dùng cổng trùng với `API_PORT`. File mẫu đã bật `encode zstd gzip` để nén phản hồi JSON; nếu máy chủ đang dùng Caddyfile cũ, thêm dòng này vào khối của API rồi chạy `caddy reload`. Khởi động API từ gốc dự án bằng `npm.cmd run start -w @daymate/api` trên Windows hoặc `npm run start -w @daymate/api` trên Linux.
 
 Đặt `EXPO_PUBLIC_API_URL` thành URL HTTPS này trong môi trường đóng gói Android rồi tạo APK có chữ ký. Các biến `EXPO_PUBLIC_*` nằm trong bundle ứng dụng. Giữ MongoDB URI, JWT secret, khóa Google OAuth và khóa LiveKit ở cấu hình API. [Tài liệu tạo APK của Expo](https://docs.expo.dev/build-reference/apk/)
 
