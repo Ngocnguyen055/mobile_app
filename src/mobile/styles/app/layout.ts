@@ -149,6 +149,7 @@ export const layoutStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  navIconSelected: { backgroundColor: colors.primarySoft },
   navText: { color: colors.textSoft, fontSize: 12, lineHeight: 16, fontWeight: "500", textAlign: "center" },
   navActive: { color: colors.primary, fontWeight: "700" },
   pressed: { opacity: 0.7 },

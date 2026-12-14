@@ -51,8 +51,8 @@ describe("mobile reminder preferences", () => {
 describe("mobile app preferences", () => {
   beforeEach(() => stored.clear());
 
-  it("keeps the existing start view and calendar mode on fresh installs", async () => {
-    expect(await loadAppPreferences()).toEqual({ startView: "calendar", calendarMode: "month", language: "vi" });
+  it("opens the weekly agenda on fresh installs", async () => {
+    expect(await loadAppPreferences()).toEqual({ startView: "calendar", calendarMode: "week", language: "vi" });
   });
 
   it("persists the start view and calendar mode independently", async () => {

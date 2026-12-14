@@ -1,8 +1,8 @@
 import { uiCopy } from "../services/language.ts";
 import * as DocumentPicker from "expo-document-picker";
 import { useState } from "react";
-import { getDiscussionComments, saveDiscussion } from "../services/api.ts";
-import type { Discussion, DiscussionComment, Project } from "../types/api.ts";
+import { saveDiscussion } from "../services/api.ts";
+import type { Discussion, Project } from "../types/api.ts";
 import { selectedAttachmentValidationError } from "../utils/attachments.ts";
 import { errorMessage } from "../utils/errors.ts";
 import { useDialog } from "../components/ui/DialogProvider.tsx";
@@ -20,13 +20,6 @@ export function useDiscussion({ project, onChanged, onError }: Options) {
   const [files, setFiles] = useState<DocumentPicker.DocumentPickerAsset[]>([]);
   const [editorVisible, setEditorVisible] = useState(false);
   const [editorError, setEditorError] = useState("");
-  const [openPost, setOpenPost] = useState("");
-  const [comments, setComments] = useState<Record<string, DiscussionComment[]>>(
-    {},
-  );
-  const [commentBody, setCommentBody] = useState("");
-  const [editingComment, setEditingComment] =
-    useState<DiscussionComment | null>(null);
   const [busy, setBusy] = useState(false);
   const writable = !project.archived;
   const run = async (action: () => Promise<unknown>, reload = true) => {
@@ -42,10 +35,6 @@ export function useDiscussion({ project, onChanged, onError }: Options) {
     } finally {
       setBusy(false);
     }
-  };
-  const loadComments = async (id: string) => {
-    const rows = await getDiscussionComments(project._id, id);
-    setComments((current) => ({ ...current, [id]: rows }));
   };
   const reset = () => {
     setTitle("");
@@ -119,19 +108,10 @@ export function useDiscussion({ project, onChanged, onError }: Options) {
     setEditorVisible,
     editorError,
     setEditorError,
-    openPost,
-    setOpenPost,
-    comments,
-    setComments,
-    commentBody,
-    setCommentBody,
-    editingComment,
-    setEditingComment,
     busy,
     setBusy,
     writable,
     run,
-    loadComments,
     reset,
     openNewPost,
     openPostEditor,

@@ -1,6 +1,6 @@
 import { useUiCopy } from "../../services/language.ts";
 import { useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { dependencyChoices, dependencyCondition, formatDependencyLag, parseTaskDependencies, type TaskDependencyDraft } from "../../domain/taskDependencies.ts";
 import { styles } from "../../styles/app.ts";
 import { colors, tones } from "../../styles/theme.ts";
@@ -121,18 +121,31 @@ export default function TaskDependenciesEditor({ tasks, taskId, value, disabled,
             </Pressable>;
           })}
         </View>
-        <Button label={advanced ? uiCopy("Ẩn thời gian chờ") : uiCopy("Điều chỉnh thời gian chờ")} icon="clock" secondary disabled={disabled} onPress={() => setAdvanced(!advanced)} />
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: advanced, disabled }} disabled={disabled}
+          style={({ pressed }) => [local.timing, pressed && styles.pressed]} onPress={() => setAdvanced(!advanced)}>
+          <Icon name="clock" size={17} color={colors.textSoft} />
+          <Text style={local.timingLabel}>{uiCopy("Điều chỉnh thời gian chờ")}</Text>
+          {!!Number(draft.lagMinutes) && <Text style={styles.muted}>{formatDependencyLag(Number(draft.lagMinutes))}</Text>}
+          <Icon name={advanced ? "chevron-up" : "chevron-down"} size={16} color={colors.textSoft} />
+        </Pressable>
         {advanced && <>
           <Text style={styles.muted}>{uiCopy("Nhập phút. Ví dụ 30 để chờ thêm nửa giờ hoặc −15 để cho phép mốc đến sớm 15 phút.")}</Text>
           <TextInput accessibilityLabel={uiCopy("Độ lệch theo phút")} editable={!disabled} keyboardType="numeric" placeholder="0" placeholderTextColor={colors.textSoft}
             style={styles.input} value={draft.lagMinutes} onChangeText={(lagMinutes) => { setDraft({ ...draft, lagMinutes }); setError(""); }} />
         </>}
         {!!error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
-        <View style={styles.wrap}>
-          <Button label={uiCopy("Xác nhận ràng buộc")} icon="check" disabled={disabled} onPress={confirm} />
-          <Button label={uiCopy("Hủy")} secondary disabled={disabled} onPress={() => setDraft(null)} />
+        <View style={local.actions}>
+          <Button label={uiCopy("Hủy")} quiet disabled={disabled} onPress={() => setDraft(null)} />
+          <Button label={uiCopy("Xác nhận ràng buộc")} disabled={disabled} onPress={confirm} />
         </View>
       </View>}
     </View>
   );
 }
+
+const local = StyleSheet.create({
+  timing: { flexDirection: "row", alignItems: "center", gap: 9, minHeight: 48, paddingVertical: 8,
+    borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
+  timingLabel: { flex: 1, color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: "500" },
+  actions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, paddingTop: 6 },
+});

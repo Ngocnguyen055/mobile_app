@@ -156,6 +156,8 @@ export const tasksStyles = StyleSheet.create({
     paddingBottom: Platform.OS === "ios" ? 30 : 20,
     gap: 12,
   },
+  taskEditorFullScreen: { flex: 1, width: "100%", height: "100%", borderRadius: 0, paddingHorizontal: 16, paddingBottom: 0, gap: 8 },
+  taskEditorHeader: { alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, paddingBottom: 8 },
   taskEditorOverlayWide: { justifyContent: "center" },
   taskEditorBackdropWide: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   taskEditorSheetWide: { width: "95%", maxWidth: 1232, alignSelf: "center", height: "94%", borderRadius: 20, paddingTop: 12, paddingBottom: 10 },

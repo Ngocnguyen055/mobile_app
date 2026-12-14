@@ -1,5 +1,5 @@
 import { createContext, useState, type ReactNode, type RefObject } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { projectRoleLabels } from "../../../shared/memberPermissions.ts";
 import { isProjectGroup } from "../../../shared/projectHierarchy.ts";
@@ -18,6 +18,7 @@ import NotificationBell from "./NotificationBell.tsx";
 import { Avatar, BrandMark } from "./Header.tsx";
 
 export const WorkspaceThreadContext = createContext<(thread: OpenThread) => void>(() => {});
+export const WorkspaceMenuContext = createContext<(() => void) | undefined>(undefined);
 
 const navigation = {
   chat: ["message-square", "Chat"], tasks: ["check-square", "Tasks"], documents: ["folder", "Files"],
@@ -52,6 +53,7 @@ type Props = {
   onProjects: () => void;
   onBack: () => void;
   onInbox: () => void;
+  onAssistant: () => void;
   onProfile: () => void;
   onGlobalView: (view: MainView) => void;
   onTask: (task: Task) => void;
@@ -67,22 +69,26 @@ function RailRow({ icon, label, active, onPress, badge, nested, light, trailing 
   light?: boolean; trailing?: ReactNode;
 }) {
   const iconColor = light ? (active ? colors.primaryDark : colors.textSoft) : active ? colors.onWorkspace : colors.onWorkspaceMuted;
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected: active }}
+  return <View style={[s.railItem, active && (light ? s.lightSelected : s.selected)]}>
+    {!light && active && <View pointerEvents="none" style={s.selectionLine} />}
+    {!!nested && <View pointerEvents="none" style={s.branchStem}><View style={s.branchArm} /></View>}
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: active }}
     accessibilityLabel={badge ? `${label}, ${badge}` : label} onPress={onPress}
-    style={({ pressed }) => [s.railRow, active && (light ? s.lightSelected : s.selected),
-      { paddingLeft: 12 + (nested ?? 0) * 20 + (active && !light ? 8 : 0) }, pressed && s.pressed]}>
+    style={({ pressed }) => [s.railRow, { paddingLeft: 20 + (nested ?? 0) * 20 }, pressed && s.pressed]}>
     <Icon name={icon} color={iconColor} size={20} />
     <Text numberOfLines={2} style={[light ? s.lightRowLabel : s.rowLabel, active && (light ? s.lightSelectedLabel : s.selectedLabel)]}>{label}</Text>
     {!!badge && <Text style={light ? s.lightBadge : s.badge}>{badge > 99 ? "99+" : badge}</Text>}
+    </Pressable>
     {trailing}
-  </Pressable>;
+  </View>;
 }
 
 function SideSheet({ visible, right, onClose, children, title, dark }: {
   visible: boolean; right?: boolean; onClose: () => void; children: ReactNode; title: string; dark?: boolean;
 }) {
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-    <KeyboardAvoidingView style={[s.overlay, right && s.overlayRight]} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+    {visible && dark && <StatusBar barStyle="light-content" />}
+    <KeyboardAvoidingView style={[s.overlay, right && s.overlayRight]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <SafeAreaView edges={["top", "bottom"]} style={[s.sheet, dark && s.darkSheet]} accessibilityViewIsModal>
         {!dark && <View style={s.sheetHeading}>
           <Text accessibilityRole="header" style={s.panelTitle}>{title}</Text>
@@ -90,14 +96,14 @@ function SideSheet({ visible, right, onClose, children, title, dark }: {
         </View>}
         {children}
       </SafeAreaView>
-      <Pressable style={s.scrim} onPress={onClose} accessibilityLabel={title} />
+      <Pressable style={s.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel={title} />
     </KeyboardAvoidingView>
   </Modal>;
 }
 
 export default function ProjectWorkspace(props: Props) {
   const { project, projects, userId, userName, tab, planView, onPlanChange, group, groups, messages, tasks, documents, drawerVisible,
-    unread, onDrawerChange, onTab, onProject, onGroup, onOpenMessages, onProjects, onBack, onInbox, onProfile, onGlobalView, onTask, onFile, contentScroll, notice, children } = props;
+    unread, onDrawerChange, onTab, onProject, onGroup, onOpenMessages, onProjects, onBack, onInbox, onAssistant, onProfile, onGlobalView, onTask, onFile, contentScroll, notice, children } = props;
   const { language, t } = useLanguage();
   const { width } = useWindowDimensions();
   const rail = width >= 800;
@@ -114,7 +120,8 @@ export default function ProjectWorkspace(props: Props) {
   const channels = groups.filter((item) => item.projectId === project._id);
   // Project tree: top-level projects, with the open program's subprojects nested
   // under it. Only projects returned for this user are listed.
-  const roots = projects.filter((item) => !item.parentProject);
+  const accessibleIds = new Set(projects.map((item) => item._id));
+  const roots = projects.filter((item) => !item.parentProject || !accessibleIds.has(item.parentProject));
   const childrenOf = (rootId: string) => projects.filter((item) => item.parentProject === rootId);
   const parent = project.parentProject ? projects.find((item) => item._id === project.rootProject) : undefined;
   const unreadByChannel = new Map<string, number>();
@@ -152,7 +159,7 @@ export default function ProjectWorkspace(props: Props) {
 
   const projectRows = roots.flatMap((root) => {
     const kids = childrenOf(root._id);
-    const isOpenRoot = root._id === project.rootProject;
+    const isOpenRoot = root._id === project.rootProject || kids.some((item) => item._id === project._id);
     const expanded = kids.length > 0 && (isOpenRoot ? !collapsedRoots.includes(root._id) : collapsedRoots.includes(`open:${root._id}`));
     const toggle = () => setCollapsedRoots((current) => {
       const key = isOpenRoot ? root._id : `open:${root._id}`;
@@ -161,9 +168,9 @@ export default function ProjectWorkspace(props: Props) {
     const visibleKids = kids.filter((item) => matches(item.name));
     if (!matches(root.name) && !visibleKids.length) return [];
     return [
-      <RailRow key={root._id} icon={kids.length ? "layers" : "folder"} label={root.name} active={root._id === project._id}
+      <RailRow key={root._id} icon={isProjectGroup(root) ? "layers" : "folder"} label={root.name} active={root._id === project._id}
         onPress={() => go(() => onProject(root._id))}
-        trailing={kids.length ? <Pressable accessibilityRole="button" accessibilityState={{ expanded }} hitSlop={8}
+        trailing={kids.length ? <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
           accessibilityLabel={expanded ? t("Thu gọn {0}", "Collapse {0}").replace("{0}", root.name) : t("Mở rộng {0}", "Expand {0}").replace("{0}", root.name)}
           onPress={toggle} style={s.treeToggle}>
           <Icon name={expanded ? "chevron-up" : "chevron-down"} size={20} color={colors.onWorkspaceMuted} />
@@ -174,6 +181,7 @@ export default function ProjectWorkspace(props: Props) {
   });
 
   const sidebar = <View style={s.sidebarInner}>
+    <ScrollView style={s.sidebarScroll} contentContainerStyle={s.railContent} keyboardShouldPersistTaps="handled">
     <View style={s.brand}>
       <BrandMark color={colors.taskBar} size={26} />
       <Text style={s.brandName}>DayMate</Text>
@@ -182,7 +190,6 @@ export default function ProjectWorkspace(props: Props) {
     </View>
     {searchOpen && <TextInput autoFocus value={query} onChangeText={setQuery} placeholder={t("Tìm kênh hoặc dự án", "Find a channel or project")}
       placeholderTextColor={colors.onWorkspaceMuted} style={s.search} accessibilityLabel={t("Tìm trong menu dự án", "Search the project menu")} />}
-    <ScrollView style={s.flex} contentContainerStyle={s.railContent} keyboardShouldPersistTaps="handled">
       <View style={s.sectionRow}>
         <Text accessibilityRole="header" style={s.section}>{t("Dự án", "Projects")}</Text>
         <IconButton dark compact icon="grid" label={t("Tất cả dự án", "All projects")} onPress={() => go(onProjects)} />
@@ -195,9 +202,11 @@ export default function ProjectWorkspace(props: Props) {
         active={tab === "chat" && item.id === activeGroup?.id} onPress={() => go(() => onGroup(item))} />)}
       {!channels.length && <Text style={s.emptyDark}>{t("Chưa có kênh", "No channels yet")}</Text>}
       <View style={s.divider} />
-      {(rail ? mainTabs : []).map((item) => <RailRow key={item} icon={item === "plan" ? "trending-up" : navigation[item][0]} label={mainLabel(item)} active={isActiveTab(item)} onPress={() => selectMain(item)} />)}
       {moreTabs.map((item) => <RailRow key={item} icon={navigation[item][0]} label={tabLabel(item)} active={tab === item} onPress={() => select(item)} />)}
+      {(rail || tab === "chat" ? mainTabs.filter((item) => item !== "chat") : []).map((item) => <RailRow key={item} icon={item === "plan" ? "trending-up" : navigation[item][0]} label={mainLabel(item)} active={isActiveTab(item)} onPress={() => selectMain(item)} />)}
       {!permanentDetails && <RailRow icon="info" label={detailLabel} onPress={() => { closeDrawer(); setMobileDetails(true); }} />}
+      <RailRow icon="robot" label={t("Trợ lý dự án", "Project assistant")} onPress={() => go(onAssistant)} />
+      {tab === "chat" && <RailRow icon="bell" label={unread ? t("Thông báo chưa đọc", "Unread notifications") : t("Thông báo", "Notifications")} onPress={() => go(onInbox)} />}
       <RailRow icon="message-circle" label={t("Mở tin nhắn", "Open messages")} onPress={() => go(onOpenMessages)} />
     </ScrollView>
     <View style={s.profile}>
@@ -238,7 +247,7 @@ export default function ProjectWorkspace(props: Props) {
     <View style={s.frame}>
       {rail && <View style={s.sidebar}>{sidebar}</View>}
       <View style={s.main}>
-        <View style={s.top}>
+        {tab !== "chat" && <View style={s.top}>
           <IconButton icon="arrow-left" label={t("Quay về màn trước", "Back")} onPress={onBack} />
           <View style={s.identity}>
             {!!context && <Text numberOfLines={1} style={s.context}>{context}</Text>}
@@ -247,21 +256,23 @@ export default function ProjectWorkspace(props: Props) {
           <NotificationBell unread={unread} onPress={onInbox} />
           {!rail && <IconButton icon="menu" label={t("Mở menu dự án và kênh", "Open project and channel menu")} onPress={() => onDrawerChange(true)} />}
           {rail && <IconButton icon="sidebar" label={detailLabel} onPress={() => permanentDetails ? setDetailsOpen(!detailsOpen) : setMobileDetails(true)} />}
-        </View>
-        <View accessibilityRole="tablist" style={s.tabs}>
+        </View>}
+        {tab !== "chat" && <View accessibilityRole="tablist" style={s.tabs}>
           {mainTabs.map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityLabel={mainLabel(item)} accessibilityState={{ selected: isActiveTab(item) }}
             onPress={() => selectMain(item)} style={s.tab}>
-            <Text numberOfLines={1} style={[s.tabText, isActiveTab(item) && s.activeTabText]}>{mainLabel(item)}</Text>
+            <Text style={[s.tabText, isActiveTab(item) && s.activeTabText]}>{mainLabel(item)}</Text>
             <View style={[s.tabIndicator, isActiveTab(item) && s.activeIndicator]} />
           </Pressable>)}
-        </View>
+        </View>}
         <WorkspaceThreadContext.Provider value={openThread}>
+          <WorkspaceMenuContext.Provider value={!rail ? () => onDrawerChange(true) : undefined}>
           {tab === "chat" || tab === "answers"
             ? <View style={appStyles.scroll}>{notice}{children}</View>
             : <ScrollView ref={contentScroll} key={tab} style={appStyles.scroll} contentContainerStyle={appStyles.content}
                 nestedScrollEnabled keyboardShouldPersistTaps="handled" persistentScrollbar={tab === "overview"}>
                 {notice}{children}
               </ScrollView>}
+          </WorkspaceMenuContext.Provider>
         </WorkspaceThreadContext.Provider>
       </View>
       {permanentDetails && detailsOpen && <View style={s.detailRail}>{detailContent}</View>}
@@ -275,32 +286,38 @@ export default function ProjectWorkspace(props: Props) {
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.surface },
   frame: { flex: 1, flexDirection: "row", backgroundColor: colors.surface },
-  flex: { flex: 1, minWidth: 0 },
+  flex: { flex: 1, minWidth: 0, minHeight: 0 },
   main: { flex: 1, minWidth: 0 },
   sidebar: { width: 280, backgroundColor: colors.workspace },
-  sidebarInner: { flex: 1, minWidth: 0, gap: 4 },
+  sidebarInner: { flex: 1, minWidth: 0, minHeight: 0 },
+  sidebarScroll: { position: "absolute", top: 0, right: 0, bottom: 68, left: 0 },
   brand: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 64, paddingLeft: 20, paddingRight: 8 },
   brandName: { flex: 1, fontSize: 22, color: colors.onWorkspace, fontWeight: "700" },
   search: { minHeight: spacing.control, marginHorizontal: 16, borderRadius: 10, backgroundColor: colors.workspaceRaised, color: colors.onWorkspace, paddingHorizontal: 12, paddingVertical: 8, fontSize: 16 },
   railContent: { paddingBottom: 12 },
   sectionRow: { flexDirection: "row", alignItems: "center", paddingRight: 8 },
-  railRow: { minHeight: spacing.control, paddingLeft: 12, paddingRight: 12, paddingVertical: 8, backgroundColor: "transparent", flexDirection: "row", alignItems: "center", gap: 14, marginLeft: 8 },
-  treeToggle: { width: 40, height: 40, alignItems: "center", justifyContent: "center", marginRight: -8 },
+  railItem: { flexDirection: "row", alignItems: "center" },
+  railRow: { flex: 1, minHeight: spacing.control, paddingRight: 12, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 12 },
+  treeToggle: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   selected: { backgroundColor: colors.workspaceRaised, marginLeft: 0 },
+  selectionLine: { position: "absolute", left: 0, top: 0, bottom: 0, width: 3, backgroundColor: colors.workspaceAccent },
+  branchStem: { position: "absolute", left: 26, top: 0, bottom: 0, width: StyleSheet.hairlineWidth, justifyContent: "center", backgroundColor: colors.workspaceBranch },
+  branchArm: { width: 9, height: StyleSheet.hairlineWidth, backgroundColor: colors.workspaceBranch },
   lightSelected: { backgroundColor: colors.primarySoft },
   pressed: { opacity: 0.7 },
   rowLabel: { color: colors.onWorkspace, fontSize: 16, lineHeight: 22, flex: 1 },
   selectedLabel: { fontWeight: "700" },
   lightRowLabel: { color: colors.text, fontSize: 15, lineHeight: 20, flex: 1 },
   lightSelectedLabel: { color: colors.primaryDark, fontWeight: "700" },
-  badge: { minWidth: 22, textAlign: "center", color: colors.onWorkspace, fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  badge: { minWidth: 24, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 12, overflow: "hidden", backgroundColor: colors.workspaceBadge, textAlign: "center", color: colors.onWorkspace, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
   lightBadge: { minWidth: 22, textAlign: "center", color: colors.primaryDark, fontWeight: "700" },
   section: { flex: 1, color: colors.onWorkspace, fontSize: 18, lineHeight: 24, fontWeight: "700", paddingLeft: 20, marginTop: 4 },
-  sectionSpaced: { marginBottom: 4 },
+  sectionSpaced: { flex: 0, marginBottom: 4 },
   lightSection: { color: colors.textSoft, fontSize: 13, fontWeight: "600", marginTop: 16, marginBottom: 4 },
   emptyDark: { color: colors.onWorkspaceMuted, fontSize: 14, paddingHorizontal: 20, paddingVertical: 8 },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.onWorkspaceMuted, opacity: 0.4, marginHorizontal: 20, marginVertical: 12 },
-  profile: { flexDirection: "row", gap: 12, alignItems: "center", minHeight: 68, paddingLeft: 20, paddingRight: 8, paddingVertical: 10 },
+  profile: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: 12, alignItems: "center", minHeight: 68, paddingLeft: 20, paddingRight: 8, paddingVertical: 10,
+    backgroundColor: colors.workspace, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.workspaceRaised },
   profileName: { flex: 1, color: colors.onWorkspace, fontSize: 17, fontWeight: "700" },
   top: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 0, paddingHorizontal: 4, paddingVertical: 4 },
   identity: { flex: 1, minWidth: 0, marginHorizontal: 4 },
@@ -309,7 +326,7 @@ const s = StyleSheet.create({
   secondary: { color: colors.textSoft, fontSize: 14, lineHeight: 20 },
   tabs: { minHeight: 48, flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong, paddingHorizontal: 8 },
   tab: { flex: 1, alignItems: "center", justifyContent: "flex-end", minHeight: 48 },
-  tabText: { color: colors.textSoft, fontSize: 15, lineHeight: 20, fontWeight: "500", paddingHorizontal: 4, paddingBottom: 10 },
+  tabText: { color: colors.textSoft, fontSize: 14, lineHeight: 20, fontWeight: "500", paddingHorizontal: 4, paddingBottom: 8, textAlign: "center" },
   activeTabText: { color: colors.primary, fontWeight: "700" },
   tabIndicator: { height: 3, alignSelf: "stretch", marginHorizontal: 10, borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: "transparent" },
   activeIndicator: { backgroundColor: colors.primary },
@@ -319,8 +336,8 @@ const s = StyleSheet.create({
   person: { flexDirection: "row", gap: 10, alignItems: "center", paddingVertical: 6, paddingHorizontal: 12 },
   overlay: { flex: 1, flexDirection: "row", backgroundColor: colors.overlay },
   overlayRight: { flexDirection: "row-reverse" },
-  sheet: { width: "86%", maxWidth: 380, backgroundColor: colors.surface, paddingBottom: 8 },
-  darkSheet: { backgroundColor: colors.workspace },
+  sheet: { width: "86%", height: "100%", maxWidth: 380, backgroundColor: colors.surface, paddingBottom: 8 },
+  darkSheet: { backgroundColor: colors.workspace, borderTopRightRadius: 18, borderBottomRightRadius: 18, overflow: "hidden" },
   sheetHeading: { paddingLeft: 16, paddingRight: 4, minHeight: 56, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong, flexDirection: "row", alignItems: "center" },
   scrim: { flex: 1 },
 });

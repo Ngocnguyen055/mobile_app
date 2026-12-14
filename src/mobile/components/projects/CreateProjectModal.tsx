@@ -44,7 +44,7 @@ export default function CreateProjectModal({
     onRequestClose={() => !creating && onCloseCreate()}
   >
     <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={styles.modalOverlay}
     >
       <Pressable
@@ -85,13 +85,13 @@ export default function CreateProjectModal({
               [
                 [
                   "independent",
-                  uiCopy("Dự án"),
-                  uiCopy("Nhóm nhỏ, cùng quản lý công việc"),
+                  uiCopy("Dự án độc lập"),
+                  uiCopy("Quản lý công việc trong một dự án"),
                 ],
                 [
                   "hierarchical",
-                  uiCopy("Nhóm dự án"),
-                  uiCopy("Quản lý nhiều dự án nhỏ"),
+                  uiCopy("Dự án tổng"),
+                  uiCopy("Quản lý nhiều dự án con và xem tiến độ chung"),
                 ],
               ] as const
             ).map(([kind, label, description]) => (

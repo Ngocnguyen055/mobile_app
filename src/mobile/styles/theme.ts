@@ -1,24 +1,22 @@
 import { Platform } from "react-native";
 
-// DayMate design tokens (DayMate-UI/01-THIET-KE.md §2).
-// Role-based palette: flat white canvas, ink text, indigo accent for actions.
-// The dark "workspace" family is reserved for the project drawer only.
+// Warm surfaces for reading and evergreen accents for selection and scheduling.
 export const palette = {
   light: {
-    canvas: "#FFFFFF",
-    surfaceSubtle: "#F5F6F9",
-    ink: "#191B24",
-    muted: "#606574",
-    divider: "#E6E8EE",
-    accent: "#473AC9",
+    canvas: "#FAF9F6",
+    surfaceSubtle: "#EFEEE8",
+    ink: "#1B2623",
+    muted: "#58655F",
+    divider: "#DFE2DB",
+    accent: "#126651",
     onAccent: "#FFFFFF",
-    selected: "#EFEEFF",
+    selected: "#E4EFE8",
     success: "#146650",
     warning: "#904909",
     danger: "#B42318",
-    workspace: "#1C1D3B",
-    workspaceSelected: "#363962",
-    workspaceText: "#F5F5FF",
+    workspace: "#182F29",
+    workspaceSelected: "#29483D",
+    workspaceText: "#F1F6F1",
   },
   // Dark values are kept for the architecture; the dark theme is not wired up yet.
   dark: {
@@ -45,18 +43,18 @@ const p = palette.light;
 // screen picks up the same visual language.
 export const colors = {
   primary: p.accent,
-  primaryDark: "#3A2EB0",
+  primaryDark: "#124F40",
   primarySoft: p.selected,
-  primaryBorder: "#D4D0FA",
+  primaryBorder: "#BED2C6",
   accent: p.accent,
   accentSoft: p.selected,
   background: p.canvas,
-  surface: p.canvas,
+  surface: "#FFFEFA",
   surfaceMuted: p.surfaceSubtle,
   text: p.ink,
   textSoft: p.muted,
   border: p.divider,
-  borderStrong: "#D2D5DE",
+  borderStrong: "#C8D0C8",
   danger: p.danger,
   dangerDark: "#912018",
   dangerSoft: "#FEF3F2",
@@ -66,12 +64,15 @@ export const colors = {
   shadow: "#0F172A",
   workspace: p.workspace,
   workspaceRaised: p.workspaceSelected,
-  workspaceBorder: "#2E3160",
+  workspaceBorder: "#34574B",
+  workspaceBranch: "#73988A",
+  workspaceBadge: "#406357",
+  workspaceAccent: "#9DD0B7",
   onWorkspace: p.workspaceText,
-  onWorkspaceMuted: "#B9BCDA",
+  onWorkspaceMuted: "#B8CFC4",
   onAccent: p.onAccent,
   highlight: p.selected,
-  overlay: "rgba(25, 27, 36, 0.5)",
+  overlay: "rgba(17, 29, 25, 0.40)",
   // Agenda accent bars: events vs. task deadlines (meaning, not position).
   eventBar: p.accent,
   taskBar: "#E8913A",
@@ -79,13 +80,13 @@ export const colors = {
 
 export const tones = {
   leaf: { ink: "#146650", paper: "#E3F4EC" },
-  plum: { ink: "#3A2EB0", paper: "#EFEEFF" },
+  plum: { ink: "#365767", paper: "#E8EEF0" },
   ochre: { ink: "#904909", paper: "#FFF4E5" },
   clay: { ink: "#B42318", paper: "#FEF3F2" },
 } as const;
 
 export const displayFont = Platform.OS === "ios" ? "System" : "sans-serif";
-export const radius = { small: 10, control: 12, card: 16, panel: 24, pill: 99 } as const;
+export const radius = { action: 7, small: 10, control: 12, card: 16, panel: 24, pill: 99 } as const;
 export const spacing = { gutter: 16, section: 20, row: 12, control: 48 } as const;
 
 /** Type scale (size / line height) from the design hand-off. */

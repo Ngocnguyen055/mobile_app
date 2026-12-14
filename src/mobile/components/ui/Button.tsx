@@ -9,6 +9,7 @@ type ButtonProps = {
   onPress: () => void;
   disabled?: boolean;
   secondary?: boolean;
+  quiet?: boolean;
   icon?: IconName;
   destructive?: boolean;
 };
@@ -18,6 +19,7 @@ export default function Button({
   onPress,
   disabled = false,
   secondary = false,
+  quiet = false,
   icon,
   destructive = false,
 }: ButtonProps) {
@@ -30,14 +32,15 @@ export default function Button({
       style={({ pressed }) => [
         styles.button,
         secondary && styles.secondaryButton,
+        quiet && styles.quietButton,
         destructive && styles.destructiveButton,
         pressed && styles.pressed,
         disabled && styles.disabledButton,
       ]}
     >
-      {icon && <Icon name={icon} size={16} color={disabled ? colors.textSoft : destructive ? colors.dangerDark : secondary ? colors.primaryDark : colors.onWorkspace} />}
+      {icon && <Icon name={icon} size={16} color={disabled ? colors.textSoft : destructive ? colors.dangerDark : quiet ? colors.primaryDark : secondary ? colors.text : colors.onAccent} />}
       <Text
-        style={[styles.buttonText, secondary && styles.secondaryButtonText, destructive && styles.destructiveButtonText, disabled && styles.disabledButtonText]}
+        style={[styles.buttonText, secondary && styles.secondaryButtonText, quiet && styles.quietButtonText, destructive && styles.destructiveButtonText, disabled && styles.disabledButtonText]}
       >
         {label}
       </Text>

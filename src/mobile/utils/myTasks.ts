@@ -48,7 +48,9 @@ export function groupMyTasks<T extends Pick<Task, "status" | "dueAt">>(tasks: re
         : !task.dueAt ? "noDue"
           : dateKey(task.dueAt) <= today ? "today"
             : dateKey(task.dueAt) === tomorrow ? "tomorrow" : "upcoming";
-    groups.set(section, [...(groups.get(section) ?? []), task]);
+    const group = groups.get(section);
+    if (group) group.push(task);
+    else groups.set(section, [task]);
   }
   return myTaskSectionOrder.flatMap((section) => groups.has(section) ? [{ section, tasks: groups.get(section)! }] : []);
 }

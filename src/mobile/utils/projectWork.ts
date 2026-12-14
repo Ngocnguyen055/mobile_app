@@ -3,6 +3,7 @@ import { taskProgressBlocks } from "../../shared/taskDependencyProgress.ts";
 import { effectiveTaskStatus, idOf } from "../domain/projectPolicy.ts";
 import type { ChatMessage } from "../domain/chat.ts";
 import type { Task } from "../types/api.ts";
+import { compareTasksForDisplay } from "./taskGroups.ts";
 
 const dayMs = 24 * 60 * 60_000;
 
@@ -15,7 +16,22 @@ export const projectWorkFilters = [
 ] as const;
 
 export type ProjectWorkFilter = typeof projectWorkFilters[number][0];
-export type ProjectTaskView = "board" | "people" | "timeline" | "dependencies" | "history" | "workload";
+export type ProjectTaskView = "list" | "board" | "people" | "timeline" | "dependencies" | "history" | "workload";
+
+const taskListOrder = ["doing", "todo", "review", "changes", "done"] as const satisfies readonly Task["status"][];
+
+export function groupProjectTasksByStatus(tasks: readonly Task[]) {
+  const groups = new Map<Task["status"], Task[]>();
+  for (const task of [...tasks].sort(compareTasksForDisplay)) {
+    const group = groups.get(task.status);
+    if (group) group.push(task);
+    else groups.set(task.status, [task]);
+  }
+  return taskListOrder.flatMap((status) => {
+    const rows = groups.get(status);
+    return rows ? [{ status, tasks: rows }] : [];
+  });
+}
 
 /** Views listed under the project's "Kế hoạch" tab; the rest belong to "Công việc". */
 export const planTaskViews = ["timeline", "dependencies", "history", "workload"] as const satisfies readonly ProjectTaskView[];

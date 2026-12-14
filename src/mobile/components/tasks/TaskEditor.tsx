@@ -18,7 +18,7 @@ import type { Project, Task, User } from "../../services/api.ts";
 import { canManageTask, roleLabels } from "../../domain/projectPolicy.ts";
 import type { TaskDependencyDraft } from "../../domain/taskDependencies.ts";
 import type { TaskScheduleAction } from "../../domain/taskSchedule.ts";
-import { parseViDateTime } from "../../utils/calendar.ts";
+import { formatViDateTime, parseViDateTime } from "../../utils/calendar.ts";
 import NativeDateTimeField from "../ui/NativeDateTimeField.tsx";
 import { styles } from "../../styles/app.ts";
 import {
@@ -27,6 +27,7 @@ import {
   taskAssigneeRole,
 } from "../../utils/taskGroups.ts";
 import Icon from "../ui/Icon.tsx";
+import IconButton from "../ui/IconButton.tsx";
 import TextField from "../ui/TextField.tsx";
 import TaskDependenciesEditor from "./TaskDependenciesEditor.tsx";
 import TaskEditorScroll from "./TaskEditorScroll.tsx";
@@ -106,13 +107,14 @@ function TaskEditor({
   const { t } = useLanguage();
   const { width } = useWindowDimensions();
   const isLargeScreen = width >= 768;
+  const fullScreen = !isLargeScreen;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [editingDependency, setEditingDependency] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState<boolean | null>(null);
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleFocus, setScheduleFocus] = useState<string | null>(null);
-  const [overviewView, setOverviewView] = useState<ScheduleOverviewView>("diagram");
+  const [overviewView, setOverviewView] = useState<ScheduleOverviewView>("timeline");
   const canAddDependencies = canManageTask(project, editTask ?? { assignee: assigneeId });
   const needsDependencyChange = !canAddDependencies && dependencies.length > 0;
   const advancedExpanded = needsDependencyChange ||
@@ -120,10 +122,10 @@ function TaskEditor({
   const advancedLocked = saving || editingDependency || needsDependencyChange;
   const saveDisabled =
     saving || editingSchedule || !title.trim() ||
-    (schedulePreview ? !schedulePreview.token : editingDependency || needsDependencyChange);
+    (schedulePreview ? !schedulePreview.token || !!schedulePreview.issues.length : editingDependency || needsDependencyChange);
   const focusSchedule = (focus: string | null) => { setEditingSchedule(false); setScheduleFocus(focus); };
   const close = schedulePreview ? (scheduleFocus ? () => focusSchedule(null) : onDismissPreview) : onClose;
-  const action = schedulePreview ? (schedulePreview.moves.length ? uiCopy("Áp dụng đổi lịch") : uiCopy("Lưu thay đổi"))
+  const action = schedulePreview ? t("Tiếp tục", "Continue")
     : editTask ? (scheduleChanged ? uiCopy("Xem tác động") : uiCopy("Lưu thay đổi")) : uiCopy("Xác nhận tạo công việc");
   const selectedAssignee = members.find((member) => member._id === assigneeId);
   const assigneeName = (selectedAssignee?.name || uiCopy("Chưa phân công")) +
@@ -143,7 +145,7 @@ function TaskEditor({
   }, [visible, editTask?._id]);
   useEffect(() => {
     setEditingSchedule(false);
-    if (!schedulePreview) { setScheduleFocus(null); setOverviewView("diagram"); }
+    if (!schedulePreview) { setScheduleFocus(null); setOverviewView("timeline"); }
   }, [schedulePreview]);
 
   const selectAssignee = (id: string) => {
@@ -154,12 +156,17 @@ function TaskEditor({
 
   const save = () => {
     Keyboard.dismiss();
-    const count = schedulePreview?.conflicts.length ?? 0;
-    if (!count) { onSave(); return; }
-    showDialog(uiCopy("{0} khoảng trùng giờ", count), uiCopy("Bạn có thể giữ lịch nếu các việc làm xen kẽ được."), [
-      { text: uiCopy("Xem các khoảng trùng"), style: "secondary", onPress: () => focusSchedule("overlaps") },
-      { text: uiCopy("Giữ lịch và áp dụng"), onPress: () => onSave({ acceptConflicts: true }) },
-    ], { cancelable: true, tone: "warning", icon: "clock" });
+    if (!schedulePreview) { onSave(); return; }
+    const count = schedulePreview.conflicts.length;
+    const summary = [t(`Cập nhật ${schedulePreview.moves.length + 1} công việc.`, `Update ${schedulePreview.moves.length + 1} tasks.`),
+      schedulePreview.finishAfter ? uiCopy("Mốc kết thúc theo lịch ·") + " " + formatViDateTime(schedulePreview.finishAfter) : "",
+      count ? uiCopy("Bạn có thể giữ lịch nếu các việc làm xen kẽ được.") : "",
+    ].filter(Boolean).join("\n");
+    showDialog(count ? uiCopy("{0} khoảng trùng giờ", count) : uiCopy("Áp dụng đổi lịch"), summary, [
+      { text: uiCopy("Hủy"), style: "cancel" },
+      ...(count ? [{ text: uiCopy("Xem các khoảng trùng"), style: "secondary" as const, onPress: () => focusSchedule("overlaps") }] : []),
+      { text: count ? uiCopy("Giữ lịch và áp dụng") : uiCopy("Áp dụng đổi lịch"), onPress: () => onSave({ acceptConflicts: count > 0 }) },
+    ], { cancelable: true, tone: count ? "warning" : "info", icon: "clock" });
   };
 
   const renderReview = (focus: string | null) => schedulePreview && <TaskScheduleReview preview={schedulePreview} members={members} saving={saving || (isLargeScreen && !focus && editingSchedule)}
@@ -169,30 +176,30 @@ function TaskEditor({
 
   return (
     <DialogModal
-      transparent
+      transparent={!fullScreen}
       animationType="slide"
       visible={visible}
       onRequestClose={() => { if (!saving) close(); }}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={[styles.modalOverlay, isLargeScreen && styles.taskEditorOverlayWide]}
       >
-        <Pressable
+        {!fullScreen && <Pressable
           accessibilityLabel={uiCopy("Đóng")}
           disabled={saving}
           onPress={close}
           style={[styles.modalDismissArea, isLargeScreen && styles.taskEditorBackdropWide]}
-        />
-        <SafeAreaView edges={["left", "right"]} style={[styles.taskEditorSheet, isLargeScreen && styles.taskEditorSheetWide, isLargeScreen && !schedulePreview && styles.taskEditorFormWide]}>
-          {!isLargeScreen && <View style={styles.modalHandle} />}
-          <View style={styles.createProjectHeader}>
+        />}
+        <SafeAreaView edges={fullScreen ? ["top", "left", "right"] : ["left", "right"]} style={[styles.taskEditorSheet, fullScreen && styles.taskEditorFullScreen, isLargeScreen && styles.taskEditorSheetWide, isLargeScreen && !schedulePreview && styles.taskEditorFormWide]}>
+          <View style={[styles.createProjectHeader, fullScreen && styles.taskEditorHeader]}>
+            {fullScreen && <IconButton icon="arrow-left" label={uiCopy("Quay lại")} disabled={saving} onPress={close} />}
             <View style={styles.modalTitleCopy}>
               <Text accessibilityRole="header" style={styles.heading}>
-                {schedulePreview ? (isLargeScreen || !scheduleFocus ? uiCopy("Tác động khi đổi lịch") : scheduleFocus === "overlaps" ? uiCopy("Khoảng trùng giờ") : uiCopy("Chi tiết đổi lịch")) : editTask ? uiCopy("Sửa công việc") : uiCopy("Tạo công việc mới")}
+                {schedulePreview ? (isLargeScreen || !scheduleFocus ? t("Dời lịch", "Reschedule") : scheduleFocus === "overlaps" ? uiCopy("Khoảng trùng giờ") : uiCopy("Chi tiết đổi lịch")) : editTask ? uiCopy("Sửa công việc") : uiCopy("Tạo công việc mới")}
               </Text>
             </View>
-            <Pressable
+            {!fullScreen && <Pressable
               accessibilityRole="button"
               accessibilityLabel={uiCopy("Đóng")}
               disabled={saving}
@@ -200,7 +207,7 @@ function TaskEditor({
               style={styles.modalCloseButton}
             >
               <Text style={styles.modalCloseText}>{uiCopy("×")}</Text>
-            </Pressable>
+            </Pressable>}
           </View>
           {!!error && <Text style={styles.error}>{error}</Text>}
           {schedulePreview ? <View style={isLargeScreen ? styles.taskScheduleSplit : styles.taskScheduleMaster}>

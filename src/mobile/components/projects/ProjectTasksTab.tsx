@@ -13,6 +13,7 @@ import type { TaskAssigneeGroup } from "../../utils/taskGroups.ts";
 import TaskEditor from "../tasks/TaskEditor.tsx";
 import TaskGroup from "../tasks/TaskGroup.tsx";
 import ProjectTaskBoard from "./ProjectTaskBoard.tsx";
+import ProjectTaskList from "./ProjectTaskList.tsx";
 import ProjectDependencyPanel from "./ProjectDependencyPanel.tsx";
 import ProjectWorkloadPanel from "./ProjectWorkloadPanel.tsx";
 import EmptyState from "../ui/EmptyState.tsx";
@@ -109,7 +110,7 @@ function ProjectTasksTab({
   const tasksById = useMemo(() => new Map(tasks.map((task) => [task._id, task])), [tasks]);
   const projectGroup = isProjectGroup(project);
   const view = projectGroup ? "people" : taskView;
-  const showTaskList = view === "board" || view === "people";
+  const showTaskList = !isPlanTaskView(view);
   const { show: showDialog } = useDialog();
   const shown = filterProjectWork(tasks, tasksById, workFilter, currentUserId, Date.now());
   const filtered = workFilter !== "all";
@@ -121,16 +122,16 @@ function ProjectTasksTab({
   const planning = isPlanTaskView(view);
   const views: (readonly [ProjectTaskView, string])[] = planning
     ? [["timeline", uiCopy("Dòng thời gian")], ["dependencies", uiCopy("Phụ thuộc")], ["history", uiCopy("Lịch sử")], ["workload", uiCopy("Tải việc")]]
-    : [["board", uiCopy("Bảng Kanban")], ["people", uiCopy("Theo người")]];
+    : [["list", uiCopy("Danh sách")], ["board", uiCopy("Bảng Kanban")], ["people", uiCopy("Theo người")]];
   const currentViewLabel = views.find(([mode]) => mode === view)?.[1] ?? views[0][1];
   const openViewMenu = () => showDialog(uiCopy(planning ? "Chế độ kế hoạch" : "Cách xem công việc"), undefined, [
-    ...views.map(([mode, label]) => ({ text: (mode === taskView ? "✓ " : "") + label, style: mode === taskView ? "default" as const : "secondary" as const, onPress: () => onViewChange(mode) })),
+    ...views.map(([mode, label]) => ({ text: label, selected: mode === taskView, onPress: () => onViewChange(mode) })),
     { text: uiCopy("Đóng"), style: "cancel" as const },
-  ]);
+  ], { presentation: "sheet" });
   const openFilterMenu = () => showDialog(uiCopy("Lọc công việc"), undefined, [
-    ...projectWorkFilters.map(([filter, label]) => ({ text: (filter === workFilter ? "✓ " : "") + uiCopy(label), style: filter === workFilter ? "default" as const : "secondary" as const, onPress: () => onFilterChange(filter) })),
+    ...projectWorkFilters.map(([filter, label]) => ({ text: uiCopy(label), selected: filter === workFilter, onPress: () => onFilterChange(filter) })),
     { text: uiCopy("Đóng"), style: "cancel" as const },
-  ]);
+  ], { presentation: "sheet" });
   const visibleGroups = workFilter === "all" ? groups : groups
     .map((item) => ({ ...item, tasks: item.tasks.filter((task) => visibleIds.has(task._id)) }))
     .filter((item) => item.tasks.length);
@@ -149,7 +150,7 @@ function ProjectTasksTab({
           <IconButton icon="filter" label={`${uiCopy("Lọc công việc")}: ${filterLabel}`} onPress={openFilterMenu} />
           {filtered && <View pointerEvents="none" style={local.filterDot} />}
         </View>}
-        {canCreateTask(project) && (
+        {canCreateTask(project) && !planning && (
           <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Tạo việc")} onPress={() => onBeginTask()}
             style={({ pressed }) => [local.create, pressed && local.pressed]}>
             <Icon name="plus" size={24} color={colors.primary} />
@@ -163,11 +164,15 @@ function ProjectTasksTab({
         </Pressable>
       )}
       {(view === "dependencies" || view === "timeline" || view === "history") && <ProjectDependencyPanel key={project._id}
-        view={view === "dependencies" ? "links" : view} projectId={project._id} canCaptureBaseline={canCreateTask(project)} tasks={tasksById} onOpenTask={onOpenRelatedTask} />}
+        view={view === "dependencies" ? "links" : view} projectId={project._id} canCaptureBaseline={!project.archived && !!project.permissions.manageProject} tasks={tasksById} onOpenTask={onOpenRelatedTask} />}
       {view === "workload" && <ProjectWorkloadPanel key={project._id} project={project} tasks={tasks} members={members} onSaveCapacity={onSaveWorkloadCapacity} />}
       {showTaskList && !shown.length && (
         <EmptyState icon={filtered ? "search" : "check-square"}
           title={uiCopy(filtered ? "Không có công việc phù hợp" : "Chưa có công việc")} />
+      )}
+      {view === "list" && !!shown.length && (
+        <ProjectTaskList tasks={shown} tasksById={tasksById} project={project} members={members} currentUserId={currentUserId}
+          onChangeStatus={onChangeStatus} onEdit={onEditTask} onOpenRelatedTask={onOpenRelatedTask} onDelete={onDeleteTask} />
       )}
       {view === "board" && !!shown.length && (
         <ProjectTaskBoard key={workFilter} tasks={shown} tasksById={tasksById} project={project} members={members} filtered={filtered}
@@ -228,8 +233,8 @@ function ProjectTasksTab({
 const local = StyleSheet.create({
   bar: { minHeight: 52, flexDirection: "row", alignItems: "center", marginTop: -4, marginRight: -8,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderStrong },
-  viewButton: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 8 },
-  viewLabel: { color: colors.text, fontSize: 17, lineHeight: 24, fontWeight: "600" },
+  viewButton: { minHeight: 48, flexDirection: "row", alignItems: "center", flexShrink: 1, gap: 6, paddingRight: 8 },
+  viewLabel: { color: colors.text, fontSize: 17, lineHeight: 24, fontWeight: "600", flexShrink: 1 },
   spacer: { flex: 1 },
   pressed: { opacity: 0.6 },
   create: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },

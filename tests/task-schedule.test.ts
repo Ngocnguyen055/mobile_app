@@ -105,4 +105,34 @@ describe("dependency scheduling", () => {
       { startsAt: at(9), dueAt: at(12), planned: { startsAt: at(8), dueAt: at(12) }, otherPlanned: { startsAt: at(9), dueAt: at(12) } },
     ]);
   });
+
+  it("recalculates the handoff when testing moves to avoid a meeting while enforcing the FS lag", () => {
+    const a = task("api", 13, 14);
+    const b = { ...task("test", 14, 15, [{ predecessorId: a._id, type: "FS", lagMinutes: 30 }]), startsAt: at(14, 30), dueAt: at(15, 30) };
+    const c = { ...task("handoff", 15, 16, [{ predecessorId: b._id, type: "FS" }]), startsAt: at(15, 30) };
+    const d = { ...task("meeting", 15, 16), startsAt: at(15, 30) };
+    const original = [a, b, c, d];
+    const proposed = { ...a, dueAt: at(15) };
+    const windows = (rows: ScheduleTask[]) => rows.map(({ _id, title, startsAt, dueAt }) => ({
+      taskId: _id, title, startsAt, dueAt, assigneeId: _id === b._id || _id === d._id ? "linh" : _id,
+    }));
+    const overlaps = (plan: ReturnType<typeof planScheduleChange>) => {
+      const chain = windows(plan.chain.map(({ task }) => task));
+      return findScheduleConflicts(chain, [...chain, ...windows([d])], windows(original));
+    };
+    const preview = planScheduleChange(original, proposed, () => true);
+    expect(preview.moves).toMatchObject([
+      { taskId: b._id, after: { startsAt: at(15, 30), dueAt: at(16, 30) } },
+      { taskId: c._id, after: { startsAt: at(16, 30), dueAt: at(17) } },
+    ]);
+    expect(preview.finishBefore).toBe(at(16));
+    expect(preview.finishAfter).toBe(at(17));
+    expect(overlaps(preview)).toMatchObject([{ taskId: b._id, otherTaskId: d._id, startsAt: at(15, 30), dueAt: at(16) }]);
+    const early = planScheduleChange(original, proposed, () => true, [{ taskId: b._id, startsAt: at(15, 10), dueAt: at(16, 10) }]);
+    expect(early.issues).toMatchObject([{ taskId: b._id, earliestAt: at(15, 30) }]);
+    const later = planScheduleChange(original, proposed, () => true, [{ taskId: b._id, startsAt: at(16), dueAt: at(17) }]);
+    expect(later.issues).toEqual([]);
+    expect(later.finishAfter).toBe(at(17, 30));
+    expect(overlaps(later)).toEqual([]);
+  });
 });

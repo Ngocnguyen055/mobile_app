@@ -1,9 +1,10 @@
 import { useLanguage, useUiCopy } from "../services/language.ts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import TaskStatusGlyph from "../components/tasks/TaskStatusGlyph.tsx";
 import { useDialog } from "../components/ui/DialogProvider.tsx";
 import EmptyState from "../components/ui/EmptyState.tsx";
+import DraftInput from "../components/ui/DraftInput.tsx";
 import Icon from "../components/ui/Icon.tsx";
 import IconButton from "../components/ui/IconButton.tsx";
 import { effectiveTaskStatus, taskStatusLabels } from "../domain/projectPolicy.ts";
@@ -30,8 +31,11 @@ const searchKey = (value: string) =>
   value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d").trim();
 const deadline = (task: Task) => task.dueAt ? Date.parse(task.dueAt) : Number.MAX_SAFE_INTEGER;
 
-export default function MyTasksScreen({ onOpenTask, onRegisterRefresh }: {
+export type MyTasksSession = { filter: MyTaskFilter; query: string; searchOpen: boolean; doneOpen: boolean };
+
+export default function MyTasksScreen({ onOpenTask, onRegisterRefresh, session }: {
   onOpenTask: (task: Task) => void;
+  session: RefObject<MyTasksSession | null>;
   /** Lets the parent's pull-to-refresh reuse this screen's own reload. */
   onRegisterRefresh?: (refresh: (() => Promise<unknown>) | null) => void;
 }) {
@@ -41,11 +45,15 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh }: {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [issue, setIssue] = useState(false);
-  const [filter, setFilter] = useState<MyTaskFilter>("all");
-  const [query, setQuery] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [doneOpen, setDoneOpen] = useState(false);
+  const [filter, setFilter] = useState(() => session.current?.filter ?? "all");
+  const [query, setQuery] = useState(() => session.current?.query ?? "");
+  const [searchOpen, setSearchOpen] = useState(() => session.current?.searchOpen ?? false);
+  const [doneOpen, setDoneOpen] = useState(() => session.current?.doneOpen ?? false);
+  const searchInput = useRef<TextInput>(null);
   const request = useRef(0);
+  useEffect(() => {
+    session.current = { filter, query, searchOpen, doneOpen };
+  }, [session, filter, query, searchOpen, doneOpen]);
   const load = useCallback(async () => {
     const revision = ++request.current;
     setLoading(true);
@@ -69,27 +77,31 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh }: {
     return () => onRegisterRefresh?.(null);
   }, [load, onRegisterRefresh]);
 
-  const keyword = searchKey(query);
+  const deferredQuery = useDeferredValue(query);
+  const keyword = searchKey(deferredQuery);
   const now = Date.now();
   const filterCounts = taskFilterCounts(tasks ?? [], now);
-  const rows = (tasks ?? [])
-    .map((task) => ({ task, source: taskProjectSource(task.project), status: task.status, dueAt: task.dueAt }))
-    .filter(({ task, source }) => {
+  const indexed = useMemo(() => (tasks ?? []).map((task) => {
+    const source = taskProjectSource(task.project);
+    return { task, source, status: task.status, dueAt: task.dueAt,
+      searchable: searchKey(`${task.title} ${source?.name ?? ""} ${source?.groupName ?? ""}`) };
+  }), [tasks]);
+  const rows = indexed.filter(({ task, searchable }) => {
       if (filter === "open" && task.status === "done") return false;
       if (filter === "done" && task.status !== "done") return false;
       if (filter === "late" && effectiveTaskStatus(task, now) !== "overdue") return false;
-      return searchKey(`${task.title} ${source?.name ?? ""} ${source?.groupName ?? ""}`).includes(keyword);
+      return searchable.includes(keyword);
     });
   const sections = groupMyTasks(rows, now);
   const filterLabel = uiCopy(filters.find(([value]) => value === filter)![1]);
 
   const openFilter = () => showDialog(uiCopy("Lọc công việc"), undefined, [
     ...filters.map(([value, label]) => ({
-      text: `${value === filter ? "✓ " : ""}${uiCopy(label)}${tasks ? ` · ${filterCounts[value]}` : ""}`,
-      style: value === filter ? "default" as const : "secondary" as const, onPress: () => setFilter(value),
+      text: uiCopy(label), detail: tasks ? String(filterCounts[value]) : undefined,
+      selected: value === filter, onPress: () => setFilter(value),
     })),
     { text: uiCopy("Đóng"), style: "cancel" as const },
-  ]);
+  ], { presentation: "sheet" });
 
   const dueText = (task: Task, section: MyTaskSection) => {
     if (!task.dueAt) return "";
@@ -104,7 +116,11 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh }: {
       <View style={local.titleRow}>
         <Text accessibilityRole="header" style={local.title}>{t("Việc của tôi", "My tasks")}</Text>
         <IconButton icon={searchOpen ? "x" : "search"} label={searchOpen ? uiCopy("Đóng tìm kiếm") : uiCopy("Tìm công việc hoặc dự án")}
-          onPress={() => { if (searchOpen) setQuery(""); setSearchOpen(!searchOpen); }} />
+          onPress={() => {
+            if (searchOpen) setQuery("");
+            else requestAnimationFrame(() => searchInput.current?.focus());
+            setSearchOpen(!searchOpen);
+          }} />
         <View>
           <IconButton icon="filter" label={`${uiCopy("Lọc công việc")}: ${filterLabel}`} onPress={openFilter} />
           {filter !== "all" && <View pointerEvents="none" style={local.filterDot} />}
@@ -113,12 +129,15 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh }: {
       {searchOpen && (
         <View style={styles.projectSearchBox}>
           <Icon name="search" size={18} color={colors.textSoft} />
-          <TextInput
-            autoFocus
+          <DraftInput
+            ref={searchInput}
             accessibilityLabel={uiCopy("Tìm theo công việc hoặc dự án")}
             placeholder={uiCopy("Tìm công việc hoặc dự án")}
             placeholderTextColor={colors.textSoft}
-            value={query}
+            initialValue={query}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
             onChangeText={setQuery}
             style={styles.projectSearchInput}
           />
@@ -141,7 +160,7 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh }: {
         <EmptyState
           icon={tasks?.length ? "search" : "check-circle"}
           title={tasks?.length ? uiCopy("Không có công việc phù hợp") : uiCopy("Bạn chưa có công việc được giao")}
-          action={tasks?.length ? { label: uiCopy("Xóa bộ lọc"), onPress: () => { setFilter("all"); setQuery(""); } } : undefined}
+          action={tasks?.length ? { label: uiCopy("Xóa bộ lọc"), onPress: () => { setFilter("all"); searchInput.current?.clear(); setQuery(""); } } : undefined}
         />
       )}
       {sections.map(({ section, tasks: items }) => {

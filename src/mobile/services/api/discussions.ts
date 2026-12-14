@@ -8,8 +8,8 @@ export const getProjectDocuments = (projectId: string) =>
   api<DocumentRow[]>(`/projects/${projectId}/documents`);
 export const projectDocumentUrl = (projectId: string, documentId: string) =>
   `${API_URL}/projects/${projectId}/documents/${documentId}`;
-export const getDiscussionComments = (projectId: string, postId: string) =>
-  api<DiscussionComment[]>(`${base(projectId)}/${postId}/comments`);
+export const getDiscussionComments = (projectId: string, postId: string, signal?: AbortSignal) =>
+  api<DiscussionComment[]>(`${base(projectId)}/${postId}/comments`, { signal });
 
 export function saveDiscussion(
   projectId: string,

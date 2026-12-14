@@ -1,6 +1,6 @@
 import { uiCopy } from "../services/language.ts";
 import {
-  useState,
+  useRef, useState,
   type MutableRefObject
 } from "react";
 import type { ScrollView } from "react-native";
@@ -23,7 +23,7 @@ import {
 } from "../services/local.ts";
 import type { Project, Task, User } from "../types/api.ts";
 import type { ProjectTab } from "../types/index.ts";
-import type { ProjectTaskView, ProjectWorkFilter } from "../utils/projectWork.ts";
+import { isPlanTaskView, type ProjectTaskView, type ProjectWorkFilter } from "../utils/projectWork.ts";
 import {
   formatViDate,
   parseViDateTime,
@@ -40,6 +40,7 @@ type UseTasksOptions = {
   onError: (message: string) => void;
   onTabChange: (tab: ProjectTab) => void;
   onReloadProject: (projectId: string, open?: boolean) => Promise<unknown>;
+  onOpenTaskWorkspace: (projectId: string, taskId: string) => Promise<{ tasks: Task[] }>;
   onReloadCalendar: () => Promise<unknown>;
 };
 
@@ -66,6 +67,7 @@ export function useTasks({
   onError,
   onTabChange,
   onReloadProject,
+  onOpenTaskWorkspace,
   onReloadCalendar,
 }: UseTasksOptions) {
   const { show: showDialog } = useDialog();
@@ -82,9 +84,21 @@ export function useTasks({
   const [taskDependencies, setTaskDependencies] = useState<TaskDependencyDraft[]>([]);
   const [taskEditorVisible, setTaskEditorVisible] = useState(false);
   const [taskSaving, setTaskSaving] = useState(false);
+  const taskRequest = useRef(false);
   const [schedulePreview, setSchedulePreview] = useState<SchedulePreview | null>(null);
   const [scheduleOverrides, setScheduleOverrides] = useState<ScheduleOverride[]>([]);
-  const [taskView, setTaskView] = useState<ProjectTaskView>("board");
+  const [taskView, setActiveTaskView] = useState<ProjectTaskView>("list");
+  const lastTaskView = useRef<ProjectTaskView>("list");
+  const lastPlanView = useRef<ProjectTaskView>("timeline");
+  const setTaskView = (view: ProjectTaskView) => {
+    if (isPlanTaskView(view)) lastPlanView.current = view;
+    else lastTaskView.current = view;
+    setActiveTaskView(view);
+  };
+  const selectTaskArea = (plan: boolean) => {
+    setActiveTaskView(plan ? lastPlanView.current : lastTaskView.current);
+    onTabChange("tasks");
+  };
   const [workFilter, setWorkFilter] = useState<ProjectWorkFilter>("all");
   const [expandedTaskGroups, setExpandedTaskGroups] = useState<
     Record<string, boolean>
@@ -129,7 +143,8 @@ export function useTasks({
     resetTaskForm();
     setTaskEditorVisible(false);
     setTaskSaving(false);
-    setTaskView("board");
+    setTaskView("list");
+    lastPlanView.current = "timeline";
     setWorkFilter("all");
     setExpandedTaskGroups({});
     clearFocus();
@@ -153,7 +168,7 @@ export function useTasks({
   const openTaskBoard = (filter: ProjectWorkFilter = "all") => {
     clearFocus();
     resetFocusLayout();
-    setTaskView("board");
+    setTaskView("list");
     setWorkFilter(filter);
     onTabChange("tasks");
   };
@@ -166,7 +181,7 @@ export function useTasks({
   };
 
   const saveTask = async (action?: TaskScheduleAction) => {
-    if (!project || taskSaving) return;
+    if (!project || taskRequest.current) return;
     const canSave = editTask
       ? canManageTask(project, editTask)
       : canCreateTask(project);
@@ -191,6 +206,7 @@ export function useTasks({
       ...(taskStartsAt !== originalStart && { startsAt: startsAt ?? undefined }),
       ...(taskDue !== originalDue && { dueAt: dueAt ?? undefined }),
     };
+    taskRequest.current = true;
     setTaskSaving(true);
     try {
       if (editTask && (action?.overrides || (taskScheduleChanged && !schedulePreview))) {
@@ -229,6 +245,7 @@ export function useTasks({
       if (error instanceof ApiError && error.status === 409) setSchedulePreview(null);
       throw error;
     } finally {
+      taskRequest.current = false;
       setTaskSaving(false);
     }
   };
@@ -258,7 +275,7 @@ export function useTasks({
     setTaskEditorVisible(true);
   };
 
-  const openTaskInList = async (task: Task) => {
+  const openTaskInList = async (task: Task, workspaceReset = false) => {
     const projectId = calendarProjectId(task.project);
     if (!projectId) throw new Error(uiCopy("Công việc không còn thuộc dự án hợp lệ."));
     if (projectRef.current?._id !== projectId) await onReloadProject(projectId);
@@ -266,7 +283,7 @@ export function useTasks({
     resetTaskForm();
     setTaskEditorVisible(false);
     clearFocus();
-    if (taskView !== "people" || workFilter !== "all") resetFocusLayout();
+    if (workspaceReset || taskView !== "people" || workFilter !== "all") resetFocusLayout();
     setTaskView("people");
     setWorkFilter("all");
     focusTask(task._id, groupKey);
@@ -278,8 +295,9 @@ export function useTasks({
   const openTaskFromCalendar = async (task: Task) => {
     const id = calendarProjectId(task.project);
     if (!id) throw new Error(uiCopy("Công việc không còn thuộc dự án hợp lệ."));
-    await onReloadProject(id);
-    selectTask(task);
+    const { tasks: currentTasks } = await onOpenTaskWorkspace(id, task._id);
+    const current = currentTasks.find((row) => row._id === task._id);
+    if (current) await openTaskInList(current, true);
   };
 
   const changeStatus = async (task: Task, status: Task["status"], workflowNote?: string) => {
@@ -357,6 +375,7 @@ export function useTasks({
     dismissSchedulePreview: () => { setSchedulePreview(null); onError(""); },
     taskView,
     setTaskView,
+    selectTaskArea,
     workFilter,
     setWorkFilter,
     openTaskBoard,

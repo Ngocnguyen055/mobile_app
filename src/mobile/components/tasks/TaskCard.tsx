@@ -17,6 +17,7 @@ import { styles } from "../../styles/app.ts";
 import { colors } from "../../styles/theme.ts";
 import Button from "../ui/Button.tsx";
 import Icon from "../ui/Icon.tsx";
+import { Avatar } from "../ui/Header.tsx";
 import TaskStatusBadge from "./TaskStatusBadge.tsx";
 import TaskStatusGlyph from "./TaskStatusGlyph.tsx";
 import TaskCrossProjectLinks from "./TaskCrossProjectLinks.tsx";
@@ -29,6 +30,7 @@ type TaskCardProps = {
   currentUserId: string;
   focused: boolean;
   assigneeLabel?: string;
+  showAssigneeAvatar?: boolean;
   onLayout: (taskId: string, y: number) => void;
   onChangeStatus: (task: Task, status: Task["status"], note?: string) => void;
   onOpenRelatedTask: (task: Task) => void;
@@ -47,6 +49,7 @@ function TaskCard({
   currentUserId,
   focused,
   assigneeLabel,
+  showAssigneeAvatar,
   onLayout,
   onChangeStatus,
   onOpenRelatedTask,
@@ -73,7 +76,7 @@ function TaskCard({
   const blocks = blocksFor("done");
   const blockedLinks = new Map(blocks.map((block) => [block.predecessorId, block]));
   const startBlocked = blocks.some((block) => block.target === "start");
-  const waiting = assigneeLabel && task.status === "todo" ? startBlocked : blocks.length > 0;
+  const waiting = task.status === "todo" ? startBlocked : blocks.length > 0;
   const nextReadyAt = blocks.reduce((first, block) => Math.min(first, block.readyAt ?? Infinity), Infinity);
 
   useEffect(() => {
@@ -104,7 +107,7 @@ function TaskCard({
 
   const meta = [
     task.dueAt ? uiCopy("Hạn {0}", formatViDateTime(task.dueAt)) : uiCopy("Chưa đặt hạn"),
-    assigneeLabel,
+    showAssigneeAvatar ? undefined : assigneeLabel,
   ].filter(Boolean).join(" · ");
   const attention = [
     status === "overdue" ? uiCopy("Quá hạn") : "",
@@ -117,7 +120,7 @@ function TaskCard({
       style={[local.container, focused && local.focused]}
     >
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-        accessibilityLabel={[task.title, uiCopy(taskStatusLabels[task.status]), meta, ...attention, isMine ? uiCopy("Của bạn") : ""].filter(Boolean).join(". ")}
+        accessibilityLabel={[task.title, uiCopy(taskStatusLabels[task.status]), meta, showAssigneeAvatar ? assigneeLabel : "", ...attention, isMine ? uiCopy("Của bạn") : ""].filter(Boolean).join(". ")}
         accessibilityHint={expanded ? uiCopy("Thu gọn") : uiCopy("Chi tiết")}
         onPress={() => setShowDetails(!expanded)} style={({ pressed }) => [local.row, pressed && local.pressed]}>
         <TaskStatusGlyph status={task.status} />
@@ -131,10 +134,12 @@ function TaskCard({
             </View>
           )}
         </View>
-        {isMine && <Text style={local.mine}>{uiCopy("Bạn")}</Text>}
-        <Icon name={expanded ? "chevron-up" : "chevron-down"} size={18} color={colors.textSoft} />
+        {showAssigneeAvatar && assigneeLabel ? <Avatar name={assigneeLabel} /> : (
+          <Icon name={expanded ? "chevron-up" : "chevron-down"} size={18} color={colors.textSoft} />
+        )}
       </Pressable>
       {expanded && <View style={local.details}>
+      {showAssigneeAvatar && <Text style={styles.taskTimeText}>{assigneeLabel || uiCopy("Chưa phân công")}</Text>}
       {!!task.description && (
         <Text style={styles.taskDescription}>{task.description}</Text>
       )}
@@ -206,6 +211,8 @@ function TaskCard({
         {canChangeTaskStatus(project, task, currentUserId) && statuses.map((next) => {
           const selected = task.status === next;
           const blocked = next === "done" ? blocks.length > 0 : next === "doing" && startBlocked;
+          const primary = !blocked && ((task.status === "todo" || task.status === "changes") ? next === "doing"
+            : task.status === "doing" ? next === (project.reviewRequired ? "review" : "done") : task.status === "review" && next === "done");
           return (
             <Pressable
               key={next}
@@ -214,9 +221,9 @@ function TaskCard({
               accessibilityHint={blocked ? uiCopy("Chạm để xem lý do chưa thể cập nhật") : undefined}
               onPress={() => pressStatus(next)}
               disabled={selected}
-              style={[styles.smallButton, styles.taskProgressAction, selected && styles.disabled, blocked && styles.taskProgressBlockedButton]}
+              style={[styles.smallButton, styles.taskProgressAction, !primary && local.secondaryAction, selected && styles.disabled, blocked && styles.taskProgressBlockedButton]}
             >
-              <Text style={[styles.buttonText, blocked && styles.taskProgressBlockedText]}>{next === "done" && task.status === "review" ? uiCopy("Duyệt hoàn thành") : uiCopy(actionLabels[next])}</Text>
+              <Text style={[styles.buttonText, !primary && local.secondaryActionText, blocked && styles.taskProgressBlockedText]}>{next === "done" && task.status === "review" ? uiCopy("Duyệt hoàn thành") : uiCopy(actionLabels[next])}</Text>
             </Pressable>
           );
         })}
@@ -239,7 +246,9 @@ function TaskCard({
 
 const local = StyleSheet.create({
   container: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderStrong },
-  focused: { backgroundColor: colors.primarySoft },
+  focused: { borderLeftWidth: 2, borderLeftColor: colors.primary, paddingLeft: 8 },
+  secondaryAction: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.borderStrong },
+  secondaryActionText: { color: colors.text },
   row: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12 },
   pressed: { backgroundColor: colors.surfaceMuted },
   copy: { flex: 1, minWidth: 0, gap: 2 },
@@ -250,7 +259,6 @@ const local = StyleSheet.create({
   danger: { color: colors.danger },
   warning: { color: colors.warning },
   accent: { color: colors.primaryDark },
-  mine: { color: colors.primaryDark, fontSize: 13, fontWeight: "700" },
   details: { gap: 10, paddingLeft: 36, paddingBottom: 14 },
   deleteAction: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
   deleteLabel: { color: colors.danger, fontSize: 15, fontWeight: "600" },

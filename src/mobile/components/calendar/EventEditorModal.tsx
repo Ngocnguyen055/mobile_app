@@ -1,4 +1,5 @@
 import { useUiCopy } from "../../services/language.ts";
+import { useImperativeHandle, type Ref } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -6,7 +7,6 @@ import {
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -19,8 +19,19 @@ import {
 } from "../../utils/calendar.ts";
 import NativeDateTimeField from "../ui/NativeDateTimeField.tsx";
 import ReminderSelect from "../ui/ReminderSelect.tsx";
+import DraftInput from "../ui/DraftInput.tsx";
 
-import type { useCalendarEventEditor } from "../../hooks/useCalendarEventEditor.ts";
+import { useCalendarEventEditor } from "../../hooks/useCalendarEventEditor.ts";
+
+export type CalendarEditorActions = Pick<ReturnType<typeof useCalendarEventEditor>, "beginNew" | "beginEdit">;
+
+export function CalendarEventEditor({ editorRef, ...options }: Parameters<typeof useCalendarEventEditor>[0] & {
+  editorRef: Ref<CalendarEditorActions>;
+}) {
+  const editor = useCalendarEventEditor(options);
+  useImperativeHandle(editorRef, () => ({ beginNew: editor.beginNew, beginEdit: editor.beginEdit }), [editor.beginNew, editor.beginEdit]);
+  return <EventEditorModal editor={editor} selectedDay={options.selectedDay} />;
+}
 function parsedDateOrUndefined(value: string) {
   try {
     return parseViDateTime(value);
@@ -35,7 +46,7 @@ type Props = {
   editor: ReturnType<typeof useCalendarEventEditor>;
   selectedDay: Date
 };
-export default function EventEditorModal({ editor, selectedDay }: Props) {
+function EventEditorModal({ editor, selectedDay }: Props) {
   const uiCopy = useUiCopy();
   const {
     editing,
@@ -65,20 +76,19 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
   const deadline = kind === "project_deadline";
   const fromGoogle = editing?.source === "google";
   const itemName = deadline ? uiCopy("mốc deadline") : uiCopy("sự kiện");
+  if (!editorVisible) return null;
   return (<Modal
+    key={editing?._id ?? "new-event"}
     animationType="slide"
     hardwareAccelerated
     onRequestClose={closeEditor}
-    statusBarTranslucent
-    transparent
     visible={editorVisible}
   >
     <KeyboardAvoidingView
-      style={styles.modalBackdrop}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      style={styles.editorFrame}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <View style={styles.modalSheet} accessibilityViewIsModal>
-        <View style={styles.modalHandle} />
+      <SafeAreaView edges={["top", "left", "right"]} style={styles.editorFrame} accessibilityViewIsModal>
         <View style={styles.modalHeader}>
           <View style={styles.modalHeading}>
             <Text accessibilityRole="header" style={styles.editorTitle}>
@@ -122,9 +132,9 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
             <SegmentedControl label={uiCopy("Loại mục trong lịch")} options={itemKinds} value={kind} onChange={(value) => { if (!saving) setKind(value); }} />
           )}
           <Text style={styles.fieldLabel}>{deadline ? uiCopy("Tên mốc deadline") : uiCopy("Nội dung sự kiện")}</Text>
-          <TextInput
+          <DraftInput
             accessibilityLabel={deadline ? uiCopy("Tên mốc deadline") : uiCopy("Nội dung sự kiện")}
-            value={title}
+            initialValue={title}
             onChangeText={setTitle}
             placeholder={deadline ? uiCopy("Ví dụ: Nộp bản báo cáo") : uiCopy("Nhập nội dung sự kiện")}
             maxLength={120}
@@ -141,6 +151,7 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
             value={startsAt}
             onChange={setStartsAt}
             dateOnly={!deadline && allDay}
+            disabled={saving}
           />
           {!deadline && (
             <>
@@ -150,6 +161,7 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
                 onChange={setEndsAt}
                 dateOnly={allDay}
                 minimumDate={parsedDateOrUndefined(startsAt)}
+                disabled={saving}
               />
               <Pressable
                 accessibilityRole="checkbox"
@@ -177,11 +189,11 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
           {!deadline && (
             <>
               <Text style={styles.fieldLabel}>{uiCopy("Địa điểm")}</Text>
-              <TextInput
+              <DraftInput
                 accessibilityLabel={uiCopy("Địa điểm")}
                 placeholder={uiCopy("Ví dụ: Phòng B204")}
                 placeholderTextColor={colors.textSoft}
-                value={location}
+                initialValue={location}
                 onChangeText={setLocation}
                 style={styles.input}
                 maxLength={250}
@@ -193,11 +205,11 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
           {!fromGoogle && (
             <>
               <Text style={styles.fieldLabel}>{uiCopy("Ghi chú")}</Text>
-              <TextInput
+              <DraftInput
                 accessibilityLabel={uiCopy("Ghi chú")}
                 placeholder={uiCopy("Thêm nội dung nếu cần")}
                 placeholderTextColor={colors.textSoft}
-                value={note}
+                initialValue={note}
                 onChangeText={setNote}
                 style={[styles.input, styles.eventNoteInput]}
                 maxLength={2000}
@@ -250,7 +262,7 @@ export default function EventEditorModal({ editor, selectedDay }: Props) {
             </Text>
           </Pressable>
         </SafeAreaView>
-      </View>
+      </SafeAreaView>
     </KeyboardAvoidingView>
   </Modal>
   );

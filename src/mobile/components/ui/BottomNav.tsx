@@ -42,7 +42,7 @@ function BottomNav({ currentView, onSelect, side = false }: BottomNavProps) {
             onPress={() => onSelect(view)}
             style={({ pressed }) => [styles.navItem, side && styles.sideNavItem, side && active && styles.sideNavActive, pressed && styles.pressed]}
           >
-            <View style={styles.navIconWrap}>
+            <View style={[styles.navIconWrap, !side && active && styles.navIconSelected]}>
               <Icon name={icon} size={22} color={active ? colors.primary : colors.textSoft} />
             </View>
             <Text style={[styles.navText, side && styles.sideNavText, active && styles.navActive, active && { color: colors.primary }]}>
@@ -57,15 +57,15 @@ function BottomNav({ currentView, onSelect, side = false }: BottomNavProps) {
 
 export const GlobalNavigation = memo(BottomNav);
 
-export function WorkspaceFrame({ children, currentView, onSelect, isLargeScreen }: PropsWithChildren<{
-  currentView: MainView; onSelect: (view: MainView) => void; isLargeScreen: boolean;
+export function WorkspaceFrame({ children, currentView, onSelect, isLargeScreen, hideBottomNav }: PropsWithChildren<{
+  currentView: MainView; onSelect: (view: MainView) => void; isLargeScreen: boolean; hideBottomNav?: boolean;
 }>) {
   return <SafeAreaView style={styles.page}>
     <View style={[styles.appShell, isLargeScreen && styles.wideShell]}>
       {isLargeScreen && <GlobalNavigation currentView={currentView} onSelect={onSelect} side />}
       <View style={styles.appMain}>
         {children}
-        {!isLargeScreen && <GlobalNavigation currentView={currentView} onSelect={onSelect} />}
+        {!isLargeScreen && !hideBottomNav && <GlobalNavigation currentView={currentView} onSelect={onSelect} />}
       </View>
     </View>
   </SafeAreaView>;

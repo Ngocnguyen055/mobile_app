@@ -273,7 +273,7 @@ export default function ProjectHierarchyHub({
         visible={createVisible}
         onRequestClose={closeCreate}
       >
-        <KeyboardAvoidingView style={s.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <KeyboardAvoidingView style={s.overlay} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <Pressable style={s.backdrop} onPress={closeCreate} accessibilityLabel={uiCopy("Đóng")} />
           <View style={s.modal}>
             <ScrollView

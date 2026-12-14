@@ -47,7 +47,7 @@ export function useProjectWorkspace({
   const resourceConflict = !!draft && !sameResourceValues(savedResources, draft.base);
   const resourceDirty = !!draft && !sameResourceValues(draft.values, savedResources);
 
-  const loadProjectWorkspace = async (projectId: string) => {
+  const loadProjectWorkspace = async (projectId: string, requiredTaskId?: string) => {
     const [
       projectRow,
       chatGroupRows,
@@ -65,6 +65,8 @@ export function useProjectWorkspace({
       getProjectDocuments(projectId),
       getProjectProgress(projectId),
     ]);
+    if (requiredTaskId && !taskRows.some((task) => task._id === requiredTaskId))
+      throw new Error(uiCopy("Công việc không còn tồn tại hoặc bạn không còn quyền xem."));
     const current = projectRef.current;
     const loadedProject = current?._id === projectId && current.version > projectRow.version
       ? current

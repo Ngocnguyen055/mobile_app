@@ -43,6 +43,7 @@ export default function ProjectOverview({ project, tasks, events, members, onOpe
     { title: uiCopy("Quá hạn"), value: info.filter((item) => item.overdue).length, filter: "overdue", icon: "alert-circle", tone: "clay" },
     { title: blockedLabel, value: info.filter((item) => item.blocked).length, filter: "blocked", icon: "link-2", tone: "plum" },
   ] as const;
+  const attentionMetrics = metrics.filter(({ value }) => value > 0);
   const nextDeadline = events.filter((event) => event.kind === "project_deadline" && Date.parse(event.startsAt) >= now)
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
   const priority = info.filter(({ overdue, dueSoon, blocked }) => overdue || dueSoon || blocked)
@@ -77,27 +78,28 @@ export default function ProjectOverview({ project, tasks, events, members, onOpe
         {shortcuts}
       </> : <View style={s.summary}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${progressLabel}, ${percent}%`}
-          style={({ pressed }) => [s.summaryButton, pressed && s.pressed]} onPress={() => onSelectTab("progress")}>
+          style={({ pressed }) => [s.summaryButton, s.progressPanel, pressed && s.pressed]} onPress={() => onSelectTab("progress")}>
           <View style={s.progressHeading}>
             <Text style={s.progressValue}>{percent}%</Text>
             <Text style={[s.metricLabel, s.progressLabel]}>{progressLabel}</Text>
-            <Icon name="chevron-right" size={18} />
+            <Icon name="chevron-right" size={20} color={colors.primaryDark} />
           </View>
           <ProgressTrack value={percent} label={progressLabel} />
         </Pressable>
-        <View style={s.metricList}>
-          {metrics.map(({ title, value, filter, icon, tone }) => (
+        {!!attentionMetrics.length && <View style={s.metricList}>
+          {attentionMetrics.map(({ title, value, filter, icon, tone }) => (
             <Pressable key={filter} accessibilityRole="button" accessibilityLabel={`${title}, ${value}`}
-              style={({ pressed }) => [s.summaryButton, s.metricButton, fontScale > 1.2 && s.metricButtonLargeText, pressed && s.pressed]}
+              style={({ pressed }) => [s.summaryButton, s.metricButton, fontScale > 1.2 && s.metricButtonLargeText,
+                { backgroundColor: tones[tone].paper }, pressed && s.pressed]}
               onPress={() => onOpenBoard(filter)}>
               <View style={s.metricCount}>
                 <Icon name={icon} size={15} color={tones[tone].ink} />
-                <Text style={s.metricValue}>{value}</Text>
+                <Text style={[s.metricValue, { color: tones[tone].ink }]}>{value}</Text>
               </View>
               <Text style={s.metricLabel}>{title}</Text>
             </Pressable>
           ))}
-        </View>
+        </View>}
       </View>}
       <View style={s.priorityPanel}>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: priorityExpanded }}
@@ -167,13 +169,14 @@ export default function ProjectOverview({ project, tasks, events, members, onOpe
 }
 
 const s = StyleSheet.create({
-  summary: { gap: 6 },
+  summary: { gap: 8 },
   summaryButton: { minHeight: spacing.control, gap: 4, justifyContent: "center", paddingVertical: 8, paddingHorizontal: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.control },
-  progressHeading: { flexDirection: "row", alignItems: "center", gap: 8 },
-  progressValue: { color: colors.text, fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"], flexShrink: 1 },
+  progressPanel: { padding: 16, paddingVertical: 14, gap: 10, borderWidth: 0, borderRadius: radius.card, backgroundColor: colors.primarySoft },
+  progressHeading: { flexDirection: "row", alignItems: "center", gap: 12 },
+  progressValue: { color: colors.primaryDark, fontSize: 30, lineHeight: 38, fontWeight: "700", fontVariant: ["tabular-nums"], flexShrink: 1 },
   progressLabel: { flex: 1 },
-  metricList: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  metricButton: { flexBasis: 96, flexGrow: 1, justifyContent: "flex-start" },
+  metricList: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  metricButton: { flexBasis: 96, flexGrow: 1, justifyContent: "flex-start", borderColor: "transparent", paddingHorizontal: 12 },
   metricButtonLargeText: { flexBasis: 132 },
   metricCount: { flexDirection: "row", alignItems: "center", gap: 6 },
   metricValue: { color: colors.text, fontSize: 17, fontWeight: "800", fontVariant: ["tabular-nums"], flexShrink: 1 },

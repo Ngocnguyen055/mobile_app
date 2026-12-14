@@ -21,6 +21,8 @@ Tin nhắn dùng **store-and-forward qua REST API**. API lưu tin trong MongoDB 
 - Task có thời gian bắt đầu/kết thúc, phân công, trạng thái, deadline và tiến độ từng người.
 - Chủ dự án, chủ dự án tổng và người phụ trách có thể đặt quan hệ FS, SS, FF, SF giữa các task trong phạm vi quản lý.
 - Mỗi dự án có tổng quan tiến độ và lối vào công việc, lịch và trao đổi. Dự án có task trực tiếp dùng bảng trạng thái hoặc danh sách theo người.
+- **Kế hoạch → Tải việc** cộng giờ ước tính theo thành viên và tuần. Người có quyền quản lý tải việc có thể đặt giới hạn giờ. Biểu mẫu phân công hiển thị tải dự kiến cho tuần kết thúc công việc.
+- **Kế hoạch → Dòng thời gian** hiển thị việc găng và cho người có quyền quản lý dự án chốt một kế hoạch gốc. Sau khi đổi lịch, có thể so sánh các mốc với bản đã chốt.
 - **Việc của tôi** gom công việc được giao từ các dự án đang có quyền xem, có bộ lọc trạng thái và tìm theo tên việc hoặc dự án.
 - Lịch ngày/tuần/tháng/năm theo định dạng Việt Nam, gồm sự kiện cá nhân và công việc từ các dự án. **Lịch của tôi** hiển thị công việc theo khoảng thực hiện và đánh dấu những việc được giao bị trùng giờ.
 - Kết nối Google Calendar để tự đồng bộ, xem sự kiện từ Google và sửa sự kiện đủ quyền ngay trong DayMate.
@@ -235,7 +237,7 @@ Thẻ công việc hiển thị nhãn ràng buộc, tên task liên quan và tha
 
 1. Mở **Dự án** và chọn một dự án. **Tổng quan** hiển thị tiến độ và các việc cần chú ý. Chạm một ô **Sắp đến hạn**, **Quá hạn** hoặc **Chờ ràng buộc** để vào bảng với bộ lọc tương ứng.
 2. Trong **Công việc**, dùng **Bảng** để xem theo trạng thái hoặc **Theo người** để xem theo thành viên. Mở **Chi tiết** trên thẻ để xem ràng buộc hoặc cập nhật trạng thái theo quyền.
-3. Mở **Công việc → Liên kết → Dòng thời gian** để xem việc găng và chốt kế hoạch gốc. Mở **Tải việc** để xem tổng giờ ước tính theo tuần và đặt giới hạn cho từng thành viên nếu có quyền quản lý nguồn lực.
+3. Mở **Kế hoạch → Dòng thời gian** để xem việc găng và chốt kế hoạch gốc. Mở **Kế hoạch → Tải việc** để xem giờ ước tính theo tuần và đặt giới hạn cho từng thành viên nếu có quyền quản lý tải việc.
 4. Trong **Trao đổi**, người có quyền tạo việc có thể bấm **••• → Tạo công việc** trên một tin nhắn. Kiểm tra nội dung, người phụ trách và thời hạn trước khi lưu.
 
 ## Kiểm tra mã nguồn

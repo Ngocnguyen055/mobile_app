@@ -1,7 +1,6 @@
 import {
   ActivityIndicator,
   Pressable,
-  Text,
   TextInput,
   View,
 } from "react-native";
@@ -9,6 +8,7 @@ import { projectChannelLabel, type ChatGroup } from "../../domain/chat.ts";
 import { styles } from "../../styles/app.ts";
 import Icon from "../ui/Icon.tsx";
 import { useLanguage } from "../../services/language.ts";
+import { useDialog } from "../ui/DialogProvider.tsx";
 import { colors } from "../../styles/theme.ts";
 type GroupComposerProps = {
   group: ChatGroup;
@@ -30,28 +30,31 @@ export default function GroupComposer({
   onCreateTask,
 }: GroupComposerProps) {
   const { language, t } = useLanguage();
+  const { show } = useDialog();
   const channel = projectChannelLabel(group, language);
   const canSend = !!body.trim() && !uploading;
+  const attachLabel = t("Đính kèm ảnh hoặc tài liệu", "Attach an image or file");
+  const openActions = () => {
+    if (!onCreateTask) { onAttach(); return; }
+    show(t("Thêm vào kênh", "Add to channel"), undefined, [
+      { text: attachLabel, onPress: onAttach },
+      { text: t("Tạo công việc", "Create task"), onPress: onCreateTask },
+      { text: t("Đóng", "Close"), style: "cancel" },
+    ]);
+  };
   return (
-    <View style={[styles.chatComposer, { flexDirection: "column", alignItems: "stretch", gap: 5 }]}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+    <View style={styles.chatComposer}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t("Đính kèm ảnh hoặc tài liệu", "Attach an image or file")}
+        accessibilityLabel={onCreateTask ? t("Thêm vào kênh", "Add to channel") : attachLabel}
         disabled={uploading}
-        onPress={onAttach}
+        onPress={openActions}
         style={[styles.chatAttachmentButton, uploading && styles.disabled]}
       >
         {uploading
           ? <ActivityIndicator color={colors.primaryDark} />
-          : <Icon name="paperclip" color={colors.primaryDark} size={19} />}
+          : <Icon name={onCreateTask ? "plus" : "paperclip"} color={colors.primaryDark} size={21} />}
       </Pressable>
-      {onCreateTask && <Pressable accessibilityRole="button" onPress={onCreateTask} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40 }}>
-        <Icon name="check-square" size={16} color={colors.primaryDark} />
-        <Text style={{ color: colors.primaryDark, fontWeight: "700" }}>{t("Tạo công việc", "Create task")}</Text>
-      </Pressable>}
-      </View>
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 7 }}>
       <TextInput
         accessibilityLabel={t(`Tin nhắn gửi nhóm ${channel}`, `Message to ${channel}`)}
         editable={!uploading}
@@ -72,7 +75,6 @@ export default function GroupComposer({
       >
         <Icon name="send" color={canSend ? colors.onWorkspace : colors.textSoft} size={18} />
       </Pressable>
-      </View>
     </View>
   );
 }

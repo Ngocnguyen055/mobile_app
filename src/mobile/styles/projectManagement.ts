@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 
-import { cardShadow, colors } from "./theme.ts";
+import { cardShadow, colors, radius, spacing } from "./theme.ts";
 
 export const styles = StyleSheet.create({
   membersHeadingRow: {
@@ -138,11 +138,14 @@ export const styles = StyleSheet.create({
   },
   button: {
     backgroundColor: colors.primary,
-    borderRadius: 12,
-    padding: 11,
+    borderRadius: radius.action,
+    minHeight: spacing.control,
+    justifyContent: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     marginVertical: 3,
   },
-  buttonText: { color: "#fff", fontWeight: "700" },
+  buttonText: { color: colors.onAccent, fontSize: 14, lineHeight: 20, fontWeight: "600" },
   disabled: { opacity: 0.4 },
   overlay: {
     flex: 1,

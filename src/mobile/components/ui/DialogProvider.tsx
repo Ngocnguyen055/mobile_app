@@ -4,9 +4,10 @@ import { Keyboard, Modal, Pressable, StyleSheet, View, type ModalProps } from "r
 import { uiCopy } from "../../services/language.ts";
 import { colors } from "../../styles/theme.ts";
 import DialogCard, { type DialogAction, type DialogTone } from "./DialogCard.tsx";
+import ActionSheet from "./ActionSheet.tsx";
 import type { IconName } from "./Icon.tsx";
 
-type DialogOptions = { cancelable?: boolean; tone?: DialogTone; icon?: IconName };
+type DialogOptions = { cancelable?: boolean; tone?: DialogTone; icon?: IconName; presentation?: "sheet" };
 type DialogRequest = {
   title: string;
   message?: string;
@@ -24,7 +25,6 @@ type DialogCommands = {
 
 const Commands = createContext<DialogCommands | null>(null);
 const Presentation = createContext<{ dialog: DialogRequest | null; activeHost?: symbol }>({ dialog: null });
-const defaultIcons = { info: "info", warning: "alert-triangle", danger: "alert-circle" } as const;
 
 export function useDialog() {
   const commands = useContext(Commands);
@@ -102,10 +102,11 @@ function DialogLayer({ children, id }: PropsWithChildren<{ id?: symbol }>) {
   const { dismiss, dismissOnBack } = useDialog();
   const request = activeHost === id ? dialog : null;
   const tone = request?.options.tone ?? (request?.actions.some(({ style }) => style === "destructive") ? "danger" : "info");
+  const sheet = request?.options.presentation === "sheet";
 
   const overlay = request && (
-    <View style={s.overlay} accessibilityViewIsModal>
-      {request.options.cancelable && (
+    <View style={[s.overlay, sheet && s.sheetOverlay]} accessibilityViewIsModal>
+      {(sheet || request.options.cancelable) && (
         <Pressable
           style={StyleSheet.absoluteFill}
           importantForAccessibility="no"
@@ -113,14 +114,15 @@ function DialogLayer({ children, id }: PropsWithChildren<{ id?: symbol }>) {
           onPress={dismissOnBack}
         />
       )}
-      <DialogCard
+      {sheet ? <ActionSheet title={request.title} message={request.message} actions={request.actions}
+        onAction={(action) => dismiss(request, action)} onClose={dismissOnBack} /> : <DialogCard
         title={request.title}
         message={request.message}
-        icon={request.options.icon ?? defaultIcons[tone]}
+        icon={request.options.icon}
         tone={tone}
         actions={request.actions}
         onAction={(action) => dismiss(request, action)}
-      />
+      />}
     </View>
   );
 
@@ -160,4 +162,5 @@ const s = StyleSheet.create({
     paddingHorizontal: 22,
     paddingVertical: 24,
   },
+  sheetOverlay: { justifyContent: "flex-end", paddingHorizontal: 0, paddingVertical: 0 },
 });

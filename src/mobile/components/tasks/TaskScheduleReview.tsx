@@ -7,17 +7,18 @@ import { formatScheduleDuration } from "../../domain/taskSchedule.ts";
 import { styles } from "../../styles/app.ts";
 import { colors, tones } from "../../styles/theme.ts";
 import type { User } from "../../types/api.ts";
-import { formatViDateTime, formatWeekdayDate, parseViDateTime } from "../../utils/calendar.ts";
+import { formatViDateTime, formatViTime, formatWeekdayDate, parseViDateTime, sameDay } from "../../utils/calendar.ts";
 import Icon from "../ui/Icon.tsx";
 import Button from "../ui/Button.tsx";
 import NativeDateTimeField from "../ui/NativeDateTimeField.tsx";
 import { CompactTable } from "../ui/Dashboard.tsx";
 import ScheduleImpactDiagram from "./ScheduleImpactDiagram.tsx";
+import ScheduleImpactTimeline from "./ScheduleImpactTimeline.tsx";
 import ScheduleOverlapReview from "./ScheduleOverlapReview.tsx";
 import { errorMessage } from "../../utils/errors.ts";
 
 const dateLabel = (value?: string | null) => value ? formatViDateTime(value) : uiCopy("Chưa có mốc");
-export type ScheduleOverviewView = "diagram" | "table" | "moves" | "manual" | "issues";
+export type ScheduleOverviewView = "timeline" | "diagram" | "table" | "moves" | "manual" | "issues";
 
 function DateRange({ label, window, old }: { label: string; window: ScheduleWindow; old?: boolean }) {
   const uiCopy = useUiCopy();
@@ -151,7 +152,13 @@ export default function TaskScheduleReview({ preview, members, saving, focus, se
     preview.overrides.length ? uiCopy("{0} việc sửa tay", preview.overrides.length) : "",
   ].filter(Boolean).join(" · ");
   const listModes = [["table", uiCopy("Tất cả")], ["moves", uiCopy("Đổi lịch")], ["manual", uiCopy("Sửa tay")], ["issues", uiCopy("Cần chỉnh")]] as const;
-  const listMode = overviewView !== "diagram";
+  const listMode = overviewView !== "diagram" && overviewView !== "timeline";
+  const firstConflict = preview.conflicts[0];
+  const conflictName = firstConflict ? membersById.get(firstConflict.assigneeId) ?? uiCopy("Thành viên dự án") : "";
+  const conflictDuration = firstConflict && formatScheduleDuration(Date.parse(firstConflict.dueAt) - Date.parse(firstConflict.startsAt));
+  const conflictRange = firstConflict && (sameDay(firstConflict.startsAt, firstConflict.dueAt)
+    ? `${formatViTime(firstConflict.startsAt)} – ${formatViTime(firstConflict.dueAt)}`
+    : `${dateLabel(firstConflict.startsAt)} – ${dateLabel(firstConflict.dueAt)}`);
   return <>
     <View style={s.lead}>
       {!!preview.finishAfter && <Text style={s.leadDate}>{formatWeekdayDate(preview.finishAfter, language)}</Text>}
@@ -170,17 +177,9 @@ export default function TaskScheduleReview({ preview, members, saving, focus, se
       </View>
       <Icon name="arrow-right" color={colors.text} size={20} />
     </Pressable>}
-    {!!preview.conflicts.length && <Pressable accessibilityRole="button" disabled={saving} style={({ pressed }) => [s.alertRow, pressed && s.pressed]} onPress={() => onFocus("overlaps")}>
-      <Icon name="alert-triangle" color={colors.warning} size={24} />
-      <View style={styles.contactText}>
-        <Text style={s.warnTitle}>{uiCopy("{0} khoảng trùng giờ", preview.conflicts.length)}</Text>
-        <Text style={s.alertMeta}>{uiCopy("Xem người, khoảng giao và chọn cách xử lý")}</Text>
-      </View>
-      <Icon name="arrow-right" color={colors.text} size={20} />
-    </Pressable>}
     <View accessibilityRole="tablist" style={s.tabs}>
-      {([["diagram", uiCopy("Sơ đồ")], ["table", uiCopy("Danh sách")]] as const).map(([value, label]) => {
-        const active = value === "diagram" ? !listMode : listMode;
+      {([["timeline", uiCopy("Dòng thời gian")], ["table", uiCopy("Danh sách")], ["diagram", uiCopy("Sơ đồ")]] as const).map(([value, label]) => {
+        const active = value === "table" ? listMode : overviewView === value;
         return <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: active }} disabled={saving}
           onPress={() => onOverviewViewChange(value)} style={s.tab}>
           <Text style={[s.tabText, active && s.tabTextActive]}>{label}</Text>
@@ -188,7 +187,19 @@ export default function TaskScheduleReview({ preview, members, saving, focus, se
         </Pressable>;
       })}
     </View>
-    {!listMode ? <ScheduleImpactDiagram preview={preview} members={membersById} selectedTaskId={selectedTaskId} onSelect={(id) => { if (!saving) onFocus(id); }} /> : <>
+    {overviewView === "timeline" && <ScheduleImpactTimeline preview={preview} onSelect={onFocus} disabled={saving} />}
+    {firstConflict && <Pressable accessibilityRole="button" disabled={saving} style={({ pressed }) => [s.alertRow, s.warningRow, pressed && s.pressed]} onPress={() => onFocus("overlaps")}>
+      <Icon name="alert-triangle" color={colors.warning} size={24} />
+      <View style={styles.contactText}>
+        <Text style={s.warnTitle}>{preview.conflicts.length === 1
+          ? uiCopy("{0} trùng lịch {1}", conflictName, conflictDuration ?? "")
+          : uiCopy("{0} khoảng trùng giờ", preview.conflicts.length)}</Text>
+        <Text style={s.alertMeta}>{firstConflict.otherTitle} · {conflictRange}</Text>
+      </View>
+      <Icon name="arrow-right" color={colors.text} size={20} />
+    </Pressable>}
+    {overviewView === "diagram" && <ScheduleImpactDiagram preview={preview} members={membersById} selectedTaskId={selectedTaskId} onSelect={(id) => { if (!saving) onFocus(id); }} />}
+    {listMode && <>
       <View style={styles.wrap}>
         {listModes.map(([value, label]) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: overviewView === value }} disabled={saving}
           onPress={() => onOverviewViewChange(value)} style={[s.chip, overviewView === value && s.chipActive]}>
@@ -232,10 +243,11 @@ const s = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   alertTitle: { color: colors.danger, fontSize: 17, lineHeight: 24, fontWeight: "700" },
   warnTitle: { color: colors.warning, fontSize: 17, lineHeight: 24, fontWeight: "700" },
+  warningRow: { backgroundColor: colors.warningSoft, paddingHorizontal: 12, borderRadius: 12, borderColor: "transparent" },
   alertMeta: { color: colors.textSoft, fontSize: 14, lineHeight: 20 },
-  tabs: { flexDirection: "row", gap: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderStrong },
-  tab: { minHeight: 48, justifyContent: "flex-end" },
-  tabText: { color: colors.textSoft, fontSize: 15, fontWeight: "600", paddingBottom: 10 },
+  tabs: { flexDirection: "row", gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderStrong },
+  tab: { flex: 1, minHeight: 48, justifyContent: "flex-end" },
+  tabText: { color: colors.textSoft, fontSize: 14, fontWeight: "600", paddingBottom: 8, textAlign: "center" },
   tabTextActive: { color: colors.primary },
   tabLine: { height: 3, borderRadius: 2, backgroundColor: "transparent" },
   tabLineActive: { backgroundColor: colors.primary },

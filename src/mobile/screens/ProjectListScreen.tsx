@@ -1,5 +1,5 @@
 import { useLanguage, useUiCopy } from "../services/language.ts";
-import { memo, useState } from "react";
+import { memo, useDeferredValue, useRef, useState } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -19,6 +19,7 @@ import FeedNotice from "../components/ui/FeedNotice.tsx";
 import EmptyState from "../components/ui/EmptyState.tsx";
 import Icon from "../components/ui/Icon.tsx";
 import IconButton from "../components/ui/IconButton.tsx";
+import DraftInput from "../components/ui/DraftInput.tsx";
 import ProjectInvitations from "../components/projects/ProjectInvitations.tsx";
 import ProjectTrash from "../components/projects/ProjectTrash.tsx";
 import type { Project } from "../types/api.ts";
@@ -26,7 +27,6 @@ import {
   PROJECTS_PER_PAGE,
   filterProjects,
   orderProjectsNewestFirst,
-  projectOwnerDetails,
   projectsForPage,
   type ProjectOwnershipFilter,
 } from "../utils/projectList.ts";
@@ -71,8 +71,8 @@ const ownershipOptions: ReadonlyArray<{
   ];
 
 const projectKinds = [
-  { value: "independent", label: "Dự án" },
-  { value: "hierarchical", label: "Nhóm dự án" },
+  { value: "independent", label: "Độc lập" },
+  { value: "hierarchical", label: "Có dự án con" },
 ] as const;
 
 function ProjectListScreen({
@@ -108,13 +108,18 @@ function ProjectListScreen({
   const { t } = useLanguage();
   const [filterExpanded, setFilterExpanded] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInput = useRef<TextInput>(null);
+  const clearSearch = () => { searchInput.current?.clear(); onSearchChange(""); };
+  const deferredSearch = useDeferredValue(search);
   const [openTrees, setOpenTrees] = useState<string[]>([]);
-  const rootProjects = projects.filter((project) => !project.parentProject);
+  const accessibleIds = new Set(projects.map((project) => project._id));
+  const rootProjects = projects.filter((project) => !project.parentProject || !accessibleIds.has(project.parentProject));
   const topLevelProjects = rootProjects.filter((project) => (project.kind || "independent") === kind);
   const activeDateAnchor = dateAnchor && !Number.isNaN(new Date(dateAnchor).getTime()) ? new Date(dateAnchor) : new Date();
   const filteredProjects = filterProjects(
     topLevelProjects,
-    search,
+    deferredSearch,
     ownershipFilter,
     currentUserId,
     dateFilter,
@@ -122,7 +127,7 @@ function ProjectListScreen({
   );
   const projectDotRows = filterProjects(
     topLevelProjects,
-    search,
+    deferredSearch,
     ownershipFilter,
     currentUserId,
   );
@@ -159,18 +164,19 @@ function ProjectListScreen({
           <IconButton icon="filter" label={uiCopy("Bộ lọc dự án")} onPress={() => setFiltersOpen(!filtersOpen)} />
           {filtersActive && <View pointerEvents="none" style={local.filterDot} />}
         </View>
-        <ProjectTrash onRestored={onRefresh} />
-        <IconButton icon="plus" label={uiCopy("Tạo dự án")} onPress={() => { onProjectKindChange(kind); onOpenCreate(); }} />
+        <IconButton icon={searchOpen || !!search ? "x" : "search"} label={searchOpen || !!search ? uiCopy("Đóng tìm kiếm") : uiCopy("Tìm kiếm dự án")}
+          onPress={() => { if (searchOpen || search) onSearchChange(""); setSearchOpen(!(searchOpen || !!search)); }} />
+        <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Tạo dự án")} onPress={() => { onProjectKindChange(kind); onOpenCreate(); }}
+          style={({ pressed }) => [local.create, pressed && styles.pressed]}>
+          <View style={local.createMark}><Icon name="plus" size={22} color={colors.onAccent} /></View>
+        </Pressable>
       </View>
-      <ProjectInvitations onJoined={async (joinedKind) => {
-        onKindChange(joinedKind);
-        onPageChange(0);
-        await onInvitationsChanged();
-      }} />
-      <View style={styles.projectSearchBox}>
+      {(searchOpen || !!search) && <View style={styles.projectSearchBox}>
         <Icon name="search" color={colors.textSoft} size={18} />
-        <TextInput
+        <DraftInput
+          ref={searchInput}
           accessibilityLabel={uiCopy("Tìm kiếm dự án")}
+          autoFocus={searchOpen}
           autoCapitalize="none"
           autoCorrect={false}
           onChangeText={onSearchChange}
@@ -178,20 +184,20 @@ function ProjectListScreen({
           placeholderTextColor={colors.textSoft}
           returnKeyType="search"
           style={styles.projectSearchInput}
-          value={search}
+          initialValue={search}
         />
         {!!search && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={uiCopy("Xóa nội dung tìm kiếm")}
             hitSlop={8}
-            onPress={() => onSearchChange("")}
+            onPress={clearSearch}
             style={styles.projectSearchClear}
           >
             <Icon name="x" size={16} />
           </Pressable>
         )}
-      </View>
+      </View>}
       {(filtersOpen || filtersActive) && <View style={styles.projectFiltersRow}>
         <View style={styles.projectFilterDropdown}>
           <Pressable
@@ -256,17 +262,15 @@ function ProjectListScreen({
           item.archived ? uiCopy("Đã lưu trữ") : ""].filter(Boolean).join(" · ");
         return (
           <View key={item._id}>
-            <View style={local.row}>
+            <View style={[local.row, open && local.openRoot]}>
               <Pressable accessibilityRole="button" accessibilityLabel={`${item.name}. ${meta}`} onPress={() => onOpenProject(item._id)}
                 style={({ pressed }) => [local.rowMain, pressed && local.pressed]}>
-                <Icon name={children.length || item.kind === "hierarchical" ? "layers" : "folder"} size={22} color={colors.text} />
+                <View style={[local.folderIcon, item.kind === "hierarchical" && local.groupIcon]}>
+                  <Icon name={item.kind === "hierarchical" ? "layers" : "folder"} size={21} color={item.kind === "hierarchical" ? colors.primaryDark : colors.text} />
+                </View>
                 <View style={local.rowCopy}>
                   <Text style={[local.rowTitle, item.archived && local.archived]}>{item.name}</Text>
                   <Text style={local.rowMeta}>{meta}</Text>
-                  {item.owner !== currentUserId && <Text numberOfLines={1} style={local.rowMeta}>
-                    {uiCopy("Chủ dự án:") + " "}{projectOwnerDetails(item)?.name || uiCopy("Không xác định")}
-                    {" · "}{projectOwnerDetails(item)?.email || uiCopy("Chưa có email")}
-                  </Text>}
                 </View>
               </Pressable>
               {!!children.length && (
@@ -277,17 +281,18 @@ function ProjectListScreen({
                 </Pressable>
               )}
             </View>
-            {open && children.map((child) => (
+            {open && <View style={local.children}>{children.map((child) => (
               <Pressable key={child._id} accessibilityRole="button"
                 accessibilityLabel={`${child.name}. ${uiCopy(roleLabels[child.myRole])}`} onPress={() => onOpenProject(child._id)}
                 style={({ pressed }) => [local.childRow, pressed && local.pressed]}>
-                <Icon name="folder" size={20} color={colors.textSoft} />
+                <View pointerEvents="none" style={local.branchLine} />
+                <Icon name="folder" size={20} color={colors.primaryDark} />
                 <View style={local.rowCopy}>
                   <Text style={[local.rowTitle, child.archived && local.archived]}>{child.name}</Text>
                   <Text style={local.rowMeta}>{uiCopy(roleLabels[child.myRole])}{child.archived ? ` · ${uiCopy("Đã lưu trữ")}` : ""}</Text>
                 </View>
               </Pressable>
-            ))}
+            ))}</View>}
           </View>
         );
       })}</View>}
@@ -300,7 +305,7 @@ function ProjectListScreen({
           title={uiCopy("Không tìm thấy dự án")}
           description={uiCopy("Thử từ khóa khác hoặc xóa bộ lọc.")}
           action={{ label: uiCopy("Xóa bộ lọc"), onPress: () => {
-            onSearchChange("");
+            clearSearch();
             onOwnershipFilterChange("all");
             onDateFilterChange("all", "");
           } }}
@@ -339,6 +344,14 @@ function ProjectListScreen({
           </Pressable>
         </View>
       )}
+      <View style={local.auxiliary}>
+        <View style={local.rowCopy}><ProjectInvitations onJoined={async (joinedKind) => {
+          onKindChange(joinedKind);
+          onPageChange(0);
+          await onInvitationsChanged();
+        }} /></View>
+        <ProjectTrash onRestored={onRefresh} />
+      </View>
       <CreateProjectModal
         createVisible={createVisible}
         creating={creating}
@@ -357,17 +370,25 @@ function ProjectListScreen({
 const local = StyleSheet.create({
   toolbar: { flexDirection: "row", alignItems: "center", marginRight: -8,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderStrong },
-  kindTabs: { flex: 1, flexDirection: "row", gap: 16 },
-  kindTab: { minHeight: 48, justifyContent: "flex-end" },
-  kindLabel: { color: colors.textSoft, fontSize: 15, lineHeight: 20, fontWeight: "500", paddingBottom: 10 },
+  kindTabs: { flex: 1, minWidth: 0, flexDirection: "row", gap: 10 },
+  kindTab: { flexShrink: 1, minWidth: 0, minHeight: 48, justifyContent: "flex-end" },
+  kindLabel: { color: colors.textSoft, fontSize: 14, lineHeight: 20, fontWeight: "500", paddingBottom: 8 },
   kindLabelActive: { color: colors.primary, fontWeight: "700" },
   kindIndicator: { height: 3, borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: "transparent" },
   kindIndicatorActive: { backgroundColor: colors.primary },
   filterDot: { position: "absolute", top: 10, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary },
+  create: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
+  createMark: { width: 36, height: 36, borderRadius: 11, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   row: { flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderStrong },
   rowMain: { flex: 1, minHeight: 64, flexDirection: "row", alignItems: "center", gap: 16, paddingVertical: 10 },
-  childRow: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 8, paddingLeft: 20,
+  children: { marginLeft: 20, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.primaryBorder },
+  openRoot: { borderBottomColor: colors.primaryBorder },
+  folderIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.surfaceMuted, alignItems: "center", justifyContent: "center" },
+  groupIcon: { backgroundColor: colors.primarySoft },
+  branchLine: { position: "absolute", left: 0, width: 14, height: StyleSheet.hairlineWidth, backgroundColor: colors.primaryBorder },
+  childRow: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 8, paddingLeft: 24,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  auxiliary: { flexDirection: "row", alignItems: "flex-start", gap: 8, marginTop: 8 },
   rowCopy: { flex: 1, minWidth: 0, gap: 2 },
   rowTitle: { color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: "600" },
   rowMeta: { color: colors.textSoft, fontSize: 14, lineHeight: 20 },

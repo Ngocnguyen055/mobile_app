@@ -19,7 +19,7 @@ export type AppPreferences = {
   language: AppLanguage;
 };
 
-export const defaultAppPreferences: AppPreferences = { startView: "calendar", calendarMode: "month", language: "vi" };
+export const defaultAppPreferences: AppPreferences = { startView: "calendar", calendarMode: "week", language: "vi" };
 
 const preferenceKeys = {
   startView: "app-start-view",

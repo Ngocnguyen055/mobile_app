@@ -33,8 +33,8 @@ export function useProjectCoordinator({
     calendarController.loadCalendar(),
   ]);
 
-  const loadWorkspace = async (projectId: string, open = true) => {
-    const loaded = await workspaceController.loadProjectWorkspace(projectId);
+  const loadWorkspace = async (projectId: string, open = true, requiredTaskId?: string) => {
+    const loaded = await workspaceController.loadProjectWorkspace(projectId, requiredTaskId);
     tasksController.setTasks(loaded.tasks);
     if (open) chatController.closeProjectGroupConversation();
     chatController.setProjectGroups(loaded.chatGroups);
@@ -101,6 +101,7 @@ export function useProjectCoordinator({
   return {
     loadHome,
     loadProject,
+    loadWorkspace,
     projectChanged,
     openEventFromCalendar,
     openNotification,

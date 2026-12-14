@@ -3,7 +3,7 @@ import { BackHandler, KeyboardAvoidingView, Linking, Platform, RefreshControl, S
 import { isProjectGroup } from "../../shared/projectHierarchy.ts";
 import TaskDeleteModal from "../components/tasks/TaskDeleteModal.tsx";
 
-import CalendarPanel from "../components/calendar/CalendarPanel.tsx";
+import CalendarPanel, { type CalendarSession } from "../components/calendar/CalendarPanel.tsx";
 import ChatToolbar from "../components/chat/ChatToolbar.tsx";
 import DirectComposer from "../components/chat/DirectComposer.tsx";
 import DirectInfoModal from "../components/chat/DirectInfoModal.tsx";
@@ -36,7 +36,7 @@ import { isPlanTaskView } from "../utils/projectWork.ts";
 import type { AppPreferences } from "../services/appPreferences.ts";
 import AccountScreen, { accountPageEnglishTitles, accountPageTitles } from "./AccountScreen.tsx";
 import MessagesScreen from "./MessagesScreen.tsx";
-import MyTasksScreen from "./MyTasksScreen.tsx";
+import MyTasksScreen, { type MyTasksSession } from "./MyTasksScreen.tsx";
 import NotificationsScreen from "./NotificationsScreen.tsx";
 import ProjectDetailScreen from "./ProjectDetailScreen.tsx";
 import ProjectListScreen from "./ProjectListScreen.tsx";
@@ -107,6 +107,10 @@ export default function AppRouter({
   const isLargeScreen = width >= 768;
   const [chatSection, setChatSection] = useState<"direct" | "projects">("direct");
   const channelProject = useRef<string | null>(null);
+  const personalOrigin = useRef<{ projectId: string; view: "calendar" | "myTasks" } | null>(null);
+  const calendarSession = useRef<CalendarSession | null>(null);
+  const myTasksSession = useRef<MyTasksSession | null>(null);
+  useEffect(() => { calendarSession.current = null; }, [appPreferences.calendarMode]);
   const [channelQuery, setChannelQuery] = useState("");
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
   const [calendarAdd, setCalendarAdd] = useState<{ label: string; onPress: () => void } | null>(null);
@@ -137,21 +141,31 @@ export default function AppRouter({
 
   const cameFromChannels = channelProject.current !== null && channelProject.current === project?._id;
   const backFromProject = () => {
-    if (project?.parentProject && !cameFromChannels) {
-      onDrawerVisibleChange(false);
-      const parentId = project.rootProject;
-      runAction(() => onOpenProject(parentId));
+    onDrawerVisibleChange(false);
+    const origin = personalOrigin.current;
+    if (origin && origin.projectId === project?._id) {
+      personalOrigin.current = null;
+      onSelectMainView(origin.view);
       return;
     }
     if (cameFromChannels) {
       channelProject.current = null;
-      onDrawerVisibleChange(false);
       onSelectMainView("messages");
+      return;
+    }
+    if (project?.parentProject && projectsController.projects.some((item) => item._id === project.rootProject)) {
+      runAction(() => onOpenProject(project.rootProject));
       return;
     }
     channelProject.current = null;
     onOpenProjectList();
   };
+  const openPersonalTask = (task: Task, view: "calendar" | "myTasks") => runAction(async () => {
+    const projectId = typeof task.project === "string" ? task.project : task.project?._id;
+    channelProject.current = null;
+    await tasksController.openTaskFromCalendar(task);
+    if (projectId) personalOrigin.current = { projectId, view };
+  });
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -218,6 +232,7 @@ export default function AppRouter({
       onRefresh={refreshProjects}
       onOpenProject={(projectId) => {
         channelProject.current = null;
+        personalOrigin.current = null;
         runAction(() => onOpenProject(projectId));
       }}
       onCreateProject={() => runAction(projectsController.createProject)}
@@ -255,7 +270,7 @@ export default function AppRouter({
       onDownloadDocument={workspaceController.downloadDocument}
       onOpenProject={onOpenProject}
       onSelectProjectTab={onSelectProjectTab}
-      onBackFromChat={backFromProject}
+      onBackFromChat={cameFromChannels ? backFromProject : () => onSelectProjectTab("overview")}
       onResourceValueChange={workspaceController.setResourceValue}
       onSaveResources={workspaceController.saveResources}
       onError={onError}
@@ -266,12 +281,13 @@ export default function AppRouter({
     <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
       <ProjectWorkspace key={project._id} project={project} projects={projectsController.projects}
-        userId={user._id} userName={user.name} tab={projectTab} planView={isPlanTaskView(tasksController.taskView)} onPlanChange={(plan) => { tasksController.setTaskView(plan ? "timeline" : "board"); onSelectProjectTab("tasks"); }} drawerVisible={drawerVisible} unread={hasUnreadNotifications}
+        userId={user._id} userName={user.name} tab={projectTab} planView={isPlanTaskView(tasksController.taskView)} onPlanChange={tasksController.selectTaskArea} drawerVisible={drawerVisible} unread={hasUnreadNotifications}
         groups={chatController.groups} group={chatController.group} messages={chatController.messages}
         tasks={tasksController.tasks} documents={workspaceController.documents} contentScroll={contentScroll}
         notice={<ErrorBanner message={error} onDismiss={onClearError} />}
         onDrawerChange={onDrawerVisibleChange} onTab={onSelectProjectTab}
         onProjects={onOpenProjectList} onBack={backFromProject} onInbox={openNotifications} onProfile={() => openAccountPage("settings")}
+        onAssistant={() => assistant.onScope(project._id)}
         onGlobalView={(view) => view === "projects" ? onOpenProjectList() : selectBottomTab(view)}
         onProject={(id) => runAction(() => onOpenProject(id))}
         onGroup={(channel) => {
@@ -298,16 +314,16 @@ export default function AppRouter({
   return <>{projectLayout ?? (
     <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       {!directContact && <View pointerEvents="none" style={styles.topInsetBackdrop} />}
-      <WorkspaceFrame currentView={bottomView} onSelect={selectBottomTab} isLargeScreen={isLargeScreen}>
+      <WorkspaceFrame currentView={bottomView} onSelect={selectBottomTab} isLargeScreen={isLargeScreen} hideBottomNav={!!directContact || mainView === "notifications"}>
         <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
-        {!inProject && !directContact && (
+        {!inProject && !directContact && !(mainView === "calendar" && calendarController.calendarStatus.ready) && (
           <Header
             title={mainView === "account" ? t(accountPageTitles[accountPage], accountPageEnglishTitles[accountPage])
               : mainView === "calendar" || mainView === "myTasks" ? "DayMate" : t(...appViewLabels[mainView])}
             hasUnreadNotifications={hasUnreadNotifications}
             userName={user.name}
             onOpenAccount={mainView === "account" || mainView === "notifications" ? undefined : () => openAccountPage("home")}
-            onOpenAssistant={() => assistant.onScope(null)}
+            onOpenAssistant={mainView === "notifications" ? undefined : () => assistant.onScope(null)}
             onOpenNotifications={mainView === "notifications" || mainView === "account" ? undefined : openNotifications}
             onOpenSettings={mainView === "notifications" ? openInboxSettings : undefined}
             onBack={mainView === "notifications" ? closeNotifications
@@ -373,7 +389,7 @@ export default function AppRouter({
         >
           <ErrorBanner message={error} onDismiss={onClearError} />
           {mainView === "myTasks" && (
-            <MyTasksScreen onOpenTask={(task) => runAction(() => tasksController.openTaskFromCalendar(task))} onRegisterRefresh={pullToRefresh.registerScreenRefresh} />
+            <MyTasksScreen session={myTasksSession} onOpenTask={(task) => openPersonalTask(task, "myTasks")} onRegisterRefresh={pullToRefresh.registerScreenRefresh} />
           )}
           {mainView === "calendar" && (
             <FeedNotice
@@ -389,6 +405,11 @@ export default function AppRouter({
               onRefresh={refreshCalendar}
               initialEvent={calendarController.pendingCalendarEvent}
               initialMode={appPreferences.calendarMode}
+              session={calendarSession}
+              renderHeader={(title, onPressTitle) => <Header title={title} onPressTitle={onPressTitle} embedded
+                hasUnreadNotifications={hasUnreadNotifications} onOpenNotifications={openNotifications}
+                userName={user.name} onOpenAccount={() => openAccountPage("home")} />}
+              onOpenAssistant={() => assistant.onScope(null)}
               onInitialEventHandled={() => calendarController.setPendingCalendarEvent(null)}
               tasks={calendarController.calendarTasks}
               events={calendarController.calendarEvents}
@@ -397,9 +418,7 @@ export default function AppRouter({
               onRegisterAdd={registerCalendarAdd}
               onSaveEvent={calendarController.saveCalendarEvent}
               onDeleteEvent={calendarController.deleteCalendarEvent}
-              onOpenTask={(task) =>
-                runAction(() => tasksController.openTaskFromCalendar(task))
-              }
+              onOpenTask={(task) => openPersonalTask(task, "calendar")}
               onOpenProjectEvent={(event) =>
                 runAction(() => onOpenCalendarEvent(event))
               }

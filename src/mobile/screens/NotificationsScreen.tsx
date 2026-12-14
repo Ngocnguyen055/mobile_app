@@ -5,12 +5,12 @@ import NotificationItem from "../components/notifications/NotificationItem.tsx";
 import ProjectInvitations from "../components/projects/ProjectInvitations.tsx";
 import EmptyState from "../components/ui/EmptyState.tsx";
 import IconButton from "../components/ui/IconButton.tsx";
-import SegmentedControl from "../components/ui/SegmentedControl.tsx";
 import { useNotificationInbox } from "../hooks/useNotificationInbox.ts";
-import { useUiCopy } from "../services/language.ts";
+import { useLanguage, useUiCopy } from "../services/language.ts";
 import { styles as s } from "../styles/notifications.ts";
 import { colors } from "../styles/theme.ts";
 import type { InboxNotification } from "../types/api.ts";
+import { dateKey, formatWeekdayDate } from "../utils/calendar.ts";
 
 const notificationFilters = [["all", "Tất cả"], ["unread", "Chưa đọc"]] as const;
 export type NotificationFilter = (typeof notificationFilters)[number][0] | "invitations";
@@ -37,6 +37,7 @@ export default function NotificationsScreen({
   onRegisterRefresh?: (refresh: (() => Promise<unknown>) | null) => void;
 }) {
   const uiCopy = useUiCopy();
+  const { language } = useLanguage();
   const inbox = useNotificationInbox({ onOpen, onError, onUnreadChange });
   const { items, unreadItems, busy, loaded } = inbox;
 
@@ -61,12 +62,15 @@ export default function NotificationsScreen({
 
   return (
     <>
-      <SegmentedControl
-        label={uiCopy("Lọc thông báo")}
-        options={[...notificationFilters, ["invitations", "Lời mời", invitationCount]]}
-        value={filter}
-        onChange={onFilterChange}
-      />
+      <View accessibilityRole="tablist" accessibilityLabel={uiCopy("Lọc thông báo")} style={s.tabs}>
+        {([...notificationFilters, ["invitations", "Lời mời"]] as const).map(([value, label]) => (
+          <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: filter === value }} onPress={() => onFilterChange(value)}
+            style={[s.tab, filter === value && s.tabSelected]}>
+            <Text style={[s.tabLabel, filter === value && s.tabLabelSelected]}>{uiCopy(label)}
+              {value === "unread" && !!unreadItems.length ? ` ${unreadItems.length}` : value === "invitations" && !!invitationCount ? ` ${invitationCount}` : ""}</Text>
+          </Pressable>
+        ))}
+      </View>
       <ProjectInvitations
         invitationId={invitationId}
         tabActive={showInvitations}
@@ -98,9 +102,13 @@ export default function NotificationsScreen({
           {!!items.length && !visibleItems.length && <EmptyState icon="check-circle" title={uiCopy("Bạn đã đọc hết thông báo")} />}
           {!!visibleItems.length && (
             <View style={s.list}>
-              {visibleItems.map((item, index) => (
-                <NotificationItem key={item._id} item={item} divided={index > 0} disabled={busy} onPress={() => void inbox.open(item)} />
-              ))}
+              {visibleItems.map((item, index) => {
+                const firstOfDay = index === 0 || dateKey(item.createdAt) !== dateKey(visibleItems[index - 1].createdAt);
+                return <View key={item._id}>
+                  {firstOfDay && <Text accessibilityRole="header" style={s.dayHeader}>{formatWeekdayDate(item.createdAt, language)}</Text>}
+                  <NotificationItem item={item} divided={!firstOfDay} disabled={busy} onPress={() => void inbox.open(item)} />
+                </View>;
+              })}
             </View>
           )}
         </>

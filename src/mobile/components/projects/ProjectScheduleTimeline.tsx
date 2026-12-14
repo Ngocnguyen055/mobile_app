@@ -69,15 +69,19 @@ export default function ProjectScheduleTimeline({ projectId, canCaptureBaseline,
   const undatedChanges = overlay && !criticalOnly ? [...tasks.values()].filter((task) => !task.startsAt || !task.dueAt) : [];
   return <>
     <View style={s.header}>
-      {Number.isFinite(finish) && <Text style={styles.muted}>{uiCopy("Mốc kết thúc theo lịch ·") + " "}{formatViDateTime(finish)}</Text>}
-      <View style={s.legend}>
+      {Number.isFinite(finish) && <>
+        <Text style={styles.muted}>{uiCopy("Mốc kết thúc")}</Text>
+        <Text style={s.finish}>{formatViDateTime(finish)}</Text>
+      </>}
+      {!!critical.length && <View style={s.legend}>
         <View style={s.marker} />
-        <Text style={[styles.muted, styles.contactText]}>{uiCopy("Đỏ là việc găng. Dời việc này có thể đẩy mốc kết thúc.")}</Text>
-      </View>
+        <Text style={[styles.muted, styles.contactText]}>{uiCopy("Việc găng")}</Text>
+      </View>}
       {!!undated && <Text style={styles.muted}>{undated} {uiCopy("việc chưa có đủ ngày giờ để vẽ.")}</Text>}
       <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: criticalOnly }} onPress={() => setCriticalOnly(!criticalOnly)}
-        style={[styles.scopeChip, s.filter, criticalOnly && styles.activeScopeChip]}>
-        <Text style={[styles.scopeChipText, criticalOnly && styles.activeScopeChipText]}>{uiCopy("Chỉ việc găng chưa xong (")}{critical.length})</Text>
+        style={s.filter}>
+        <Icon name={criticalOnly ? "check-square" : "square"} size={19} color={colors.primaryDark} />
+        <Text style={s.filterLabel}>{uiCopy("Chỉ việc găng chưa xong (")}{critical.length})</Text>
       </Pressable>
     </View>
     <View style={s.header}>
@@ -88,14 +92,20 @@ export default function ProjectScheduleTimeline({ projectId, canCaptureBaseline,
         {comparison.finishBefore !== null && <Text style={styles.muted}>{uiCopy("Mốc kết thúc gốc ·") + " "}{formatViDateTime(comparison.finishBefore)}</Text>}
         <Text style={styles.muted}>{comparison.changed} {uiCopy("đổi lịch ·")} {comparison.added} {uiCopy("mới ·")} {comparison.removed.length} {uiCopy("đã xóa")}</Text>
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: showBaseline }} onPress={() => setShowBaseline((value) => !value)}
-          style={[styles.scopeChip, s.filter, showBaseline && styles.activeScopeChip]}>
-          <Text style={[styles.scopeChipText, showBaseline && styles.activeScopeChipText]}>{uiCopy("So sánh mốc gốc")}</Text>
+          style={s.filter}>
+          <Icon name={showBaseline ? "check-square" : "square"} size={19} color={colors.primaryDark} />
+          <Text style={s.filterLabel}>{uiCopy("So sánh mốc gốc")}</Text>
         </Pressable>
       </> : <>
         <Text accessibilityLiveRegion="polite" style={styles.muted}>{baselineBusy ? uiCopy("Đang tải kế hoạch gốc…") : baselineError ? uiCopy("Chưa kiểm tra được kế hoạch gốc.") : uiCopy("Chưa có kế hoạch gốc.")}</Text>
         <View style={styles.wrap}>
-          {canCaptureBaseline && Number.isFinite(finish) && !baselineError && <Button label={uiCopy("Chốt kế hoạch gốc")} icon="flag" disabled={baselineBusy} onPress={confirmCapture} />}
-          <Button label={baselineError ? uiCopy("Thử lại") : uiCopy("Tải lại")} icon="refresh-cw" secondary disabled={baselineBusy} onPress={() => void refreshBaseline()} />
+          {canCaptureBaseline && Number.isFinite(finish) && !baselineError && <Pressable accessibilityRole="button" style={s.filter} disabled={baselineBusy} onPress={confirmCapture}>
+            <Icon name="flag" color={colors.primaryDark} size={17} /><Text style={s.filterLabel}>{uiCopy("Chốt kế hoạch gốc")}</Text>
+          </Pressable>}
+          {baselineError ? <Button label={uiCopy("Thử lại")} icon="refresh-cw" secondary disabled={baselineBusy} onPress={() => void refreshBaseline()} />
+            : <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Tải lại")} style={s.filter} disabled={baselineBusy} onPress={() => void refreshBaseline()}>
+              <Icon name="refresh-cw" size={17} color={colors.textSoft} />
+            </Pressable>}
         </View>
       </>}
       {!!baselineError && <Text accessibilityLiveRegion="polite" style={styles.error}>{baselineError}</Text>}
@@ -148,14 +158,16 @@ export default function ProjectScheduleTimeline({ projectId, canCaptureBaseline,
 }
 
 const s = StyleSheet.create({
-  header: { backgroundColor: colors.surface, borderRadius: 13, borderWidth: 1, borderColor: colors.border, padding: 13, gap: 8 },
+  header: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderStrong, paddingVertical: 8, gap: 6 },
+  finish: { color: colors.text, fontSize: 24, lineHeight: 32, fontWeight: "700", fontVariant: ["tabular-nums"] },
   legend: { flexDirection: "row", alignItems: "center", gap: 7 },
-  filter: { alignSelf: "flex-start", marginTop: 3 },
+  filter: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 },
+  filterLabel: { color: colors.primaryDark, fontSize: 14, fontWeight: "600", flexShrink: 1 },
   marker: { backgroundColor: colors.danger, width: 9, height: 9, borderRadius: 5 },
   axis: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 9 },
-  row: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 10, padding: 11, gap: 5 },
+  row: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, paddingVertical: 12, gap: 5 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
-  track: { height: 15, marginVertical: 2, backgroundColor: colors.surfaceMuted, borderRadius: 4, overflow: "hidden" },
+  track: { height: 10, marginVertical: 4, backgroundColor: colors.surfaceMuted, borderRadius: 3, overflow: "hidden" },
   oldTrack: { height: 7, marginBottom: 0 },
   tick: { height: "100%", width: 1, backgroundColor: colors.borderStrong, position: "absolute" },
   span: { position: "absolute", height: "100%", minWidth: 3, borderRadius: 3, backgroundColor: tones.plum.ink },

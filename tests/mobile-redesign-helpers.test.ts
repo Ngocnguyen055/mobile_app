@@ -3,6 +3,7 @@ import type { CalendarEvent, Task } from "../src/mobile/types/api.ts";
 import { agendaNowIndex, agendaSlot, calendarAgenda, calendarTaskEntries } from "../src/mobile/utils/calendarAgenda.ts";
 import { parseViDateTime } from "../src/mobile/utils/calendar.ts";
 import { groupMyTasks } from "../src/mobile/utils/myTasks.ts";
+import { groupProjectTasksByStatus } from "../src/mobile/utils/projectWork.ts";
 
 const at = (value: string) => parseViDateTime(value).toISOString();
 const task = (id: string, status: Task["status"], startsAt: string | null, dueAt: string | null) =>
@@ -39,6 +40,22 @@ describe("My tasks date grouping", () => {
 
   it("omits empty sections", () => {
     expect(groupMyTasks([], now)).toEqual([]);
+  });
+});
+
+describe("Project task list", () => {
+  it("keeps workflow states separate and sorts tasks within each visible group", () => {
+    const rows = [
+      task("done", "done", null, "14/12/2026 09:00"),
+      task("review", "review", null, "14/12/2026 15:00"),
+      task("todo", "todo", null, "14/12/2026 13:00"),
+      task("later", "doing", null, "14/12/2026 14:30"),
+      task("sooner", "doing", null, "14/12/2026 14:00"),
+      task("changes", "changes", null, null),
+    ];
+    expect(groupProjectTasksByStatus(rows).map(({ status, tasks }) => [status, tasks.map(({ _id }) => _id)])).toEqual([
+      ["doing", ["sooner", "later"]], ["todo", ["todo"]], ["review", ["review"]], ["changes", ["changes"]], ["done", ["done"]],
+    ]);
   });
 });
 

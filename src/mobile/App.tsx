@@ -109,6 +109,7 @@ function DayMateApp() {
     onError: setError,
     onTabChange: setTab,
     onReloadProject: (projectId, open) => loadProject(projectId, open),
+    onOpenTaskWorkspace: (projectId, taskId) => loadWorkspace(projectId, true, taskId),
     onReloadCalendar: () => loadCalendar(),
   });
   const chatController = useChat({ user, projectRef, onError: setError, onPreviewFile: setPreviewFile });
@@ -127,6 +128,7 @@ function DayMateApp() {
   });
   const {
     loadProject,
+    loadWorkspace,
     projectChanged,
     openEventFromCalendar,
     openNotification,
