@@ -101,12 +101,12 @@ function TaskGroup({
             <Text style={styles.taskGroupName}>{group.name}</Text>
             {group.isCurrentUser && (
               <View style={styles.meBadge}>
-                <Text style={styles.meBadgeText}>{uiCopy("BẠN")}</Text>
+                <Text style={styles.meBadgeText}>{uiCopy("Bạn")}</Text>
               </View>
             )}
           </View>
-          <Text style={styles.taskGroupMeta}>
-            {group.tasks.length} {uiCopy("công việc")}
+          <Text style={styles.taskGroupMeta} accessibilityLabel={`${group.tasks.length} ${uiCopy("công việc")}`}>
+            {group.tasks.length}
           </Text>
         </View>
         <View style={styles.taskGroupChevron}>

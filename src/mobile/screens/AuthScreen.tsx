@@ -2,7 +2,6 @@ import { uiCopy, useUiCopy } from "../services/language.ts";
 import { useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -151,7 +150,7 @@ export default function AuthScreen({
   return (
     <SafeAreaView style={styles.page}>
       <View pointerEvents="none" style={styles.topInsetBackdrop} />
-      <StatusBar barStyle="light-content" backgroundColor={colors.workspace} />
+      <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.flex}
@@ -162,11 +161,10 @@ export default function AuthScreen({
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.hero}>
-            <Image accessible={false} source={require("../assets/project-cover-hierarchical.webp")} style={styles.heroPhoto} />
             <View style={styles.heroInner}>
               <View style={styles.brandRow}>
                 <View style={styles.logo}>
-                  <Icon name="sunrise" size={23} color={colors.workspace} />
+                  <Icon name="sunrise" size={26} color={colors.primary} />
                 </View>
                 <Text style={styles.brandName}>DayMate</Text>
               </View>

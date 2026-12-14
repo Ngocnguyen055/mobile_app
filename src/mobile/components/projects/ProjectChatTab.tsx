@@ -170,9 +170,8 @@ function ProjectChatTab({
     <View style={groupStyles.workspace}>
       <View style={groupStyles.channelHeader}>
         <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Đổi kênh")} onPress={() => setDrawer(true)} style={groupStyles.channelPicker}>
-          <ProjectStamp icon="hash" tone="leaf" compact />
           <View style={styles.contactText}>
-            <Text style={groupStyles.channelName} numberOfLines={1}>{channelLabel}</Text>
+            <Text accessibilityRole="header" style={groupStyles.channelName} numberOfLines={1}>{channel ? `# ${channelLabel}` : channelLabel}</Text>
             <Text style={groupStyles.channelSubtitle}>
               {channel ? uiCopy("{0} thành viên", channel.members.length) : uiCopy("Chọn kênh")}{readOnly ? uiCopy(" · Chỉ xem") : ""}
             </Text>
@@ -194,11 +193,11 @@ function ProjectChatTab({
               }}
               style={groupStyles.headerButton}
             >
-              <Icon name={searching ? "x" : "search"} color={colors.primaryDark} size={19} />
+              <Icon name={searching ? "x" : "search"} color={colors.text} size={22} />
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Tệp đã chia sẻ trong kênh")}
               onPress={() => setFilesVisible(true)} style={groupStyles.headerButton}>
-              <Icon name="folder" color={colors.primaryDark} size={19} />
+              <Icon name="folder" color={colors.text} size={22} />
             </Pressable>
           </>
         )}

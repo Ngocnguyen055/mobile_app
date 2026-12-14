@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, KeyboardAvoidingView, Linking, Platform, RefreshControl, ScrollView, StatusBar, useWindowDimensions, View } from "react-native";
 import { isProjectGroup } from "../../shared/projectHierarchy.ts";
 import TaskDeleteModal from "../components/tasks/TaskDeleteModal.tsx";
@@ -10,10 +10,10 @@ import DirectInfoModal from "../components/chat/DirectInfoModal.tsx";
 import ProjectChatDirectory from "../components/chat/ProjectChatDirectory.tsx";
 import DayMateAssistantModal from "../components/projects/DayMateAssistantModal.tsx";
 import { WorkspaceFrame } from "../components/ui/BottomNav.tsx";
-import CalendarToolbar from "../components/ui/CalendarToolbar.tsx";
 import ErrorBanner from "../components/ui/ErrorBanner.tsx";
 import FeedNotice from "../components/ui/FeedNotice.tsx";
 import Header from "../components/ui/Header.tsx";
+import FloatingAddButton from "../components/ui/FloatingAddButton.tsx";
 import ProjectWorkspace from "../components/ui/ProjectToolbar.tsx";
 import SegmentedControl from "../components/ui/SegmentedControl.tsx";
 import { useDirectChatScroll } from "../hooks/chat/useDirectChatScroll.ts";
@@ -32,6 +32,7 @@ import { colors } from "../styles/theme.ts";
 import type { CalendarEvent, InboxNotification, Task, User } from "../types/api.ts";
 import { appViewLabels, type MainView, type ProjectTab } from "../types/index.ts";
 import { useLanguage, useUiCopy } from "../services/language.ts";
+import { isPlanTaskView } from "../utils/projectWork.ts";
 import type { AppPreferences } from "../services/appPreferences.ts";
 import AccountScreen, { accountPageEnglishTitles, accountPageTitles } from "./AccountScreen.tsx";
 import MessagesScreen from "./MessagesScreen.tsx";
@@ -108,6 +109,8 @@ export default function AppRouter({
   const channelProject = useRef<string | null>(null);
   const [channelQuery, setChannelQuery] = useState("");
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
+  const [calendarAdd, setCalendarAdd] = useState<{ label: string; onPress: () => void } | null>(null);
+  const registerCalendarAdd = useCallback((action: { label: string; onPress: () => void } | null) => setCalendarAdd(action), []);
   const showDirectChat = mainView === "messages" && chatSection === "direct";
   const directContact = showDirectChat ? chatController.directContact : null;
   const directTimeline = useDirectChatScroll(directContact?.id, user._id, chatController.directMessages, contentScroll);
@@ -263,7 +266,7 @@ export default function AppRouter({
     <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
       <ProjectWorkspace key={project._id} project={project} projects={projectsController.projects}
-        userId={user._id} userName={user.name} tab={projectTab} drawerVisible={drawerVisible} unread={hasUnreadNotifications}
+        userId={user._id} userName={user.name} tab={projectTab} planView={isPlanTaskView(tasksController.taskView)} onPlanChange={(plan) => { tasksController.setTaskView(plan ? "timeline" : "board"); onSelectProjectTab("tasks"); }} drawerVisible={drawerVisible} unread={hasUnreadNotifications}
         groups={chatController.groups} group={chatController.group} messages={chatController.messages}
         tasks={tasksController.tasks} documents={workspaceController.documents} contentScroll={contentScroll}
         notice={<ErrorBanner message={error} onDismiss={onClearError} />}
@@ -296,27 +299,19 @@ export default function AppRouter({
     <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       {!directContact && <View pointerEvents="none" style={styles.topInsetBackdrop} />}
       <WorkspaceFrame currentView={bottomView} onSelect={selectBottomTab} isLargeScreen={isLargeScreen}>
-        <StatusBar
-          barStyle={directContact ? "dark-content" : "light-content"}
-          backgroundColor={directContact ? colors.surface : colors.workspace}
-        />
+        <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
         {!inProject && !directContact && (
           <Header
-            title={mainView === "account" ? t(accountPageTitles[accountPage], accountPageEnglishTitles[accountPage]) : t(...appViewLabels[mainView])}
+            title={mainView === "account" ? t(accountPageTitles[accountPage], accountPageEnglishTitles[accountPage])
+              : mainView === "calendar" || mainView === "myTasks" ? "DayMate" : t(...appViewLabels[mainView])}
             hasUnreadNotifications={hasUnreadNotifications}
+            userName={user.name}
+            onOpenAccount={mainView === "account" || mainView === "notifications" ? undefined : () => openAccountPage("home")}
             onOpenAssistant={() => assistant.onScope(null)}
             onOpenNotifications={mainView === "notifications" || mainView === "account" ? undefined : openNotifications}
             onOpenSettings={mainView === "notifications" ? openInboxSettings : undefined}
             onBack={mainView === "notifications" ? closeNotifications
               : mainView === "account" && accountPage !== "home" ? backFromAccount : undefined}
-          />
-        )}
-        {mainView === "calendar" && (
-          <CalendarToolbar
-            scope={calendarController.calendarScope}
-            onScopeChange={calendarController.setCalendarScope}
-            refreshing={calendarController.calendarStatus.refreshing}
-            onRefresh={refreshCalendar}
           />
         )}
         {directContact && (
@@ -359,6 +354,7 @@ export default function AppRouter({
             }
           />
         )}
+        <View style={styles.scrollHost}>
         <ScrollView
           ref={contentScroll}
           key={`${mainView}-${mainView === "project" ? tab : ""}-${mainView === "account" ? accountPage : ""}-${mainView === "messages" ? (showDirectChat ? chatController.directContact?.id || "contacts" : "channels") : ""}`}
@@ -389,6 +385,8 @@ export default function AppRouter({
           {mainView === "calendar" && calendarController.calendarStatus.ready && (
             <CalendarPanel
               scope={calendarController.calendarScope}
+              onScopeChange={calendarController.setCalendarScope}
+              onRefresh={refreshCalendar}
               initialEvent={calendarController.pendingCalendarEvent}
               initialMode={appPreferences.calendarMode}
               onInitialEventHandled={() => calendarController.setPendingCalendarEvent(null)}
@@ -396,6 +394,7 @@ export default function AppRouter({
               events={calendarController.calendarEvents}
               projects={projectsController.projects}
               defaultReminderOffsets={[reminderController.eventOffset]}
+              onRegisterAdd={registerCalendarAdd}
               onSaveEvent={calendarController.saveCalendarEvent}
               onDeleteEvent={calendarController.deleteCalendarEvent}
               onOpenTask={(task) =>
@@ -488,6 +487,8 @@ export default function AppRouter({
             />
           )}
         </ScrollView>
+        {mainView === "calendar" && calendarController.calendarStatus.ready && calendarAdd && <FloatingAddButton {...calendarAdd} />}
+        </View>
         {directContact && (
           <DirectComposer
             contact={directContact}

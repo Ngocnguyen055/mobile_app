@@ -1,6 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet } from "react-native";
 
-import { colors, radius, spacing } from "../../styles/theme.ts";
+import { colors, spacing } from "../../styles/theme.ts";
 import Icon, { type IconName } from "./Icon.tsx";
 
 export default function IconButton({ icon, label, onPress, busy, dark, disabled = false, compact = false }: {
@@ -13,7 +13,7 @@ export default function IconButton({ icon, label, onPress, busy, dark, disabled 
   /** Smaller 40pt button for crowded toolbars; hitSlop keeps a 48pt touch area. */
   compact?: boolean;
 }) {
-  const color = dark ? colors.onWorkspace : colors.primaryDark;
+  const color = dark ? colors.onWorkspace : colors.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -33,13 +33,13 @@ const s = StyleSheet.create({
   button: {
     width: spacing.control,
     height: spacing.control,
-    borderRadius: radius.control,
+    borderRadius: spacing.control / 2,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: "transparent",
   },
-  compact: { width: 40, height: 40, borderRadius: radius.small },
-  dark: { backgroundColor: colors.workspaceRaised },
+  compact: { width: 40, height: 40, borderRadius: 20 },
+  dark: { backgroundColor: "transparent" },
   disabled: { opacity: 0.45 },
-  pressed: { opacity: 0.72 },
+  pressed: { backgroundColor: colors.surfaceMuted },
 });

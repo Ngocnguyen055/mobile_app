@@ -15,7 +15,11 @@ export const projectWorkFilters = [
 ] as const;
 
 export type ProjectWorkFilter = typeof projectWorkFilters[number][0];
-export type ProjectTaskView = "board" | "people" | "dependencies" | "workload";
+export type ProjectTaskView = "board" | "people" | "timeline" | "dependencies" | "history" | "workload";
+
+/** Views listed under the project's "Kế hoạch" tab; the rest belong to "Công việc". */
+export const planTaskViews = ["timeline", "dependencies", "history", "workload"] as const satisfies readonly ProjectTaskView[];
+export const isPlanTaskView = (view: ProjectTaskView) => (planTaskViews as readonly ProjectTaskView[]).includes(view);
 
 export function projectTaskInfo(task: Task, allTasks: ReadonlyMap<string, Task>, now: number) {
   const done = task.status === "done";

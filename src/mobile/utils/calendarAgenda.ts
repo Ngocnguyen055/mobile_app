@@ -135,3 +135,36 @@ export function calendarOverlaps(tasks: readonly CalendarTaskEntry[], events: re
   }
   return overlaps;
 }
+
+export type CalendarAgendaItem = ReturnType<typeof calendarAgenda>[number];
+export type AgendaSlot = { kind: "allDay" | "start" | "due" | "continues"; at: number | null };
+
+/**
+ * What the time column of an agenda row shows for the given day: the start time,
+ * a deadline ("Hạn 14:00"), an all-day marker or a continuation from an earlier day.
+ * Presentation only; ordering still comes from calendarAgenda.
+ */
+export function agendaSlot(item: CalendarAgendaItem, day: Date): AgendaSlot {
+  const { start, end } = calendarDayBounds(day);
+  const inDay = (value: number | null): value is number => value !== null && value >= start && value < end;
+  if (item.type === "task") {
+    const { startsAt, dueAt } = item.task;
+    if (inDay(startsAt)) return { kind: "start", at: startsAt };
+    if (inDay(dueAt)) return { kind: "due", at: dueAt };
+    return { kind: "continues", at: null };
+  }
+  const { event } = item;
+  if (event.allDay || event.googleTaskStatus) return { kind: "allDay", at: null };
+  const startsAt = timestamp(event.startsAt);
+  if (event.kind === "project_deadline") return inDay(startsAt) ? { kind: "due", at: startsAt } : { kind: "allDay", at: null };
+  if (inDay(startsAt)) return { kind: "start", at: startsAt };
+  return { kind: "continues", at: null };
+}
+
+/** Index before which the "now" line belongs, or -1 when the day is not today. */
+export function agendaNowIndex(items: readonly CalendarAgendaItem[], day: Date, now = Date.now()) {
+  const { start, end } = calendarDayBounds(day);
+  if (now < start || now >= end) return -1;
+  const index = items.findIndex((item) => item.time > now);
+  return index === -1 ? items.length : index;
+}

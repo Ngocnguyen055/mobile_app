@@ -12,7 +12,11 @@ import EmptyState from "../ui/EmptyState.tsx";
 import ProjectScheduleTimeline from "./ProjectScheduleTimeline.tsx";
 import ProjectScheduleHistory from "./ProjectScheduleHistory.tsx";
 
-export default function ProjectDependencyPanel({ projectId, canCaptureBaseline, tasks, onOpenTask }: {
+export type PlanPanelView = "links" | "timeline" | "history";
+
+/** Timeline, dependency links and schedule history; the mode is picked in the "Kế hoạch" tab bar. */
+export default function ProjectDependencyPanel({ view, projectId, canCaptureBaseline, tasks, onOpenTask }: {
+  view: PlanPanelView;
   projectId: string;
   canCaptureBaseline: boolean;
   tasks: ReadonlyMap<string, Task>;
@@ -20,7 +24,6 @@ export default function ProjectDependencyPanel({ projectId, canCaptureBaseline, 
 }) {
   const uiCopy = useUiCopy();
   const [waitingOnly, setWaitingOnly] = useState(false);
-  const [view, setView] = useState<"links" | "timeline" | "history">("links");
   const [tick, refreshClock] = useReducer((count: number) => count + 1, 0);
   const now = Date.now();
   const rows = [...tasks.values()].flatMap((task) => {
@@ -36,12 +39,6 @@ export default function ProjectDependencyPanel({ projectId, canCaptureBaseline, 
     return () => clearTimeout(timer);
   }, [nextReady, tick, view]);
   return <>
-    <View style={styles.wrap}>
-      {([["links", uiCopy("Các ràng buộc")], ["timeline", uiCopy("Dòng thời gian")], ["history", uiCopy("Lịch sử")]] as const).map(([mode, label]) => <Pressable key={mode} accessibilityRole="tab" accessibilityState={{ selected: view === mode }}
-        onPress={() => setView(mode)} style={[styles.scopeChip, view === mode && styles.activeScopeChip]}>
-        <Text style={[styles.scopeChipText, view === mode && styles.activeScopeChipText]}>{label}</Text>
-      </Pressable>)}
-    </View>
     {view === "timeline" && <ProjectScheduleTimeline projectId={projectId} canCaptureBaseline={canCaptureBaseline} tasks={tasks} onOpenTask={onOpenTask} />}
     {view === "history" && <ProjectScheduleHistory key={projectId} projectId={projectId} />}
     {view === "links" && <>

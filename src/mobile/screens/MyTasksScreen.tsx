@@ -1,51 +1,30 @@
 import { useLanguage, useUiCopy } from "../services/language.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
-import TaskStatusBadge from "../components/tasks/TaskStatusBadge.tsx";
-import Button from "../components/ui/Button.tsx";
-import { CompactTable, DetailSheet } from "../components/ui/Dashboard.tsx";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import TaskStatusGlyph from "../components/tasks/TaskStatusGlyph.tsx";
+import { useDialog } from "../components/ui/DialogProvider.tsx";
 import EmptyState from "../components/ui/EmptyState.tsx";
 import Icon from "../components/ui/Icon.tsx";
 import IconButton from "../components/ui/IconButton.tsx";
 import { effectiveTaskStatus, taskStatusLabels } from "../domain/projectPolicy.ts";
 import { getMyTasks } from "../services/api/tasks.ts";
 import { styles } from "../styles/app.ts";
-import { colors, radius, spacing, tones } from "../styles/theme.ts";
+import { colors, displayFont, radius, spacing } from "../styles/theme.ts";
 import type { Task } from "../types/api.ts";
-import { formatViDateTime } from "../utils/calendar.ts";
-import { taskFilterCounts, taskProjectSource } from "../utils/myTasks.ts";
+import { formatViDate, formatViDateTime, formatViTime } from "../utils/calendar.ts";
+import { groupMyTasks, taskFilterCounts, taskProjectSource, type MyTaskFilter, type MyTaskSection } from "../utils/myTasks.ts";
 
-const filters = [
-  { value: "all", label: "Tất cả", icon: "layers", ink: colors.primaryDark, paper: colors.primarySoft },
-  { value: "open", label: "Đang mở", icon: "clock", ...tones.ochre },
-  { value: "late", label: "Quá hạn", icon: "alert-circle", ink: colors.dangerDark, paper: colors.dangerSoft },
-  { value: "done", label: "Hoàn thành", icon: "check-circle", ...tones.leaf },
-] as const;
-const projectKinds = {
-  standalone: { label: ["Dự án riêng", "Standalone project"], icon: "folder" },
-  child: { label: ["Dự án con", "Subproject"], icon: "git-branch" },
-  group: { label: ["Nhóm dự án", "Program"], icon: "layers" },
-  project: { label: ["Dự án", "Project"], icon: "folder" },
-} as const;
-
-type ProjectSource = { name: string; kind: keyof typeof projectKinds; label: string; groupLabel?: string };
-
-function ProjectSourceInfo({ source }: { source: ProjectSource }) {
-  const child = source.kind === "child";
-  return (
-    <View style={local.projectMeta}>
-      <View style={local.projectIcon}>
-        <Icon name={projectKinds[source.kind].icon} size={15} color={child ? colors.primaryDark : colors.textSoft} />
-      </View>
-      <View style={local.projectCopy}>
-        <Text style={[styles.muted, local.projectName]}>
-          <Text style={[local.projectKind, child && local.childProjectKind]}>{source.label}</Text>{" · "}{source.name}
-        </Text>
-        {!!source.groupLabel && <Text style={styles.muted}>{source.groupLabel}</Text>}
-      </View>
-    </View>
-  );
-}
+const filters: ReadonlyArray<readonly [MyTaskFilter, string]> = [
+  ["all", "Tất cả"], ["open", "Đang mở"], ["late", "Quá hạn"], ["done", "Đã xong"],
+];
+const sectionTitles: Record<MyTaskSection, readonly [string, string]> = {
+  overdue: ["Quá hạn", "Overdue"],
+  today: ["Hôm nay", "Today"],
+  tomorrow: ["Ngày mai", "Tomorrow"],
+  upcoming: ["Sắp tới", "Upcoming"],
+  noDue: ["Chưa có hạn", "No due date"],
+  done: ["Đã xong", "Done"],
+};
 
 const searchKey = (value: string) =>
   value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d").trim();
@@ -58,14 +37,14 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh }: {
 }) {
   const uiCopy = useUiCopy();
   const { t } = useLanguage();
-  const { width, fontScale } = useWindowDimensions();
-  const isLargeScreen = width >= 768;
+  const { show: showDialog } = useDialog();
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [issue, setIssue] = useState(false);
-  const [filter, setFilter] = useState<typeof filters[number]["value"]>("all");
+  const [filter, setFilter] = useState<MyTaskFilter>("all");
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string>();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [doneOpen, setDoneOpen] = useState(false);
   const request = useRef(0);
   const load = useCallback(async () => {
     const revision = ++request.current;
@@ -93,83 +72,64 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh }: {
   const keyword = searchKey(query);
   const now = Date.now();
   const filterCounts = taskFilterCounts(tasks ?? [], now);
-  const matches = (tasks ?? [])
-    .map((task) => ({ task, source: taskProjectSource(task.project) }))
+  const rows = (tasks ?? [])
+    .map((task) => ({ task, source: taskProjectSource(task.project), status: task.status, dueAt: task.dueAt }))
     .filter(({ task, source }) => {
       if (filter === "open" && task.status === "done") return false;
       if (filter === "done" && task.status !== "done") return false;
       if (filter === "late" && effectiveTaskStatus(task, now) !== "overdue") return false;
       return searchKey(`${task.title} ${source?.name ?? ""} ${source?.groupName ?? ""}`).includes(keyword);
-    })
-    .map(({ task, source }) => {
-      if (!source) return { task, project: undefined };
-      const [vi, en] = projectKinds[source.kind].label;
-      const project: ProjectSource = {
-        name: source.name + (source.archived ? uiCopy(" · Đã lưu trữ") : ""),
-        kind: source.kind,
-        label: t(vi, en),
-        groupLabel: source.groupName ? `${t("Nhóm dự án", "Program")} · ${source.groupName}` : undefined,
-      };
-      return { task, project };
     });
-  const selectedRow = matches.find(({ task }) => task._id === selectedId);
-  const selected = selectedRow?.task;
-  const dueLabel = (task: Task) => task.dueAt ? uiCopy("Hạn · {0}", formatViDateTime(task.dueAt)) : uiCopy("Chưa đặt hạn");
-  const rowLabel = (task: Task, project?: ProjectSource) => {
-    const source = project ? `${project.label} ${project.name}` : "";
-    return [uiCopy("Xem {0}", task.title), source, project?.groupLabel, dueLabel(task), uiCopy(taskStatusLabels[effectiveTaskStatus(task, now)])]
-      .filter(Boolean).join(". ");
+  const sections = groupMyTasks(rows, now);
+  const filterLabel = uiCopy(filters.find(([value]) => value === filter)![1]);
+
+  const openFilter = () => showDialog(uiCopy("Lọc công việc"), undefined, [
+    ...filters.map(([value, label]) => ({
+      text: `${value === filter ? "✓ " : ""}${uiCopy(label)}${tasks ? ` · ${filterCounts[value]}` : ""}`,
+      style: value === filter ? "default" as const : "secondary" as const, onPress: () => setFilter(value),
+    })),
+    { text: uiCopy("Đóng"), style: "cancel" as const },
+  ]);
+
+  const dueText = (task: Task, section: MyTaskSection) => {
+    if (!task.dueAt) return "";
+    if (section === "today" || section === "tomorrow") return formatViTime(task.dueAt);
+    const date = formatViDate(task.dueAt);
+    // Keep the year when it is not this year, so "05/01" is never ambiguous.
+    return date.slice(6) === formatViDate(now).slice(6) ? date.slice(0, 5) : date;
   };
-  const details = selected && <>
-    <TaskStatusBadge status={effectiveTaskStatus(selected, now)} />
-    {selectedRow?.project && <ProjectSourceInfo source={selectedRow.project} />}
-    <Text style={styles.muted}>{dueLabel(selected)}</Text>
-    {!!selected.description && <Text style={styles.subtitle}>{selected.description}</Text>}
-    {!!selected.dependencies?.length && <Text style={styles.muted}>{selected.dependencies.length} {uiCopy("ràng buộc")}</Text>}
-    <Button label={uiCopy("Mở công việc")} icon="arrow-up-right" onPress={() => { setSelectedId(undefined); onOpenTask(selected); }} />
-  </>;
+
   return (
     <>
-      <View style={local.heading}>
-        <Text accessibilityRole="header" style={styles.heading}>{uiCopy("Công việc được giao")}</Text>
-        <IconButton icon="refresh-cw" label={uiCopy("Làm mới công việc")} onPress={() => void load()} busy={loading} />
+      <View style={local.titleRow}>
+        <Text accessibilityRole="header" style={local.title}>{t("Việc của tôi", "My tasks")}</Text>
+        <IconButton icon={searchOpen ? "x" : "search"} label={searchOpen ? uiCopy("Đóng tìm kiếm") : uiCopy("Tìm công việc hoặc dự án")}
+          onPress={() => { if (searchOpen) setQuery(""); setSearchOpen(!searchOpen); }} />
+        <View>
+          <IconButton icon="filter" label={`${uiCopy("Lọc công việc")}: ${filterLabel}`} onPress={openFilter} />
+          {filter !== "all" && <View pointerEvents="none" style={local.filterDot} />}
+        </View>
       </View>
-      <View style={styles.projectSearchBox}>
-        <Icon name="search" size={18} color={colors.primaryDark} />
-        <TextInput
-          accessibilityLabel={uiCopy("Tìm theo công việc hoặc dự án")}
-          placeholder={uiCopy("Tìm công việc hoặc dự án")}
-          placeholderTextColor={colors.textSoft}
-          value={query}
-          onChangeText={setQuery}
-          style={styles.projectSearchInput}
-        />
-      </View>
-      <View accessibilityRole="radiogroup" accessibilityLabel={uiCopy("Lọc công việc")} style={local.filterRow}>
-        {filters.map(({ value, label, icon, ink, paper }) => {
-          const active = filter === value;
-          const name = uiCopy(label);
-          const count = tasks ? filterCounts[value] : null;
-          return (
-            <Pressable
-              key={value}
-              accessibilityRole="radio"
-              accessibilityLabel={count === null ? name : `${name}, ${count}`}
-              accessibilityState={{ checked: active }}
-              onPress={() => setFilter(value)}
-              style={({ pressed }) => [local.filter, !isLargeScreen && local.phoneFilter,
-                !isLargeScreen && fontScale > 1.3 && local.largeTextFilter,
-                active && { borderColor: ink, backgroundColor: paper }, pressed && styles.pressed]}
-            >
-              <View style={[local.filterIcon, { backgroundColor: active ? ink : paper }]}>
-                <Icon name={icon} size={15} color={active ? colors.surface : ink} />
-              </View>
-              <Text style={[local.filterLabel, active && { color: ink }]}>{name}</Text>
-              {count !== null && <Text style={[local.filterCount, { color: ink }]}>{count}</Text>}
-            </Pressable>
-          );
-        })}
-      </View>
+      {searchOpen && (
+        <View style={styles.projectSearchBox}>
+          <Icon name="search" size={18} color={colors.textSoft} />
+          <TextInput
+            autoFocus
+            accessibilityLabel={uiCopy("Tìm theo công việc hoặc dự án")}
+            placeholder={uiCopy("Tìm công việc hoặc dự án")}
+            placeholderTextColor={colors.textSoft}
+            value={query}
+            onChangeText={setQuery}
+            style={styles.projectSearchInput}
+          />
+        </View>
+      )}
+      {filter !== "all" && (
+        <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Xóa bộ lọc")} onPress={() => setFilter("all")} style={local.chip}>
+          <Text style={local.chipText}>{uiCopy("Đang lọc: {0}", filterLabel)}</Text>
+          <Icon name="x" size={14} color={colors.primaryDark} />
+        </Pressable>
+      )}
       {!!issue && (
         <EmptyState icon="alert-circle" title={uiCopy("Chưa tải được công việc")}
           description={tasks ? uiCopy("Đang hiển thị dữ liệu đã tải gần nhất.") : uiCopy("Kiểm tra kết nối rồi thử lại.")}
@@ -177,79 +137,85 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh }: {
         />
       )}
       {loading && !tasks && <ActivityIndicator color={colors.primary} accessibilityLabel={uiCopy("Đang tải công việc")} />}
-      {!loading && !issue && !matches.length && (
+      {!loading && !issue && !rows.length && (
         <EmptyState
-          icon={tasks?.length ? "search" : "check-square"}
+          icon={tasks?.length ? "search" : "check-circle"}
           title={tasks?.length ? uiCopy("Không có công việc phù hợp") : uiCopy("Bạn chưa có công việc được giao")}
           action={tasks?.length ? { label: uiCopy("Xóa bộ lọc"), onPress: () => { setFilter("all"); setQuery(""); } } : undefined}
         />
       )}
-      {!!matches.length && (isLargeScreen ? (
-        <View style={local.wide}>
-          <View style={local.master}>
-            <CompactTable columns={[{ label: uiCopy("Công việc"), width: 154 }, { label: uiCopy("Dự án"), width: 174 }, { label: uiCopy("Hạn"), width: 103, numeric: true }, { label: uiCopy("Trạng thái"), width: 101 }]}
-              rows={matches.map(({ task, project }) => ({ id: task._id, label: rowLabel(task, project), selected: task._id === selectedId,
-                onPress: () => setSelectedId(task._id), cells: [task.title, project && <ProjectSourceInfo source={project} />, task.dueAt ? formatViDateTime(task.dueAt) : uiCopy("Chưa đặt hạn"), <TaskStatusBadge status={effectiveTaskStatus(task, now)} />] }))} />
-          </View>
-          <View style={local.detail}>
-            <Text accessibilityRole="header" style={styles.heading}>{selected?.title ?? uiCopy("Chi tiết công việc")}</Text>
-            {details ?? <Text style={styles.muted}>{uiCopy("Chọn một dòng trong bảng.")}</Text>}
-          </View>
-        </View>
-      ) : (
-        <View style={local.taskList}>
-          {matches.map(({ task, project }) => {
-            const due = dueLabel(task);
-            const status = effectiveTaskStatus(task, now);
-            return (
-              <Pressable key={task._id} accessibilityRole="button" accessibilityLabel={rowLabel(task, project)} onPress={() => setSelectedId(task._id)}
-                style={({ pressed }) => [local.taskRow, pressed && local.taskRowPressed]}>
-                <View style={local.taskCopy}>
-                  <Text style={styles.strong}>{task.title}</Text>
-                  {project && <ProjectSourceInfo source={project} />}
-                  <View style={local.taskMeta}>
-                    <Icon name="calendar" size={15} />
-                    <Text style={[styles.muted, local.metaText]}>{due}</Text>
-                  </View>
-                  <View style={local.taskMeta}>
-                    <TaskStatusBadge status={status} />
-                  </View>
-                </View>
-                <Icon name="chevron-right" size={18} />
+      {sections.map(({ section, tasks: items }) => {
+        const collapsible = section === "done" && filter !== "done";
+        const open = !collapsible || doneOpen;
+        const heading = t(...sectionTitles[section]);
+        return (
+          <View key={section} style={local.section}>
+            {collapsible ? (
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
+                accessibilityLabel={`${heading}, ${items.length}`} onPress={() => setDoneOpen(!open)} style={local.sectionHeader}>
+                <Text accessibilityRole="header" style={local.sectionTitle}>{heading}</Text>
+                <Text style={local.sectionCount}>{items.length}</Text>
+                <Icon name={open ? "chevron-up" : "chevron-down"} size={20} color={colors.text} />
               </Pressable>
-            );
-          })}
-        </View>
-      ))}
-      {!isLargeScreen && selected && <DetailSheet title={selected.title} onClose={() => setSelectedId(undefined)}>{details}</DetailSheet>}
+            ) : (
+              <View style={local.sectionHeader}>
+                <Text accessibilityRole="header" style={[local.sectionTitle, section === "overdue" && local.danger]}>{heading}</Text>
+                <Text style={local.sectionCount}>{items.length}</Text>
+              </View>
+            )}
+            {open && items.map(({ task, source }) => {
+              const status = effectiveTaskStatus(task, now);
+              const overdue = status === "overdue";
+              const project = source ? [source.groupName, source.name].filter(Boolean).join(" › ")
+                + (source.archived ? uiCopy(" · Đã lưu trữ") : "") : "";
+              const statusText = uiCopy(taskStatusLabels[task.status]);
+              const due = dueText(task, section);
+              const label = [task.title, project, statusText, overdue ? uiCopy("Quá hạn") : "",
+                task.dueAt ? uiCopy("Hạn · {0}", formatViDateTime(task.dueAt)) : uiCopy("Chưa đặt hạn")].filter(Boolean).join(". ");
+              return (
+                <Pressable key={task._id} accessibilityRole="button" accessibilityLabel={label}
+                  accessibilityHint={uiCopy("Mở công việc")} onPress={() => onOpenTask(task)}
+                  style={({ pressed }) => [local.row, pressed && local.rowPressed]}>
+                  <TaskStatusGlyph status={task.status} />
+                  <View style={local.rowCopy}>
+                    <Text style={[local.rowTitle, task.status === "done" && local.doneTitle]}>{task.title}</Text>
+                    {!!project && <Text numberOfLines={2} style={local.rowMeta}>{project}</Text>}
+                    {(task.status === "review" || task.status === "changes" || overdue) && (
+                      <Text style={[local.rowMeta, overdue ? local.danger : local.attention]}>
+                        {[task.status === "review" || task.status === "changes" ? statusText : "", overdue ? uiCopy("Quá hạn") : ""].filter(Boolean).join(" · ")}
+                      </Text>
+                    )}
+                  </View>
+                  {!!due && <Text style={[local.due, overdue && local.danger]}>{due}</Text>}
+                </Pressable>
+              );
+            })}
+          </View>
+        );
+      })}
     </>
   );
 }
 
 const local = StyleSheet.create({
-  filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  filter: { minHeight: 54, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 7,
-    borderWidth: 1, borderRadius: radius.control, borderColor: colors.border, backgroundColor: colors.surface },
-  phoneFilter: { flexBasis: "45%", flexGrow: 1, minWidth: 0 },
-  largeTextFilter: { flexBasis: "100%" },
-  filterIcon: { width: 28, height: 28, borderRadius: 9, alignItems: "center", justifyContent: "center" },
-  filterLabel: { flexGrow: 1, flexShrink: 1, color: colors.text, fontSize: 13, fontWeight: "700" },
-  filterCount: { fontSize: 17, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  taskList: { gap: 8 },
-  taskRow: { flexDirection: "row", alignItems: "center", minHeight: spacing.control, gap: spacing.row, padding: spacing.row,
-    borderRadius: radius.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  taskRowPressed: { backgroundColor: colors.primarySoft },
-  taskCopy: { flex: 1, minWidth: 0, gap: 4 },
-  projectMeta: { flexDirection: "row", alignItems: "flex-start", gap: 6, maxWidth: "100%" },
-  projectIcon: { paddingTop: 2 },
-  projectCopy: { flexShrink: 1, minWidth: 0 },
-  projectName: { color: colors.text, fontSize: 13 },
-  projectKind: { color: colors.textSoft, fontWeight: "700" },
-  childProjectKind: { color: colors.primaryDark },
-  taskMeta: { flexDirection: "row", alignItems: "center", gap: 6 },
-  metaText: { flexShrink: 1 },
-  wide: { flexDirection: "row", alignItems: "flex-start", gap: 16 },
-  master: { flex: 1.5, minWidth: 0 },
-  detail: { flex: 1, minWidth: 0, gap: 8, padding: 14, borderRadius: radius.card, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 0, marginTop: 4, marginRight: -8 },
+  title: { flex: 1, color: colors.text, fontFamily: displayFont, fontSize: 30, lineHeight: 38, fontWeight: "700", letterSpacing: -0.5 },
+  filterDot: { position: "absolute", top: 10, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary },
+  chip: { alignSelf: "flex-start", minHeight: 36, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12,
+    borderRadius: radius.pill, backgroundColor: colors.primarySoft },
+  chipText: { color: colors.primaryDark, fontSize: 13, fontWeight: "600" },
+  section: { marginTop: 8 },
+  sectionHeader: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8 },
+  sectionTitle: { color: colors.text, fontSize: 18, lineHeight: 24, fontWeight: "700" },
+  sectionCount: { flex: 1, color: colors.textSoft, fontSize: 15, fontVariant: ["tabular-nums"] },
+  row: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: spacing.gutter, paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderStrong },
+  rowPressed: { backgroundColor: colors.surfaceMuted },
+  rowCopy: { flex: 1, minWidth: 0, gap: 2 },
+  rowTitle: { color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: "600" },
+  doneTitle: { color: colors.textSoft, textDecorationLine: "line-through" },
+  rowMeta: { color: colors.textSoft, fontSize: 14, lineHeight: 20 },
+  attention: { color: colors.primaryDark, fontWeight: "600" },
+  danger: { color: colors.danger },
+  due: { alignSelf: "flex-start", paddingTop: 1, color: colors.textSoft, fontSize: 15, lineHeight: 22, fontVariant: ["tabular-nums"] },
 });

@@ -9,12 +9,12 @@ export default function LoadingScreen() {
   const uiCopy = useUiCopy();
   return (
     <View style={styles.loading}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.workspace} />
+      <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
       <View style={styles.loadingLogo}>
-        <Icon name="sunrise" size={32} color={colors.workspace} />
+        <Icon name="sunrise" size={40} color={colors.primary} />
       </View>
       <Text style={styles.loadingTitle}>DayMate</Text>
-      <ActivityIndicator color={colors.highlight} accessibilityLabel={uiCopy("Đang tải DayMate")} />
+      <ActivityIndicator color={colors.primary} accessibilityLabel={uiCopy("Đang tải DayMate")} />
     </View>
   );
 }

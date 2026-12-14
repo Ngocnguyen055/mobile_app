@@ -1,6 +1,7 @@
 import { isProjectGroup } from "../../shared/projectHierarchy.ts";
 import { effectiveTaskStatus } from "../domain/projectPolicy.ts";
 import type { Task } from "../types/api.ts";
+import { calendarDayBounds, dateKey } from "./calendar.ts";
 
 export type MyTaskFilter = "all" | "open" | "late" | "done";
 
@@ -28,4 +29,26 @@ export function taskFilterCounts(tasks: Pick<Task, "status" | "dueAt">[], now = 
   const done = tasks.filter((task) => task.status === "done").length;
   const late = tasks.filter((task) => effectiveTaskStatus(task, now) === "overdue").length;
   return { all: tasks.length, open: tasks.length - done, late, done };
+}
+
+export type MyTaskSection = "overdue" | "today" | "tomorrow" | "upcoming" | "noDue" | "done";
+export const myTaskSectionOrder: readonly MyTaskSection[] = ["overdue", "today", "tomorrow", "upcoming", "noDue", "done"];
+
+/**
+ * Groups "My tasks" rows by when they are due, using the app's Vietnam calendar day.
+ * Overdue is derived from data (effectiveTaskStatus), never from a stored status.
+ */
+export function groupMyTasks<T extends Pick<Task, "status" | "dueAt">>(tasks: readonly T[], now = Date.now()) {
+  const today = dateKey(now);
+  const tomorrow = dateKey(calendarDayBounds(now).end);
+  const groups = new Map<MyTaskSection, T[]>();
+  for (const task of tasks) {
+    const section: MyTaskSection = task.status === "done" ? "done"
+      : effectiveTaskStatus(task, now) === "overdue" ? "overdue"
+        : !task.dueAt ? "noDue"
+          : dateKey(task.dueAt) <= today ? "today"
+            : dateKey(task.dueAt) === tomorrow ? "tomorrow" : "upcoming";
+    groups.set(section, [...(groups.get(section) ?? []), task]);
+  }
+  return myTaskSectionOrder.flatMap((section) => groups.has(section) ? [{ section, tasks: groups.get(section)! }] : []);
 }

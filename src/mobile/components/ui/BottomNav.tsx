@@ -14,20 +14,22 @@ type BottomNavProps = {
   side?: boolean;
 };
 
+// Four app-level destinations. Account lives behind the avatar in the app bar;
+// the wide side rail keeps it as a fifth row because it has the room.
 const navItems = [
-  ["calendar", "calendar", "Lịch", "Calendar", "ochre"],
-  ["myTasks", "check-square", "Việc của tôi", "My tasks", "plum"],
-  ["projects", "layers", "Dự án", "Projects", "leaf"],
-  ["messages", "message-circle", "Tin nhắn", "Messages", "clay"],
-  ["account", "user", "Cá nhân", "Account", "plum"],
+  ["calendar", "calendar", "Lịch", "Calendar"],
+  ["myTasks", "check-circle", "Việc của tôi", "My tasks"],
+  ["projects", "folder", "Dự án", "Projects"],
+  ["messages", "message-square", "Tin nhắn", "Messages"],
 ] as const;
+const sideOnlyItems = [["account", "user", "Cá nhân", "Account"]] as const;
 
 function BottomNav({ currentView, onSelect, side = false }: BottomNavProps) {
   const { t } = useLanguage();
   return (
     <View accessibilityRole="tablist" style={side ? styles.sideNav : styles.bottomNav}>
-      {side && <View style={styles.sideNavBrand}><Icon name="calendar" color={colors.primaryDark} /><Text style={styles.sideNavName}>DayMate</Text></View>}
-      {navItems.map(([view, icon, label, englishLabel]) => {
+      {side && <View style={styles.sideNavBrand}><Icon name="sunrise" color={colors.primary} /><Text style={styles.sideNavName}>DayMate</Text></View>}
+      {[...navItems, ...(side ? sideOnlyItems : [])].map(([view, icon, label, englishLabel]) => {
         const active =
           currentView === view ||
           (view === "projects" && currentView === "project");
@@ -40,10 +42,8 @@ function BottomNav({ currentView, onSelect, side = false }: BottomNavProps) {
             onPress={() => onSelect(view)}
             style={({ pressed }) => [styles.navItem, side && styles.sideNavItem, side && active && styles.sideNavActive, pressed && styles.pressed]}
           >
-            <View
-              style={[styles.navIconWrap, active && { backgroundColor: colors.primarySoft }]}
-            >
-              <Icon name={icon} size={19} color={active ? colors.primary : colors.textSoft} />
+            <View style={styles.navIconWrap}>
+              <Icon name={icon} size={22} color={active ? colors.primary : colors.textSoft} />
             </View>
             <Text style={[styles.navText, side && styles.sideNavText, active && styles.navActive, active && { color: colors.primary }]}>
               {t(label, englishLabel)}

@@ -1,6 +1,6 @@
 import { useUiCopy } from "../../services/language.ts";
 import { memo, useEffect, useReducer, useState } from "react";
-import { Linking, Pressable, Text, TextInput, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { nextTaskStatuses, taskProgressBlocks } from "../../../shared/taskDependencyProgress.ts";
 import type { Project, Task, User } from "../../services/api.ts";
@@ -18,6 +18,7 @@ import { colors } from "../../styles/theme.ts";
 import Button from "../ui/Button.tsx";
 import Icon from "../ui/Icon.tsx";
 import TaskStatusBadge from "./TaskStatusBadge.tsx";
+import TaskStatusGlyph from "./TaskStatusGlyph.tsx";
 import TaskCrossProjectLinks from "./TaskCrossProjectLinks.tsx";
 import { useDialog } from "../ui/DialogProvider.tsx";
 
@@ -56,14 +57,16 @@ function TaskCard({
   const { show: showDialog } = useDialog();
   const status = effectiveTaskStatus(task);
   const isMine = userIdOf(task.assignee) === currentUserId;
-  const [showDetails, setShowDetails] = useState(false);
+  // Opens when the task is focused (e.g. opened from the calendar), but the user can still collapse it.
+  const [showDetails, setShowDetails] = useState(focused);
+  useEffect(() => { if (focused) setShowDetails(true); }, [focused]);
   const [noteFor, setNoteFor] = useState<"review" | "changes" | null>(null);
   const [note, setNote] = useState("");
   const manager = canManageTask(project, task);
   const statuses = nextTaskStatuses(task.status, !!project.reviewRequired, manager && (project.myRole !== "MANAGER" || !isMine))
     .filter((next) => next !== "review" || isMine);
   const submittedLink = task.submission?.match(/https?:\/\/[^\s]+/i)?.[0];
-  const expanded = !assigneeLabel || showDetails;
+  const expanded = showDetails;
   const [clockTick, refreshClock] = useReducer((tick: number) => tick + 1, 0);
   const blocksFor = (next: Task["status"]) =>
     taskProgressBlocks(task.status, next, task.dependencies, tasksById, Date.now());
@@ -99,48 +102,43 @@ function TaskCard({
     onChangeStatus(task, next);
   };
 
+  const meta = [
+    task.dueAt ? uiCopy("Hạn {0}", formatViDateTime(task.dueAt)) : uiCopy("Chưa đặt hạn"),
+    assigneeLabel,
+  ].filter(Boolean).join(" · ");
+  const attention = [
+    status === "overdue" ? uiCopy("Quá hạn") : "",
+    task.status === "review" || task.status === "changes" ? uiCopy(taskStatusLabels[task.status]) : "",
+    task.dependencies?.length ? `${waiting ? uiCopy("Chờ ràng buộc") : uiCopy("Ràng buộc")} · ${task.dependencies.length}` : "",
+  ].filter(Boolean);
   return (
     <View
       onLayout={(event) => onLayout(task._id, event.nativeEvent.layout.y)}
-      style={[
-        styles.card,
-        styles.groupedTaskCard,
-        isMine && styles.myTaskCard,
-        focused && styles.focusedTaskCard,
-      ]}
+      style={[local.container, focused && local.focused]}
     >
-      <View style={styles.taskCardTitleRow}>
-        <Text style={styles.taskCardTitle}>{task.title}</Text>
-        {isMine && (
-          <View style={styles.myTaskBadge}>
-            <Text style={styles.myTaskBadgeText}>{uiCopy("★ Của bạn")}</Text>
-          </View>
-        )}
-      </View>
-      {!!assigneeLabel && <Text numberOfLines={1} style={styles.muted}>{assigneeLabel}</Text>}
-      {expanded && !!task.description && (
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+        accessibilityLabel={[task.title, uiCopy(taskStatusLabels[task.status]), meta, ...attention, isMine ? uiCopy("Của bạn") : ""].filter(Boolean).join(". ")}
+        accessibilityHint={expanded ? uiCopy("Thu gọn") : uiCopy("Chi tiết")}
+        onPress={() => setShowDetails(!expanded)} style={({ pressed }) => [local.row, pressed && local.pressed]}>
+        <TaskStatusGlyph status={task.status} />
+        <View style={local.copy}>
+          <Text style={[local.title, task.status === "done" && local.doneTitle]}>{task.title}</Text>
+          <Text style={local.meta}>{meta}</Text>
+          {!!attention.length && (
+            <View style={local.attentionRow}>
+              {!!task.dependencies?.length && <Icon name="link" size={13} color={waiting ? colors.warning : colors.textSoft} />}
+              <Text style={[local.meta, status === "overdue" ? local.danger : waiting ? local.warning : local.accent]}>{attention.join(" · ")}</Text>
+            </View>
+          )}
+        </View>
+        {isMine && <Text style={local.mine}>{uiCopy("Bạn")}</Text>}
+        <Icon name={expanded ? "chevron-up" : "chevron-down"} size={18} color={colors.textSoft} />
+      </Pressable>
+      {expanded && <View style={local.details}>
+      {!!task.description && (
         <Text style={styles.taskDescription}>{task.description}</Text>
       )}
-      <View style={styles.taskMetaRow}>
-        {(!assigneeLabel || status === "overdue") && <TaskStatusBadge status={status} />}
-        <Text style={styles.taskTimeText}>
-          {task.dueAt ? uiCopy("Hạn {0}", formatViDateTime(task.dueAt)) : uiCopy("Chưa đặt hạn")}
-        </Text>
-        {!!task.dependencies?.length && (
-          <View style={[styles.taskStatusBadge, waiting ? styles.taskStatusDoing : styles.taskDependencyBadge]}>
-            <Text style={[styles.taskStatusText, waiting ? styles.taskStatusDoingText : styles.taskDependencyBadgeText]}>
-              ↳ {waiting ? uiCopy("Chờ ràng buộc") : uiCopy("Ràng buộc")} · {task.dependencies.length}
-            </Text>
-          </View>
-        )}
-      </View>
-      {!!assigneeLabel && (
-        <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Chi tiết công việc {0}", task.title)}
-          accessibilityState={{ expanded }} onPress={() => setShowDetails((current) => !current)}
-          style={styles.scopeChip}>
-          <Text style={styles.scopeChipText}>{expanded ? uiCopy("Thu gọn") : uiCopy("Chi tiết")}</Text>
-        </Pressable>
-      )}
+      <View style={styles.taskMetaRow}><TaskStatusBadge status={status} /></View>
       {expanded && !!task.startsAt && (
         <Text style={styles.taskTimeText}>{uiCopy("Bắt đầu") + " "}{formatViDateTime(task.startsAt)}
         </Text>
@@ -225,12 +223,37 @@ function TaskCard({
         {canManageTask(project, task) && (
           <>
             <Button label={uiCopy("Sửa")} onPress={() => onEdit(task)} secondary />
-            <Button label={uiCopy("Xóa")} onPress={() => onDelete(task)} secondary />
           </>
         )}
+      </View>}
+      {expanded && canManageTask(project, task) && (
+        <Pressable accessibilityRole="button" onPress={() => onDelete(task)} style={local.deleteAction}>
+          <Icon name="trash-2" size={16} color={colors.danger} />
+          <Text style={local.deleteLabel}>{uiCopy("Xóa")}</Text>
+        </Pressable>
+      )}
       </View>}
     </View>
   );
 }
+
+const local = StyleSheet.create({
+  container: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderStrong },
+  focused: { backgroundColor: colors.primarySoft },
+  row: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12 },
+  pressed: { backgroundColor: colors.surfaceMuted },
+  copy: { flex: 1, minWidth: 0, gap: 2 },
+  title: { color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: "600" },
+  doneTitle: { color: colors.textSoft, textDecorationLine: "line-through" },
+  meta: { color: colors.textSoft, fontSize: 14, lineHeight: 20, fontVariant: ["tabular-nums"] },
+  attentionRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  danger: { color: colors.danger },
+  warning: { color: colors.warning },
+  accent: { color: colors.primaryDark },
+  mine: { color: colors.primaryDark, fontSize: 13, fontWeight: "700" },
+  details: { gap: 10, paddingLeft: 36, paddingBottom: 14 },
+  deleteAction: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
+  deleteLabel: { color: colors.danger, fontSize: 15, fontWeight: "600" },
+});
 
 export default memo(TaskCard);

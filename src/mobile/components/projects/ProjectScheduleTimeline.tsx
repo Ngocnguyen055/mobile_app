@@ -6,7 +6,7 @@ import { analyzeProjectSchedule } from "../../../shared/taskSchedule.ts";
 import { formatScheduleDuration } from "../../domain/taskSchedule.ts";
 import { captureScheduleBaseline, getScheduleBaseline } from "../../services/api/tasks.ts";
 import { styles } from "../../styles/app.ts";
-import { colors, displayFont, tones } from "../../styles/theme.ts";
+import { colors, tones } from "../../styles/theme.ts";
 import type { Task } from "../../types/api.ts";
 import { formatViDate, formatViDateTime } from "../../utils/calendar.ts";
 import EmptyState from "../ui/EmptyState.tsx";
@@ -69,7 +69,6 @@ export default function ProjectScheduleTimeline({ projectId, canCaptureBaseline,
   const undatedChanges = overlay && !criticalOnly ? [...tasks.values()].filter((task) => !task.startsAt || !task.dueAt) : [];
   return <>
     <View style={s.header}>
-      <Text style={s.heading} accessibilityRole="header">{uiCopy("Dòng thời gian")}</Text>
       {Number.isFinite(finish) && <Text style={styles.muted}>{uiCopy("Mốc kết thúc theo lịch ·") + " "}{formatViDateTime(finish)}</Text>}
       <View style={s.legend}>
         <View style={s.marker} />
@@ -150,7 +149,6 @@ export default function ProjectScheduleTimeline({ projectId, canCaptureBaseline,
 
 const s = StyleSheet.create({
   header: { backgroundColor: colors.surface, borderRadius: 13, borderWidth: 1, borderColor: colors.border, padding: 13, gap: 8 },
-  heading: { color: colors.text, fontFamily: displayFont, fontSize: 23, fontWeight: "800", letterSpacing: -0.3 },
   legend: { flexDirection: "row", alignItems: "center", gap: 7 },
   filter: { alignSelf: "flex-start", marginTop: 3 },
   marker: { backgroundColor: colors.danger, width: 9, height: 9, borderRadius: 5 },

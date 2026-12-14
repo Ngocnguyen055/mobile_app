@@ -1,4 +1,4 @@
-import { uiCopy, useUiCopy } from "../../services/language.ts";
+import { uiCopy, useLanguage, useUiCopy } from "../../services/language.ts";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ScheduleOverride, SchedulePreview, ScheduleWindow } from "../../../shared/taskSchedule.ts";
@@ -7,11 +7,11 @@ import { formatScheduleDuration } from "../../domain/taskSchedule.ts";
 import { styles } from "../../styles/app.ts";
 import { colors, tones } from "../../styles/theme.ts";
 import type { User } from "../../types/api.ts";
-import { formatViDateTime, parseViDateTime } from "../../utils/calendar.ts";
+import { formatViDateTime, formatWeekdayDate, parseViDateTime } from "../../utils/calendar.ts";
 import Icon from "../ui/Icon.tsx";
 import Button from "../ui/Button.tsx";
 import NativeDateTimeField from "../ui/NativeDateTimeField.tsx";
-import { CardGrid, CompactTable, MetricCard } from "../ui/Dashboard.tsx";
+import { CompactTable } from "../ui/Dashboard.tsx";
 import ScheduleImpactDiagram from "./ScheduleImpactDiagram.tsx";
 import ScheduleOverlapReview from "./ScheduleOverlapReview.tsx";
 import { errorMessage } from "../../utils/errors.ts";
@@ -75,6 +75,7 @@ export default function TaskScheduleReview({ preview, members, saving, focus, se
   onOverviewViewChange: (view: ScheduleOverviewView) => void;
 }) {
   const uiCopy = useUiCopy();
+  const { language } = useLanguage();
   const [editing, setEditing] = useState(false);
   useEffect(() => { setEditing(false); }, [preview]);
   const membersById = new Map(members.map((member) => [member._id, member.name]));
@@ -133,67 +134,129 @@ export default function TaskScheduleReview({ preview, members, saving, focus, se
     </>;
   }
 
-  const endChanged = preview.finishBefore !== preview.finishAfter;
   const moved = new Map(preview.moves.map((row) => [row.taskId, row]));
   const fixed = new Set(preview.overrides.map((row) => row.taskId));
   const flagged = new Set(preview.issues.map((row) => row.taskId));
-  const downstream = preview.flow.length - 1;
+  const others = preview.moves.filter(({ taskId }) => taskId !== preview.taskId).length;
   const visible = preview.flow.filter(({ taskId }) => overviewView === "moves" ? moved.has(taskId) :
     overviewView === "manual" ? fixed.has(taskId) : overviewView === "issues" ? flagged.has(taskId) : true);
-  const timeNote = overviewView === "moves" ? uiCopy("Việc đổi lịch") : overviewView === "manual" ? uiCopy("Việc sửa tay") : overviewView === "issues" ? uiCopy("Việc cần chỉnh") : uiCopy("Lịch trong chuỗi");
+  // Lead with the conclusion: how far the last milestone of the work schedule moves.
+  const shift = preview.finishBefore && preview.finishAfter ? Date.parse(preview.finishAfter) - Date.parse(preview.finishBefore) : 0;
+  const headline = flagged.size ? uiCopy("Cần chỉnh {0} việc trước khi áp dụng", flagged.size)
+    : shift > 0 ? uiCopy("Mốc cuối muộn {0}", formatScheduleDuration(shift))
+    : shift < 0 ? uiCopy("Mốc cuối sớm {0}", formatScheduleDuration(shift))
+    : uiCopy("Mốc cuối không đổi");
+  const counts = [
+    others ? uiCopy("{0} việc khác bị dời", others) : uiCopy("Không dời việc khác"),
+    preview.overrides.length ? uiCopy("{0} việc sửa tay", preview.overrides.length) : "",
+  ].filter(Boolean).join(" · ");
+  const listModes = [["table", uiCopy("Tất cả")], ["moves", uiCopy("Đổi lịch")], ["manual", uiCopy("Sửa tay")], ["issues", uiCopy("Cần chỉnh")]] as const;
+  const listMode = overviewView !== "diagram";
   return <>
-    <CardGrid columns={4} minCardWidth={104}>
-      <MetricCard compact label={uiCopy("Việc đổi lịch")} value={preview.moves.length} icon="git-merge" badge={downstream > 0 ? uiCopy("{0} việc trong chuỗi", downstream) : undefined}
-        progress={downstream > 0 ? Math.round(preview.moves.length / downstream * 100) : undefined} onPress={() => onOverviewViewChange("moves")} />
-      <MetricCard compact label={uiCopy("Việc sửa tay")} value={preview.overrides.length} icon="edit-3" tone="plum" onPress={() => onOverviewViewChange("manual")} />
-      <MetricCard compact label={uiCopy("Khoảng trùng giờ")} value={preview.conflicts.length} icon="clock" tone="ochre" badge={preview.conflicts.length ? uiCopy("Xem lịch") : undefined}
-        onPress={preview.conflicts.length ? () => onFocus("overlaps") : undefined} />
-      <MetricCard compact label={uiCopy("Việc cần chỉnh")} value={flagged.size} icon="alert-circle" tone={flagged.size ? "clay" : "leaf"} badge={flagged.size ? uiCopy("Chặn lưu") : uiCopy("Hợp lệ")}
-        onPress={flagged.size ? () => onOverviewViewChange("issues") : undefined} />
-    </CardGrid>
-    {!!flagged.size && <View style={s.issue}>
-      <Text accessibilityLiveRegion="polite" style={s.issueTitle}>{uiCopy("Có") + " "}{flagged.size} {uiCopy("việc cần chỉnh trước khi áp dụng")}</Text>
-      <Button label={flagged.size === 1 ? uiCopy("Mở việc cần chỉnh") : uiCopy("Xem các việc cần chỉnh")} icon="alert-circle" secondary disabled={saving}
-        onPress={() => flagged.size === 1 ? onFocus(preview.issues[0].taskId) : onOverviewViewChange("issues")} />
-    </View>}
-    <View style={s.summary}>
-      {!!preview.finishAfter && !preview.issues.length && <View style={s.finish}>
-        <Text style={styles.muted}>{uiCopy("Mốc cuối của lịch công việc")}</Text>
-        <View style={styles.wrap}>
-          {endChanged && !!preview.finishBefore && <Text style={styles.muted}>{uiCopy("Trước ·") + " "}{dateLabel(preview.finishBefore)}</Text>}
-          <Text style={s.summaryDate}>{endChanged ? "Sau · " : ""}{dateLabel(preview.finishAfter)}</Text>
-        </View>
-      </View>}
-      <View style={styles.wrap}>
-        {([["diagram", uiCopy("Sơ đồ"), "git-merge"], ["table", uiCopy("Bảng lịch"), "list"]] as const).map(([value, label, icon]) => (
-          <Button key={value} label={label} icon={icon} secondary={value === "diagram" ? overviewView !== value : overviewView === "diagram"}
-            disabled={saving} onPress={() => onOverviewViewChange(value)} />
-        ))}
-      </View>
+    <View style={s.lead}>
+      {!!preview.finishAfter && <Text style={s.leadDate}>{formatWeekdayDate(preview.finishAfter, language)}</Text>}
+      <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[s.headline, !!flagged.size && s.headlineDanger]}>{headline}</Text>
+      <Text style={s.leadMeta}>{counts}</Text>
+      {!!preview.finishAfter && !preview.issues.length && <Text style={s.leadMeta}>
+        {shift && preview.finishBefore ? `${dateLabel(preview.finishBefore)} → ` : uiCopy("Mốc cuối ·") + " "}<Text style={s.leadStrong}>{dateLabel(preview.finishAfter)}</Text>
+      </Text>}
     </View>
-    {overviewView === "diagram" ? <ScheduleImpactDiagram preview={preview} members={membersById} selectedTaskId={selectedTaskId} onSelect={(id) => { if (!saving) onFocus(id); }} /> : <>
-      <Text accessibilityRole="header" style={styles.heading}>{timeNote}</Text>
-      {visible.length ? <CompactTable columns={[{ label: uiCopy("Công việc"), width: 156 }, { label: uiCopy("Trạng thái"), width: 91 },
-        { label: uiCopy("Hạn hiện tại"), width: 108, numeric: true }, { label: uiCopy("Hạn đề xuất"), width: 108, numeric: true }]}
-        rows={visible.map((node) => ({ id: node.taskId, label: uiCopy("Xem lịch {0}", node.title), selected: node.taskId === selectedTaskId,
-          onPress: saving ? undefined : () => onFocus(node.taskId),
-          cells: [node.title, flagged.has(node.taskId) ? uiCopy("Cần chỉnh") : node.taskId === preview.taskId ? uiCopy("Việc gốc") : fixed.has(node.taskId) ? uiCopy("Sửa tay") : moved.has(node.taskId) ? uiCopy("Đổi lịch") : uiCopy("Giữ lịch"),
-            dateLabel(node.taskId === preview.taskId ? preview.before.dueAt : moved.get(node.taskId)?.before.dueAt ?? (moved.has(node.taskId) ? null : node.window.dueAt)), dateLabel(node.window.dueAt)],
-        }))} /> : <Text style={styles.muted}>{uiCopy("Chưa có công việc trong mục này.")}</Text>}
+    {!!flagged.size && <Pressable accessibilityRole="button" disabled={saving} style={({ pressed }) => [s.alertRow, pressed && s.pressed]}
+      onPress={() => flagged.size === 1 ? onFocus(preview.issues[0].taskId) : onOverviewViewChange("issues")}>
+      <Icon name="alert-circle" color={colors.danger} size={24} />
+      <View style={styles.contactText}>
+        <Text style={s.alertTitle}>{flagged.size === 1 ? uiCopy("Mở việc cần chỉnh") : uiCopy("Xem các việc cần chỉnh")}</Text>
+        <Text style={s.alertMeta}>{uiCopy("Vi phạm ràng buộc bắt buộc · chặn lưu")}</Text>
+      </View>
+      <Icon name="arrow-right" color={colors.text} size={20} />
+    </Pressable>}
+    {!!preview.conflicts.length && <Pressable accessibilityRole="button" disabled={saving} style={({ pressed }) => [s.alertRow, pressed && s.pressed]} onPress={() => onFocus("overlaps")}>
+      <Icon name="alert-triangle" color={colors.warning} size={24} />
+      <View style={styles.contactText}>
+        <Text style={s.warnTitle}>{uiCopy("{0} khoảng trùng giờ", preview.conflicts.length)}</Text>
+        <Text style={s.alertMeta}>{uiCopy("Xem người, khoảng giao và chọn cách xử lý")}</Text>
+      </View>
+      <Icon name="arrow-right" color={colors.text} size={20} />
+    </Pressable>}
+    <View accessibilityRole="tablist" style={s.tabs}>
+      {([["diagram", uiCopy("Sơ đồ")], ["table", uiCopy("Danh sách")]] as const).map(([value, label]) => {
+        const active = value === "diagram" ? !listMode : listMode;
+        return <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: active }} disabled={saving}
+          onPress={() => onOverviewViewChange(value)} style={s.tab}>
+          <Text style={[s.tabText, active && s.tabTextActive]}>{label}</Text>
+          <View style={[s.tabLine, active && s.tabLineActive]} />
+        </Pressable>;
+      })}
+    </View>
+    {!listMode ? <ScheduleImpactDiagram preview={preview} members={membersById} selectedTaskId={selectedTaskId} onSelect={(id) => { if (!saving) onFocus(id); }} /> : <>
+      <View style={styles.wrap}>
+        {listModes.map(([value, label]) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: overviewView === value }} disabled={saving}
+          onPress={() => onOverviewViewChange(value)} style={[s.chip, overviewView === value && s.chipActive]}>
+          <Text style={[s.chipText, overviewView === value && s.chipTextActive]}>{label}</Text>
+        </Pressable>)}
+      </View>
+      {visible.length ? visible.map((node) => {
+        const root = node.taskId === preview.taskId;
+        const before = root ? preview.before.dueAt : moved.get(node.taskId)?.before.dueAt ?? (moved.has(node.taskId) ? null : node.window.dueAt);
+        const delta = before && node.window.dueAt ? Date.parse(node.window.dueAt) - Date.parse(before) : 0;
+        const label = flagged.has(node.taskId) ? uiCopy("Cần chỉnh") : root ? uiCopy("Việc gốc") : fixed.has(node.taskId) ? uiCopy("Sửa tay") : moved.has(node.taskId) ? uiCopy("Đổi lịch") : uiCopy("Giữ lịch");
+        return <Pressable key={node.taskId} accessibilityRole="button" accessibilityLabel={uiCopy("Xem lịch {0}", node.title)} accessibilityState={{ selected: node.taskId === selectedTaskId }}
+          disabled={saving} onPress={() => onFocus(node.taskId)} style={({ pressed }) => [s.moveRow, node.taskId === selectedTaskId && s.moveRowSelected, pressed && s.pressed]}>
+          <View style={styles.contactText}>
+            <Text style={s.moveTitle} numberOfLines={2}>{node.title}</Text>
+            <Text style={[s.moveMeta, flagged.has(node.taskId) && s.moveMetaDanger]}>
+              {label}{node.assigneeId ? ` · ${membersById.get(node.assigneeId) ?? uiCopy("Thành viên dự án")}` : ""}
+            </Text>
+          </View>
+          <View style={s.moveDates}>
+            {delta !== 0 && <Text style={s.oldDate}>{dateLabel(before)}</Text>}
+            <Text style={delta !== 0 ? s.newDate : s.oldDate}>{dateLabel(node.window.dueAt)}</Text>
+            {delta !== 0 && <Text style={s.delta}>{delta > 0 ? "+" : "−"}{formatScheduleDuration(delta)}</Text>}
+          </View>
+          <Icon name="chevron-right" size={18} color={colors.textSoft} />
+        </Pressable>;
+      }) : <Text style={styles.muted}>{uiCopy("Chưa có công việc trong mục này.")}</Text>}
     </>}
     {!!preview.overrides.length && <Button label={uiCopy("Bỏ tất cả mốc sửa tay")} icon="rotate-ccw" secondary disabled={saving} onPress={() => onVerify([])} />}
   </>;
 }
 
 const s = StyleSheet.create({
-  summary: { gap: 10, padding: 12, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  summaryDate: { color: colors.primaryDark, fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  finish: { gap: 4 },
+  lead: { gap: 4, paddingTop: 4, paddingBottom: 8 },
+  leadDate: { color: colors.textSoft, fontSize: 15, lineHeight: 22 },
+  headline: { color: colors.text, fontSize: 28, lineHeight: 36, fontWeight: "700", letterSpacing: -0.3 },
+  headlineDanger: { color: colors.danger },
+  leadMeta: { color: colors.textSoft, fontSize: 15, lineHeight: 22, fontVariant: ["tabular-nums"] },
+  leadStrong: { color: colors.text, fontWeight: "600" },
+  alertRow: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  alertTitle: { color: colors.danger, fontSize: 17, lineHeight: 24, fontWeight: "700" },
+  warnTitle: { color: colors.warning, fontSize: 17, lineHeight: 24, fontWeight: "700" },
+  alertMeta: { color: colors.textSoft, fontSize: 14, lineHeight: 20 },
+  tabs: { flexDirection: "row", gap: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderStrong },
+  tab: { minHeight: 48, justifyContent: "flex-end" },
+  tabText: { color: colors.textSoft, fontSize: 15, fontWeight: "600", paddingBottom: 10 },
+  tabTextActive: { color: colors.primary },
+  tabLine: { height: 3, borderRadius: 2, backgroundColor: "transparent" },
+  tabLineActive: { backgroundColor: colors.primary },
+  chip: { minHeight: 36, justifyContent: "center", paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.border },
+  chipActive: { backgroundColor: colors.primarySoft, borderColor: colors.primarySoft },
+  chipText: { color: colors.textSoft, fontSize: 13, fontWeight: "600" },
+  chipTextActive: { color: colors.primaryDark },
+  moveRow: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  moveRowSelected: { backgroundColor: colors.primarySoft },
+  moveTitle: { color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: "600" },
+  moveMeta: { color: colors.textSoft, fontSize: 13, lineHeight: 18 },
+  moveMetaDanger: { color: colors.danger, fontWeight: "600" },
+  moveDates: { alignItems: "flex-end", gap: 1 },
+  delta: { color: colors.warning, fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  pressed: { opacity: 0.6 },
   detailTitle: { color: colors.text, fontWeight: "800", fontSize: 16 },
   card: { padding: 12, gap: 5, borderWidth: 1, borderColor: colors.border, borderRadius: 11, backgroundColor: colors.surface },
   range: { marginTop: 4, gap: 2 },
-  oldDate: { color: colors.textSoft, fontSize: 13 },
-  newDate: { color: colors.primaryDark, fontSize: 13, fontWeight: "700" },
+  oldDate: { color: colors.textSoft, fontSize: 13, fontVariant: ["tabular-nums"] },
+  newDate: { color: colors.primaryDark, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
   rowTitle: { flexDirection: "row", alignItems: "center", gap: 7 },
   status: { color: tones.leaf.ink, backgroundColor: tones.leaf.paper, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, fontSize: 12, fontWeight: "700" },
   incoming: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 },
