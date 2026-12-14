@@ -57,7 +57,9 @@ function opening(message: string) {
 }
 
 function socialIntent(message: string) {
-  const phrase = socialPhrase(message);
+  const phrase = socialPhrase(message).replace(/\bu\b/gu, "you");
+  if (/^(?:what can i do(?: here| in (?:the app|this app))?|(?:minh|toi|em) co the lam (?:duoc )?gi(?: o day)?)$/u.test(phrase))
+    return "appActions";
   return (Object.keys(smallTalk) as Array<keyof typeof smallTalk>).find((intent) => smallTalk[intent].test(phrase));
 }
 
@@ -73,6 +75,10 @@ export function prepareAssistantTurn(message: string, fallback: AnswerLanguage, 
   const greetingLine = name ? t(`Chào ${name}!`, `Hi, ${name}!`) : t("Chào bạn!", "Hi!");
   const responses = {
     identity,
+    appActions: t(
+      "Bạn có thể lên lịch ở Lịch, xem việc được giao ở Việc của tôi, hoặc quản lý công việc và trao đổi trong Dự án. Bạn muốn bắt đầu từ đâu?",
+      "Start in Calendar to plan your time, My tasks to see your assignments, or Projects to manage team work. Which would you like to do?",
+    ),
     capabilities: t("Mình có thể xem cùng bạn tiến độ, lịch và công việc trong dự án, hoặc hướng dẫn cách gọi video, đồng bộ Google Calendar và dùng các tính năng DayMate. Bạn cũng có thể nhờ mình soạn tin nhắn.", "I can help you check progress, look up tasks or events, draft messages, or show you how to use DayMate features such as video calls and Google Calendar sync."),
     recall: name
       ? t(`Bạn muốn mình gọi bạn là ${name}.`, `You told me to call you ${name}.`)

@@ -2,6 +2,7 @@ import type { Express, Request, RequestHandler, Response } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installProjectAnswerRoutes } from "../src/api/projects/answerRoutes.ts";
 import { projectContentPattern, rankProjectSources } from "../src/api/projects/answerSearch.ts";
+import { answerDayMateHelp } from "../src/api/projects/dayMateHelp.ts";
 import { groundedAssistantFlow, type ProjectAnswer, type ProjectAnswerExchange } from "../src/shared/projectAnswers.ts";
 import { permissionsForProject } from "../src/api/projectAccess.ts";
 
@@ -702,6 +703,26 @@ describe("project Q&A", () => {
     });
     expect(await ask("Forget my name", "vi", [], "Nam Nguyễn")).toMatchObject({
       generation: "conversation", sources: [], preferredName: null, answer: "Got it. I’ll stop using that name in this chat.",
+    });
+  });
+
+  it("answers shorthand identity and open-ended app questions without returning the onboarding guide", async () => {
+    const gateway = enableMockGroq();
+    expect(await ask("Hi, What are u", "vi")).toMatchObject({
+      generation: "conversation", sources: [], answer: expect.stringContaining("I’m the DayMate assistant."),
+    });
+    expect(await ask("What can I do ?", "vi", ["Hi, What are u"])).toMatchObject({
+      generation: "conversation", sources: [], answer: expect.stringContaining("Start in Calendar"),
+    });
+    expect(gateway).not.toHaveBeenCalled();
+  });
+
+  it("points workload and baseline questions to their current Plan views", () => {
+    expect(answerDayMateHelp("How do I set weekly capacity for workload?", "", "en")).toMatchObject({
+      answer: expect.stringContaining("Plan → Workload"), sources: [{ id: "project-workload" }],
+    });
+    expect(answerDayMateHelp("Chốt kế hoạch gốc như thế nào?", "", "vi")).toMatchObject({
+      answer: expect.stringContaining("Kế hoạch → Dòng thời gian"), sources: [{ id: "schedule-baseline" }],
     });
   });
 

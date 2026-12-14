@@ -207,30 +207,30 @@ export const dayMateGuides: readonly DayMateGuide[] = [
     vi: { title: "Đặt phụ thuộc và xem việc găng", steps: [
       "Mở Công việc trong dự án rồi mở công việc cần lên lịch. Nếu có quyền chỉnh sửa, vào phần phụ thuộc để chọn công việc liên quan và kiểu ràng buộc.",
       "Ví dụ, chọn kết thúc → bắt đầu để việc sau chỉ bắt đầu sau khi việc trước kết thúc. Liên kết giữa các dự án con cần quyền tương ứng trong nhóm dự án.",
-      "Xem Tiến độ để kiểm tra lịch và các việc găng. Khi một việc găng chậm, mốc kết thúc của kế hoạch có thể bị dời.",
+      "Mở Kế hoạch → Dòng thời gian để xem việc găng. Khi một việc găng chậm, mốc kết thúc của kế hoạch có thể bị dời.",
     ] },
     en: { title: "Set dependencies and inspect the critical path", steps: [
       "Open Tasks in the project, then open the task you want to schedule. With edit permission, use the dependencies section to select a related task and a relationship.",
-      "For example, finish-to-start means the next task starts after the prerequisite finishes. Cross-subproject links require the corresponding program permission.",
-      "Check Progress for the schedule and critical tasks. A delay on the critical path can move the planned completion date.",
+      "For example, finish-to-start means the next task starts after the prerequisite finishes. Cross-subproject links require permission from the parent project.",
+      "Open Plan → Timeline to see critical tasks. A delay on the critical path can move the planned completion date.",
     ] },
   },
   {
     id: "project-progress",
-    terms: ["project progress", "track progress", "progress dashboard", "project timeline", "schedule baseline", "báo cáo tiến độ", "biểu đồ tiến độ", "xem tiến độ", "theo dõi tiến độ", "dòng thời gian dự án", "đường cơ sở"],
+    terms: ["project progress", "track progress", "progress dashboard", "báo cáo tiến độ", "biểu đồ tiến độ", "xem tiến độ", "theo dõi tiến độ"],
     destination: { area: "project", tab: "progress" },
     vi: { title: "Xem tiến độ và lịch thực hiện dự án", steps: [
       "Mở Tổng quan để xem số liệu hoàn thành của dự án. Với một nhóm dự án, mở Dự án con để xem từng phần mà bạn có quyền truy cập.",
-      "Trong một dự án, mở Menu dự án → Tiến độ để xem lịch thực hiện và các phụ thuộc. Dùng Công việc để xem tình trạng và người phụ trách từng việc.",
+      "Mở Menu dự án → Tiến độ để xem tiến độ thành viên. Chọn Kế hoạch để xem dòng thời gian và phụ thuộc.",
     ] },
     en: { title: "View project progress and the schedule", steps: [
-      "Open Overview for completion figures. In a program, open Subprojects to view the projects you can access.",
-      "In a project, open the project menu → Progress to see the schedule and dependencies. Use Tasks for individual statuses and assignees.",
+      "Open Overview for completion figures. In a parent project, open Subprojects to view the projects you can access.",
+      "Open the project menu → Progress to see member progress. Choose Plan for the timeline and dependencies.",
     ] },
   },
   {
     id: "project-resources",
-    terms: ["budget settings", "set a budget", "manage budget", "project budget", "resource management", "project resources", "workload", "ngân sách", "nguồn lực", "tải công việc"],
+    terms: ["budget settings", "set a budget", "manage budget", "project budget", "resource management", "project resources", "ngân sách", "nguồn lực"],
     destination: { area: "project", tab: "resources" },
     vi: { title: "Theo dõi nguồn lực và ngân sách", steps: [
       "Chọn Menu dự án → Nguồn lực để xem số giờ và ngân sách dự kiến so với thực tế.",
@@ -239,6 +239,30 @@ export const dayMateGuides: readonly DayMateGuide[] = [
     en: { title: "Track resources and budget", steps: [
       "Open the project menu → Resources to compare planned and actual hours and budget.",
       "Users with resource management permission can edit and save those figures.",
+    ] },
+  },
+  {
+    id: "schedule-baseline",
+    terms: ["schedule baseline", "baseline", "project timeline", "kế hoạch gốc", "chốt kế hoạch", "mốc gốc", "dòng thời gian dự án", "đường cơ sở"],
+    vi: { title: "Chốt và so sánh kế hoạch gốc", steps: [
+      "Mở dự án có công việc → Kế hoạch → Dòng thời gian. Người có quyền quản lý dự án có thể chọn Chốt kế hoạch gốc sau khi đã lập lịch.",
+      "Sau khi thay đổi lịch, bật So sánh mốc gốc để xem lịch hiện tại, lịch đã chốt và mức lệch mốc kết thúc.",
+    ] },
+    en: { title: "Save and compare a schedule baseline", steps: [
+      "Open a project with tasks → Plan → Timeline. With project management permission, choose Save schedule baseline after scheduling the work.",
+      "After changing the schedule, enable Compare baseline to compare the original dates, current dates, and finish milestone.",
+    ] },
+  },
+  {
+    id: "project-workload",
+    terms: ["workload", "weekly capacity", "estimated hours", "tải việc", "tải công việc", "giờ mỗi tuần", "thời lượng ước tính"],
+    vi: { title: "Xem tải việc và đặt giới hạn theo tuần", steps: [
+      "Mở dự án có công việc → Kế hoạch → Tải việc. Chọn tuần cần xem. Người có quyền quản lý tải việc có thể đặt giới hạn giờ cho thành viên.",
+      "Nhập thời lượng ước tính khi tạo hoặc sửa công việc. Form giao việc hiển thị tải dự kiến trong tuần kết thúc. Bạn vẫn có thể giao việc nếu thấy cảnh báo vượt giới hạn.",
+    ] },
+    en: { title: "Check workload and set weekly capacity", steps: [
+      "Open a project with tasks → Plan → Workload and select a week. Users with workload management permission can set weekly capacity for members.",
+      "Enter estimated hours when creating or editing a task. The assignment form shows the projected workload for the week the task ends. You can still assign a task after a capacity warning.",
     ] },
   },
   {
