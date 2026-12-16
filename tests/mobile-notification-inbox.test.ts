@@ -15,7 +15,10 @@ const api = vi.hoisted(() => ({
   readNotification: vi.fn(),
   readAllNotifications: vi.fn(),
 }));
-const appState = vi.hoisted(() => ({ currentState: "active" }));
+const appState = vi.hoisted(() => ({
+  currentState: "active",
+  addEventListener: vi.fn((_name: string, _fn: (state: string) => void) => ({ remove: vi.fn() })),
+}));
 
 vi.mock("react", async (importOriginal) => ({
   ...await importOriginal<typeof import("react")>(),
@@ -79,6 +82,19 @@ afterEach(() => {
 });
 
 describe("notification inbox", () => {
+  it("refreshes on return to foreground without starting overlapping polls", async () => {
+    api.getNotifications.mockResolvedValueOnce([]).mockResolvedValueOnce([notification("returned")]);
+    const { render } = mount();
+    await flush();
+    const state = appState.addEventListener.mock.calls.at(-1)![1];
+    state("background");
+    expect(api.getNotifications).toHaveBeenCalledTimes(1);
+    state("active");
+    vi.advanceTimersByTime(15_000);
+    await flush();
+    expect(api.getNotifications).toHaveBeenCalledTimes(2);
+    expect(render().items[0]._id).toBe("returned");
+  });
   it("shows the spinner until the first load finishes", async () => {
     api.getNotifications.mockResolvedValue([notification("a"), notification("b", "2026-12-09T00:00:00.000Z")]);
     const { first, render, options } = mount();

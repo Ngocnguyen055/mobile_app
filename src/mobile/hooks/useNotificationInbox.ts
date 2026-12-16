@@ -70,11 +70,19 @@ export function useNotificationInbox({ onOpen, onError, onUnreadChange }: {
   };
 
   useEffect(() => {
-    void load().catch((error: unknown) => onError(errorMessage(error))).finally(() => setBusy(false));
-    const timer = setInterval(() => {
-      if (!mutating.current && AppState.currentState === "active") void load().catch(() => {});
-    }, POLL_INTERVAL_MS);
-    return () => { request.current++; clearInterval(timer); };
+    let disposed = false;
+    let polling = false;
+    void load().catch((error: unknown) => { if (!disposed) onError(errorMessage(error)); }).finally(() => {
+      if (!disposed) setBusy(false);
+    });
+    const refresh = () => {
+      if (disposed || polling || mutating.current) return;
+      polling = true;
+      void load().catch(() => {}).finally(() => { polling = false; });
+    };
+    const timer = setInterval(() => { if (AppState.currentState === "active") refresh(); }, POLL_INTERVAL_MS);
+    const subscription = AppState.addEventListener("change", state => { if (state === "active") refresh(); });
+    return () => { disposed = true; request.current++; clearInterval(timer); subscription.remove(); };
   }, []);
 
   return {

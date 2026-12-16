@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ActivityIndicator, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
 import { colors, displayFont } from "../../styles/theme.ts";
-import { describeCallConnectionError } from "../../domain/callFeedback.ts";
+import { describeCallConnectionError, isCallTransportFailure } from "../../domain/callFeedback.ts";
 import Icon, { type IconName } from "../ui/Icon.tsx";
 import Button from "../ui/Button.tsx";
 import { DialogModal, useDialog } from "../ui/DialogProvider.tsx";
@@ -47,10 +47,15 @@ function CallMedia({ composer, onLeave }: { composer: ReactNode; onLeave: () => 
   const [working, setWorking] = useState(false);
   const changing = useRef(false);
   const connected = connection === ConnectionState.Connected;
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = connected;
+    return () => { active.current = false; };
+  }, [connected]);
   const shares = tracks.filter((track) => track.source === Track.Source.ScreenShare && track.publication && !track.publication.isMuted);
 
   const toggle = async (source: "mic" | "camera" | "screen") => {
-    if (changing.current || !connected) return;
+    if (changing.current || !active.current) return;
     changing.current = true;
     setWorking(true);
     try {
@@ -62,16 +67,22 @@ function CallMedia({ composer, onLeave }: { composer: ReactNode; onLeave: () => 
           return;
         }
       }
+      if (!active.current) return;
       if (source === "mic") await localParticipant.setMicrophoneEnabled(!enabled);
       if (source === "camera") await localParticipant.setCameraEnabled(!enabled);
       if (source === "screen") await localParticipant.setScreenShareEnabled(!enabled);
     } catch (cause) {
       const detail = typeof cause === "object" && cause ? ["name", "message"].map((key) => Reflect.get(cause, key)).join(" ") : String(cause);
       if (source === "screen" && /NotAllowedError/i.test(detail)) return;
-      const message = /disconnect|reconnect/i.test(detail) ? uiCopy("Kết nối phòng vừa gián đoạn. Hãy thử lại khi đã kết nối.") :
+      if (!active.current) return;
+      const interrupted = isCallTransportFailure(cause);
+      const message = interrupted ? uiCopy("Kết nối phòng vừa gián đoạn. Hãy thử lại khi đã kết nối.") :
         source === "screen" ? uiCopy("Chưa đổi được chế độ chia sẻ. Nếu đang bắt đầu chia sẻ, hãy chọn màn hình và xác nhận trong hộp thoại Android.") :
           uiCopy("Chưa truy cập được thiết bị. Kiểm tra quyền của DayMate và thử lại.");
-      showDialog(uiCopy("Cuộc gọi"), message);
+      showDialog(uiCopy("Cuộc gọi"), message, interrupted ? [
+        { text: uiCopy("Đóng"), style: "cancel" },
+        { text: uiCopy("Thử lại"), onPress: () => void toggle(source) },
+      ] : undefined);
     } finally {
       changing.current = false;
       setWorking(false);

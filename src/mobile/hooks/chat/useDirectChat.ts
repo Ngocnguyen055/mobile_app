@@ -6,7 +6,6 @@ import {
 } from "../../domain/chat.ts";
 import { canSendDirect } from "../../domain/directChatPolicy.ts";
 import {
-  ApiError,
   deleteStoredDirectConversation,
   loadBlockedChatUsers,
   loadChatUser,
@@ -15,6 +14,7 @@ import {
   setChatUserBlocked,
   uploadChatAttachments,
 } from "../../services/api.ts";
+import { isChatRejection } from "../../services/chat/persistence.ts";
 import { createPersistentInput } from "../../services/chat/messageInput.ts";
 import type { ChatContact, User } from "../../types/api.ts";
 import { selectedAttachmentValidationError } from "../../utils/attachments.ts";
@@ -263,7 +263,7 @@ export function useDirectChat({
     try {
       await flushChatOutbox();
     } catch (caught) {
-      if (caught instanceof ApiError) throw caught;
+      if (isChatRejection(caught)) throw caught;
       setLogs((current) => [
         uiCopy("Tin nhắn đã lưu trên thiết bị và sẽ tự gửi khi API hoạt động lại."),
         ...current,

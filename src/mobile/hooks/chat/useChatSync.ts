@@ -3,8 +3,8 @@ import { uiCopy } from "../../services/language.ts";
 import {
   type StoredMessage
 } from "../../domain/chat.ts";
-import { ApiError, loadChatUser } from "../../services/api.ts";
-import { flushChatOutbox as flushOutbox, pullChatMessages } from "../../services/chat/persistence.ts";
+import { loadChatUser } from "../../services/api.ts";
+import { flushChatOutbox as flushOutbox, isChatRejection, pullChatMessages } from "../../services/chat/persistence.ts";
 import { MobileStore } from "../../services/local.ts";
 import type { User } from "../../types/api.ts";
 import type { useChatState } from "./useChatState.ts";
@@ -32,14 +32,18 @@ export function useChatSync({ state, user }: Options) {
     const local = store.current;
     if (!local) return;
     const history = await local.list();
+    if (store.current !== local) return;
     setMessages(history);
     const selected = directContactRef.current;
-    if (selected) setDirectMessages(await local.listDirect(selected.id));
+    if (selected) {
+      const rows = await local.listDirect(selected.id);
+      if (store.current === local && directContactRef.current?.id === selected.id) setDirectMessages(rows);
+    }
   };
 
   const flushChatOutbox = async () => {
     const local = store.current;
-    return local ? flushOutbox(local) : 0;
+    return local ? flushOutbox(local, () => store.current === local) : 0;
   };
 
   const rememberContactsFromMessages = async (rows: StoredMessage[]) => {
@@ -61,14 +65,17 @@ export function useChatSync({ state, user }: Options) {
         missing.add(otherId);
     }
     for (const userId of missing) {
+      if (store.current !== local) return;
       try {
         const contact = await loadChatUser(userId);
+        if (store.current !== local) return;
         await local.saveDirectContact({
           userId: contact.id,
           name: contact.name,
           email: contact.email,
           updatedAt: Date.now(),
         });
+        if (store.current !== local) return;
         setChatContacts((current) =>
           current.some((item) => item.id === contact.id)
             ? current
@@ -91,14 +98,18 @@ export function useChatSync({ state, user }: Options) {
         flushed = await flushChatOutbox();
       } catch (caught) {
         // A permanent rejection marks local deliveries as failed: show that state.
-        if (caught instanceof ApiError && caught.status < 500) await refreshChatViews();
+        if (store.current !== local) return;
+        if (isChatRejection(caught)) await refreshChatViews();
         throw caught;
       }
-      const received = await pullChatMessages(local);
-      await rememberContactsFromMessages(received);
+      if (store.current !== local) return;
+      const received = await pullChatMessages(local, () => store.current === local);
+      if (store.current !== local) return;
+      if (received.length) await rememberContactsFromMessages(received);
+      if (store.current !== local) return;
       if (!quiet || flushed > 0 || received.length > 0) await refreshChatViews();
     } finally {
-      chatSyncing.current = false;
+      if (store.current === local) chatSyncing.current = false;
     }
   };
 

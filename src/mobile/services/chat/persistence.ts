@@ -12,10 +12,28 @@ type OutboxStore = Pick<MobileStore,
 >;
 type SyncStore = Pick<MobileStore, "getChatSyncCursor" | "setChatSyncCursor" | "put">;
 
+export function isChatRejection(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500 &&
+    ![401, 408, 425, 429].includes(error.status);
+}
+
+// A manual send can race a background flush. Serialize by account store and
+// read the queue again after the previous send, including newly queued items.
+const pending = new WeakMap<OutboxStore, Promise<number>>();
+export function flushChatOutbox(local: OutboxStore, active = () => true): Promise<number> {
+  const previous = pending.get(local);
+  const run = async () => active() ? drain(local, active) : 0;
+  const next = previous ? previous.then(run, run) : run();
+  pending.set(local, next);
+  return next.finally(() => { if (pending.get(local) === next) pending.delete(local); });
+}
+
 /** Keep transient failures queued; permanent rejection fails all local deliveries. */
-export async function flushChatOutbox(local: OutboxStore): Promise<number> {
+async function drain(local: OutboxStore, active: () => boolean): Promise<number> {
   const queued = await local.listChatOutbox();
+  let sent = 0;
   for (const item of queued) {
+    if (!active()) break;
     try {
       if (item.targetKind === "direct") {
         const row = await persistDirectChatMessage(item.targetId, item.payload);
@@ -26,8 +44,9 @@ export async function flushChatOutbox(local: OutboxStore): Promise<number> {
         for (const row of rows) await local.put(row);
       }
       await local.removeChatOutbox(item.id);
+      sent++;
     } catch (caught) {
-      if (caught instanceof ApiError && caught.status < 500) {
+      if (isChatRejection(caught)) {
         const affected = (await local.list()).filter(
           row => row.message.messageId === item.payload.messageId,
         );
@@ -39,15 +58,16 @@ export async function flushChatOutbox(local: OutboxStore): Promise<number> {
       throw caught;
     }
   }
-  return queued.length;
+  return sent;
 }
 
 /** Advance each cursor only after its complete page has reached local storage. */
-export async function pullChatMessages(local: SyncStore) {
+export async function pullChatMessages(local: SyncStore, active = () => true) {
   let cursor = await local.getChatSyncCursor();
   const received: StoredMessage[] = [];
-  for (let pageNumber = 0; pageNumber < 10; pageNumber++) {
+  for (let pageNumber = 0; pageNumber < 10 && active(); pageNumber++) {
     const page = await syncStoredChatMessages(cursor);
+    if (!active()) break;
     for (const row of page.items) {
       await local.put(row);
       received.push(row);

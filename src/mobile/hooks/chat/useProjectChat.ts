@@ -1,6 +1,6 @@
 import { uiCopy } from "../../services/language.ts";
 import * as DocumentPicker from "expo-document-picker";
-import { type MutableRefObject } from "react";
+import { useRef, type MutableRefObject } from "react";
 import {
   type ChatAttachment,
   type ChatGroup,
@@ -8,7 +8,6 @@ import {
 } from "../../domain/chat.ts";
 import { chatGroupForProject } from "../../domain/projectChat.ts";
 import {
-  ApiError,
   createProjectChatGroup,
   deleteProjectChatGroup,
   loadProjectChatGroups,
@@ -16,6 +15,7 @@ import {
   uploadGroupChatAttachments,
 } from "../../services/api.ts";
 import { createPersistentInput } from "../../services/chat/messageInput.ts";
+import { isChatRejection } from "../../services/chat/persistence.ts";
 import type { Project, User } from "../../types/api.ts";
 import { selectedAttachmentValidationError } from "../../utils/attachments.ts";
 import type { useChatState } from "./useChatState.ts";
@@ -34,6 +34,7 @@ export function useProjectChat({
   projectRef,
 }: Options) {
   const { show: showDialog } = useDialog();
+  const sending = useRef(false);
   const {
     groups,
     messageBody,
@@ -170,17 +171,16 @@ export function useProjectChat({
     body: string,
     attachments: ChatAttachment[] = [],
   ) => {
-    const selectedGroup = groupRef.current;
+    const currentGroup = groupRef.current;
     const local = store.current;
     const senderId = user?._id;
-    if (!selectedGroup || selectedGroup.id !== expectedGroupId || !local || !senderId)
+    if (!currentGroup || !local || !senderId)
       throw new Error(uiCopy("Nhóm chưa sẵn sàng"));
     const currentProject = projectRef.current;
-    if (!currentProject || currentProject.archived)
+    if (!currentProject || currentProject.archived || currentGroup.archived)
       throw new Error(uiCopy("Dự án đã lưu trữ chỉ được xem."));
-    const currentGroup = await ensureGroup();
-    if (!currentGroup) throw new Error(uiCopy("Nhóm chưa sẵn sàng"));
-    if (currentGroup.id !== expectedGroupId || groupRef.current?.id !== expectedGroupId || store.current !== local)
+    // Queue locally first. The server authorizes the sender and resolves current recipients on delivery.
+    if (currentGroup.id !== expectedGroupId || currentGroup.projectId !== currentProject._id || !currentGroup.members.includes(senderId))
       throw new Error(uiCopy("Kênh vừa thay đổi. Tin nhắn vẫn nằm trong bản nháp."));
     const input = createPersistentInput(body, attachments);
     const recipients = currentGroup.members.filter((id) => id !== senderId);
@@ -207,7 +207,10 @@ export function useProjectChat({
     try {
       await flushChatOutbox();
     } catch (caught) {
-      if (caught instanceof ApiError) throw caught;
+      if (isChatRejection(caught)) {
+        await refreshChatViews();
+        throw caught;
+      }
       setLogs((current) => [
         uiCopy("Tin nhóm đã lưu trên thiết bị và sẽ tự gửi khi API hoạt động lại."),
         ...current,
@@ -220,8 +223,14 @@ export function useProjectChat({
     if (!messageBody.trim()) throw new Error(uiCopy("Hãy nhập tin nhắn."));
     const id = groupRef.current?.id;
     if (!id) throw new Error(uiCopy("Kênh chưa sẵn sàng."));
-    await queueGroupMessage(id, messageBody);
-    clearSentGroupDraft(id, messageBody);
+    if (sending.current) return;
+    sending.current = true;
+    try {
+      await queueGroupMessage(id, messageBody);
+      clearSentGroupDraft(id, messageBody);
+    } finally {
+      sending.current = false;
+    }
   };
 
   const pickAndSendGroupAttachments = async () => {

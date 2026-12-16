@@ -2,7 +2,7 @@ import { translateSystemCopy, useLanguage, useUiCopy } from "../../services/lang
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { ActivityIndicator, Keyboard, NativeModules, Platform, Pressable } from "react-native";
 import { requestChannelCall } from "../../services/api/chat.ts";
-import { ApiError } from "../../services/api/client.ts";
+import { API_URL, ApiError } from "../../services/api/client.ts";
 import { groupStyles } from "../../styles/projectChat.ts";
 import { colors } from "../../styles/theme.ts";
 import Icon from "../ui/Icon.tsx";
@@ -52,8 +52,10 @@ export default function ProjectCallButton({ channelId, channelName, composer }: 
       const host = credentials.url.match(/^wss?:\/\/([^:/?#]+)/i)?.[1]?.toLowerCase();
       const androidModel = Platform.OS === "android" ? `${Platform.constants.Model} ${Platform.constants.Fingerprint}` : "";
       const fixedAddress = host === "localhost" || host === "127.0.0.1";
+      // Developers can forward API and LiveKit signaling over USB. Media uses ICE.
+      const usbDevelopment = __DEV__ && /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(API_URL);
       const emulatorAddressOnDevice = host === "10.0.2.2" && !/sdk_gphone|generic|emulator/i.test(androidModel);
-      if (Platform.OS === "android" && (fixedAddress || emulatorAddressOnDevice))
+      if (Platform.OS === "android" && ((fixedAddress && !usbDevelopment) || emulatorAddressOnDevice))
         throw new CallAddressError(uiCopy("Cuộc gọi đang dùng địa chỉ dành cho giả lập hoặc máy tính. Để gọi từ điện thoại và tablet, dùng LiveKit qua mạng nội bộ hoặc máy chủ WSS."));
       const { default: Room } = await import("./ProjectCallRoom.tsx");
       if (isCurrent()) setSession({ ...credentials, View: Room, attempt: requestId });

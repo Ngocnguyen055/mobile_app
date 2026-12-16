@@ -10,6 +10,7 @@ import {
   type GoogleCalendarStatus,
 } from "../services/api/googleCalendar.ts";
 import { errorMessage } from "../utils/errors.ts";
+import { calendarRefreshQueue } from "../domain/calendarRefresh.ts";
 
 const callbackUrl = /^studentplanner:\/\/calendar\/google(?:\?ticket=([A-Za-z0-9_-]{43}))?$/;
 const statusError = "Chưa tải được trạng thái Google Calendar.";
@@ -33,8 +34,7 @@ export function useGoogleCalendar({ userId, visible, calendarVisible, openAccoun
   const foregroundSyncInProgress = useRef(false);
   const lastForegroundRequest = useRef(0);
   const statusRevision = useRef(0);
-  const observedCalendarVersion = useRef("");
-  const updatingCalendar = useRef(false);
+  const feedQueue = useRef<ReturnType<typeof calendarRefreshQueue> | null>(null);
   const connected = !!status?.connected && !status.requiresReconnect;
   const calendarVersion = connected ? `${status.lastSyncedAt ?? ""}/${!!status.primaryGranted}/${!!status.primaryWritable}/${!!status.tasksGranted}` : "";
 
@@ -133,20 +133,14 @@ export function useGoogleCalendar({ userId, visible, calendarVisible, openAccoun
   }, [refresh, connected, visible, calendarVisible, waitingForSync]);
 
   useEffect(() => {
-    if (updatingCalendar.current || calendarVersion === observedCalendarVersion.current) return;
-    updatingCalendar.current = true;
-    const reloadCalendar = async () => {
-      try {
-        await calendarChangedRef.current();
-        observedCalendarVersion.current = calendarVersion;
-      } catch {
-        // The next status check can retry loading the feed.
-      } finally {
-        updatingCalendar.current = false;
-      }
-    };
-    void reloadCalendar();
-  }, [calendarVersion, status]);
+    const queue = calendarRefreshQueue(() => calendarChangedRef.current());
+    feedQueue.current = queue;
+    return () => { queue.dispose(); feedQueue.current = null; };
+  }, [userId]);
+
+  useEffect(() => {
+    void feedQueue.current?.update(calendarVersion);
+  }, [calendarVersion, status, userId]);
 
   return {
     status,

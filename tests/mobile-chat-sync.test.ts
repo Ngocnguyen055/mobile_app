@@ -55,6 +55,10 @@ beforeEach(() => vi.resetAllMocks());
 describe("mobile chat retry and synchronization", () => {
   it.each([
     new Error("network offline"),
+    new ApiError("connection lost", 0, "/chat/messages/direct"),
+    new ApiError("sign in again", 401, "/chat/messages/direct"),
+    new ApiError("request timeout", 408, "/chat/messages/direct"),
+    new ApiError("rate limited", 429, "/chat/messages/direct"),
     new ApiError("temporarily unavailable", 503, "/chat/messages/direct"),
   ])("retains queued deliveries after transient failure: %s", async error => {
     const local = store();
@@ -62,6 +66,29 @@ describe("mobile chat retry and synchronization", () => {
     await expect(flushChatOutbox(local)).rejects.toBe(error);
     expect(local.removeChatOutbox).not.toHaveBeenCalled();
     expect(local.mark).not.toHaveBeenCalled();
+  });
+
+  it("serializes manual and background sends without losing new messages", async () => {
+    const later = { ...queued, id: "second", payload: { ...input, messageId: "second" } };
+    const local = store();
+    local.listChatOutbox.mockResolvedValueOnce([queued]).mockResolvedValue([queued, later]);
+    local.removeChatOutbox.mockImplementation(async () => local.listChatOutbox.mockResolvedValue([later]));
+    const send = vi.mocked(persistDirectChatMessage).mockResolvedValue(delivery("receiver"));
+    expect(await Promise.all([flushChatOutbox(local), flushChatOutbox(local)])).toEqual([1, 1]);
+    expect(send.mock.calls.map(([, payload]) => payload.messageId)).toEqual(["message-1", "second"]);
+  });
+
+  it("stops sending and receiving pages when the account changes", async () => {
+    const local = store([queued, queued]);
+    let active = true;
+    vi.mocked(persistDirectChatMessage).mockImplementationOnce(async () => {
+      active = false;
+      return delivery("receiver");
+    });
+    expect(await flushChatOutbox(local, () => active)).toBe(1);
+    expect(await pullChatMessages(local, () => active)).toEqual([]);
+    expect(syncStoredChatMessages).not.toHaveBeenCalled();
+    expect(local.setChatSyncCursor).not.toHaveBeenCalled();
   });
 
   it("marks every rejected group delivery failed without changing another message", async () => {
@@ -76,6 +103,24 @@ describe("mobile chat retry and synchronization", () => {
       [input.messageId, "a", "failed"], [input.messageId, "b", "failed"],
     ]);
     expect(local.removeChatOutbox).toHaveBeenCalledWith(input.messageId);
+  });
+
+  it("retries an offline channel message with the original ID and drains the queue once", async () => {
+    const item: ChatOutboxItem = { ...queued, targetKind: "group", targetId: "group" };
+    const local = store([item]);
+    const send = vi.mocked(persistGroupChatMessage);
+    send.mockRejectedValueOnce(new TypeError("Network request failed"))
+      .mockResolvedValueOnce([delivery("a"), delivery("b"), delivery("c")]);
+    local.removeChatOutbox.mockImplementation(async () => local.listChatOutbox.mockResolvedValue([]));
+
+    await expect(flushChatOutbox(local)).rejects.toThrow("Network request failed");
+    expect(local.removeChatOutbox).not.toHaveBeenCalled();
+    expect(local.deleteGroupDeliveries).not.toHaveBeenCalled();
+    await expect(flushChatOutbox(local)).resolves.toBe(1);
+    await expect(flushChatOutbox(local)).resolves.toBe(0);
+    expect(send.mock.calls).toEqual([["group", input], ["group", input]]);
+    expect(local.removeChatOutbox).toHaveBeenCalledExactlyOnceWith(item.id);
+    expect(local.put).toHaveBeenCalledTimes(3);
   });
 
   it("replaces optimistic recipients with server deliveries before removing a queued group message", async () => {

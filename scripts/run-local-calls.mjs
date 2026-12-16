@@ -56,7 +56,9 @@ try {
     throw new Error("LAN mode requires a custom LIVEKIT_API_KEY and a LIVEKIT_API_SECRET of at least 32 characters.");
   if (key && (!/^[a-z0-9_-]+$/i.test(key) || !secret || /[\s,:]/.test(secret)))
     throw new Error("Use a simple alphanumeric LiveKit key and secret without whitespace, commas or colons.");
-  const args = ["--bind", loopback ? "127.0.0.1" : host, "--node-ip", emulator ? host : loopback ? "127.0.0.1" : host, "--udp-port", "7882"];
+  const args = ["--bind", loopback ? "127.0.0.1" : host, "--udp-port", "7882"];
+  // With adb reverse, signaling uses loopback while ICE needs reachable network interfaces.
+  if (emulator || privateHost) args.push("--node-ip", host);
   if (loopback) args.push("--dev");
   const child = spawn(binary, args, {
     env: { ...process.env, ...(key && secret && { LIVEKIT_KEYS: `${key}: ${secret}` }) },
