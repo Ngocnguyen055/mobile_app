@@ -6,6 +6,7 @@ import { createApi } from "../src/api/index.ts";
 import { CrossProjectLink, Event, Project, Task } from "../src/api/models.ts";
 import * as access from "../src/api/projectAccess.ts";
 import * as notifications from "../src/api/notifications.ts";
+import { ProjectActivity, TaskWorkLog } from "../src/api/projects/trackingModels.ts";
 
 const userId = "100000000000000000000001";
 const projectId = "200000000000000000000001";
@@ -83,6 +84,8 @@ beforeEach(async () => {
     },
   );
   vi.spyOn(notifications, "emitNotification").mockResolvedValue(undefined);
+  vi.spyOn(ProjectActivity, "create").mockImplementation(async () => []);
+  vi.spyOn(TaskWorkLog, "deleteMany").mockResolvedValue({ acknowledged: true, deletedCount: 0 });
   server = createApi().listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -183,6 +186,13 @@ describe("task creation scope", () => {
 
     expect(response.status).toBe(status);
     expect(create).toHaveBeenCalledTimes(status === 201 ? 1 : 0);
+    if (status === 201) {
+      expect(ProjectActivity.create).toHaveBeenCalledWith([{
+        kind: "task_created", project: projectId, actor: userId, taskId: recordId, title: task.title,
+      }], { session });
+    } else {
+      expect(ProjectActivity.create).not.toHaveBeenCalled();
+    }
   });
 });
 

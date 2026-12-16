@@ -1,12 +1,15 @@
 import mongoose, { Schema } from "mongoose";
 import { randomUUID } from "node:crypto";
+import { assistantLevels } from "../shared/assistantAccess.ts";
 import { taskDependencyTypes, taskWorkflowStatuses as taskStatuses } from "../shared/taskDependencyProgress.ts";
+import { defaultTaskPriority, maxTaskChecklistTitle, taskPriorities } from "../shared/taskDetails.ts";
 
 const userSchema = new Schema(
   {
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true },
     passwordHash: { type: String, required: true },
+    assistantLevel: { type: String, enum: assistantLevels, default: "guide", select: false },
   },
   { timestamps: true },
 );
@@ -106,6 +109,11 @@ const taskDependencySchema = new Schema(
   { _id: false },
 );
 
+const taskChecklistSchema = new Schema({
+  title: { type: String, required: true, maxlength: maxTaskChecklistTitle },
+  done: { type: Boolean, required: true },
+}, { _id: false });
+
 const taskSchema = new Schema(
   {
     project: { type: Schema.Types.ObjectId, ref: "Project", required: true },
@@ -115,6 +123,8 @@ const taskSchema = new Schema(
     startsAt: Date,
     dueAt: Date,
     estimatedMinutes: Number,
+    priority: { type: String, enum: taskPriorities, default: defaultTaskPriority },
+    checklist: { type: [taskChecklistSchema], default: [] },
     startedAt: Date,
     completedAt: Date,
     submission: String,
@@ -169,6 +179,7 @@ const scheduleRevisionSchema = new Schema({
 scheduleRevisionSchema.index({ project: 1, _id: -1 });
 const eventSchema = new Schema(
   {
+    requestId: { type: String, select: false },
     project: { type: Schema.Types.ObjectId, ref: "Project", default: null },
     title: { type: String, required: true },
     startsAt: { type: Date, required: true },
@@ -193,6 +204,7 @@ const eventSchema = new Schema(
 taskSchema.index({ assignee: 1, dueAt: 1 });
 taskSchema.index({ project: 1, "dependencies.predecessorId": 1 });
 eventSchema.index({ project: 1, startsAt: 1, endsAt: 1 });
+eventSchema.index({ createdBy: 1, requestId: 1 }, { unique: true, partialFilterExpression: { requestId: { $type: "string" } } });
 eventSchema.index({ kind: 1, startsAt: 1 });
 eventSchema.index({ createdBy: 1, startsAt: 1, endsAt: 1 });
 const discussionSchema = new Schema(

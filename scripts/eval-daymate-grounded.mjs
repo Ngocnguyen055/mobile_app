@@ -52,6 +52,12 @@ try {
   const get = async (path, token, data, method) => (await request(path, token, data, method)).data;
   const login = (user) => get("/auth/login", null, demoLogin(user));
   const [{ token: viewer }, { token: director, user }] = await Promise.all([login("dung"), login("an")]);
+  for (const [name, token] of [["dung", viewer], ["an", director]]) {
+    const { level } = await get("/me/assistant-access", token);
+    if (level === "guide") {
+      throw new Error(`Enable read access in Settings → Assistant access for ${name}.demo@example.test before evaluating project data.`);
+    }
+  }
   const [visible, directory, google, inbox, contacts] = await Promise.all([
     get("/projects", viewer), get("/projects", director), get("/integrations/google-calendar", viewer),
     get("/notifications?limit=50", viewer), get("/contacts", viewer),

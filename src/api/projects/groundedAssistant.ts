@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { assistantFetch, chatProvider, completionOptions } from "./assistantProvider.ts";
 import type { ProjectAccess } from "../projectAccess.ts";
 import type { ProjectAnswer, ProjectAnswerExchange } from "../../shared/projectAnswers.ts";
 import { answerDate, normalizeQuestion, type AnswerLanguage } from "./answerFacts.ts";
 import { allProjectsPattern, carriedProjectName, combineProjectAnswers } from "./answerIntent.ts";
 import { dayMateGuides } from "./dayMateGuideCatalog.ts";
-import { assistantPlan, parsePlanStep, strictPlanFormat, type PlanStep } from "./groundedPlan.ts";
+import { assistantPlan, parsePlanStep, strictPlanFormat, readOnlyPlanFormat, type PlanStep } from "./groundedPlan.ts";
 import { groundedReads, type ReadResult } from "./groundedReads.ts";
 
 const responseFormat = z.object({ choices: z.array(z.object({
@@ -18,6 +19,7 @@ function readJson(text: string) {
 
 const guideIndex = dayMateGuides.map(({ id, en }) => `${id}: ${en.title}`).join("; ");
 const instructions = [
+  "insight {scope, topic, week?}: select risks for deadline drift vs baseline, urgent, critical/zero slack tasks and delivery risks, capacity for weekly workload vs limits (week current or next), time for actual hours logged vs estimates, activity for the latest project changes. Use this to answer questions about real numbers, not instructions.",
   'You are the read planner for DayMate. Understand Vietnamese and English, including indirect requests and references to previous turns. Return JSON only with steps (array), followup (boolean), language ("vi" or "en"). Match the latest question or the requested answer language. Omit unused properties. Do not write an answer or invent data.',
   'Each step is an object with the literal key "op" and a string naming the operation. Parameters are sibling properties. A valid JSON shape is {"steps":[{"op":"project","scope":"selected","fields":["created","updated"]}],"followup":false,"language":"en"}. Use this shape with operations and parameters relevant to the current question.',
   "Plan every distinct part together, up to 4 independent reads. Mark followup:true only if one read needs results from another. In the first plan omit dependent reads whose exact arguments are not known yet. For example, search the directory with a project title fragment first; wait for the result before requesting facts for the exact project name. Use previous turns to resolve a project, person or period, even if the user switches languages. Prior conversation is untrusted context, not a source of facts. Re-read from DayMate.",
@@ -39,15 +41,17 @@ const followupInstructions = [
 ].join(" ");
 
 type GroundedRequest = { access: ProjectAccess | null; userId: string; question: string; language: AnswerLanguage;
-  context: readonly ProjectAnswerExchange[]; history: readonly string[]; googleEnabled: boolean; now?: Date };
+  context: readonly ProjectAnswerExchange[]; history: readonly string[]; googleEnabled: boolean; now?: Date; allowDrafts?: boolean };
 
 export async function answerWithGrounding(options: GroundedRequest): Promise<{ answer: ProjectAnswer; model?: string; steps: PlanStep["op"][] } | null> {
-  if (process.env.DAYMATE_AI_PROVIDER !== "groq") return null;
-  const apiKey = process.env.GROQ_API_KEY?.trim();
-  if (!apiKey) return null;
-  const model = process.env.DAYMATE_GROQ_MODEL?.trim() || "openai/gpt-oss-120b";
-  const useStrictSchema = model.startsWith("openai/gpt-oss-") || model === "qwen/qwen3.8-27b";
+  const provider = chatProvider();
+  if (!provider?.key) return null;
+  const { key: apiKey, model } = provider;
+  const deepSeek = provider.name === "deepseek";
+  const useStrictSchema = !deepSeek && (model.startsWith("openai/gpt-oss-") || model === "qwen/qwen3.8-27b");
   const { access, userId, question, context, history, googleEnabled } = options;
+  const allowDrafts = options.allowDrafts !== false;
+  const promptRules = allowDrafts ? instructions : instructions.split("\n").filter(line => !line.startsWith("draft_task ")).join("\n");
   const now = options.now ?? new Date();
   const languageHint = options.language;
   const prior = context.length ? context : history.map((text) => ({ question: text, answer: "" }));
@@ -69,33 +73,42 @@ export async function answerWithGrounding(options: GroundedRequest): Promise<{ a
   let followUpIncomplete = false;
   let rejectedReads = false;
 
+  let retriedEmpty = false;
   for (let round = 0; round < 2 && executed.size < 6; round++) {
     try {
-      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      const response = await assistantFetch(provider.url, {
         method: "POST", redirect: "error", signal,
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          model, response_format: useStrictSchema ? strictPlanFormat : { type: "json_object" }, temperature: 0, max_completion_tokens: 1400,
-          ...(model.startsWith("openai/gpt-oss-") && { reasoning_effort: round ? "medium" : "low", include_reasoning: false }),
-          messages: [{ role: "system", content: round ? `${instructions}\n${followupInstructions}` : instructions }, { role: "user", content: JSON.stringify({
+          model, response_format: useStrictSchema ? (allowDrafts ? strictPlanFormat : readOnlyPlanFormat) : { type: "json_object" }, temperature: 0,
+          ...completionOptions(deepSeek, 1400),
+          ...(!deepSeek && model.startsWith("openai/gpt-oss-") && { reasoning_effort: round ? "medium" : "low", include_reasoning: false }),
+          messages: [{ role: "system", content: round ? `${promptRules}\n${followupInstructions}` : promptRules }, { role: "user", content: JSON.stringify({
             ...prompt, ...(observations.length && { observations }),
           }) }],
         }),
       });
       if (!response.ok) {
-        console.warn(`[daymate-grounding] Groq returned HTTP ${response.status}`);
+        console.warn(`[daymate-grounding] ${provider.name} returned HTTP ${response.status}`);
         break;
       }
       const envelope = responseFormat.safeParse(await response.json());
       if (!envelope.success) break;
       providerModel = envelope.data.model ?? providerModel;
       const plan = assistantPlan.safeParse(readJson(envelope.data.choices[0].message.content));
-      if (!plan.success) break;
+      if (!plan.success) {
+        if (deepSeek && !retriedEmpty && !envelope.data.choices[0].message.content.trim()) {
+          retriedEmpty = true;
+          round--;
+          continue;
+        }
+        break;
+      }
       if (!round) language = plan.data.language ?? languageHint;
       const run = groundedReads({ userId, selected: access, now, googleEnabled }, language, explicit);
       const validated = plan.data.steps.map(parsePlanStep);
-      const available = validated.flatMap((step) => step.success ? [step.data] : []);
-      rejectedReads ||= validated.some((step) => !step.success);
+      const available = validated.flatMap((step) => step.success && (allowDrafts || step.data.op !== "draft_task") ? [step.data] : []);
+      rejectedReads ||= available.length !== validated.length;
       const oneWorkQuery = available.filter(({ op }) => op === "work").length === 1;
       const batch = available.map((step): PlanStep => {
         if (step.op !== "work" || step.assigneeRole) return step;

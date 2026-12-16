@@ -7,6 +7,7 @@ export const initialFeedStatus: FeedStatus = { ready: false, refreshing: false, 
 export type AuthMode = "login" | "register";
 
 export type EventDraft = {
+  requestId?: string;
   title: string;
   startsAt: string;
   endsAt: string;
@@ -46,6 +47,7 @@ export type ProjectTab =
   | "chat"
   | "documents"
   | "discussion"
+  | "activity"
   | "answers"
   | "resources"
   | "members"
@@ -60,6 +62,7 @@ export const projectTabLabels: Record<ProjectTab, string> = {
   chat: "Trao đổi",
   documents: "Tài liệu",
   discussion: "Thảo luận",
+  activity: "Nhật ký hoạt động",
   answers: "Hỏi về dự án",
   resources: "Nguồn lực",
   members: "Thành viên",

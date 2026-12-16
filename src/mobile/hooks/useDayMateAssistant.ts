@@ -9,6 +9,8 @@ import type { useChat } from "./useChat.ts";
 import type { useProjectWorkspace } from "./useProjectWorkspace.ts";
 import type { useTasks } from "./useTasks.ts";
 import type { CalendarEvent } from "../types/api.ts";
+import { getAssistantLevel } from "../services/api/assistantAccess.ts";
+import { useLanguage } from "../services/language.ts";
 
 export function useDayMateAssistant({ activeProjectId, runAction, onOpenProject, onSelectProjectTab, onOpenCalendarEvent,
   onOpenProjectList, openGuideScreen, workspace, tasks, chat }: {
@@ -24,6 +26,7 @@ export function useDayMateAssistant({ activeProjectId, runAction, onOpenProject,
   chat: ReturnType<typeof useChat>;
 }) {
   const [scope, setScope] = useState<AssistantScope>(null);
+  const { t } = useLanguage();
   const show = (projectId: string | null) => setScope({ projectId });
   const close = () => setScope(null);
   const openProject = async (projectId: string) => {
@@ -38,7 +41,9 @@ export function useDayMateAssistant({ activeProjectId, runAction, onOpenProject,
         await Linking.openURL(source.url);
         return;
       }
-      const projectId = (source.kind === "project" ? source.id : source.projectId) || selectedProject;
+      // Agenda items without a project are personal or imported, even in a project conversation.
+      const projectId = source.kind === "event" ? source.projectId
+        : (source.kind === "project" ? source.id : source.projectId) || selectedProject;
       if (destination) {
         if (destination.area === "app" && destination.view === "projects") onOpenProjectList();
         else if (destination.area !== "project") openGuideScreen(destination);
@@ -90,6 +95,7 @@ export function useDayMateAssistant({ activeProjectId, runAction, onOpenProject,
     onDraft: (draft: { title: string; description: string }, projectId: string) => {
       close();
       runAction(async () => {
+        if (await getAssistantLevel() !== "confirm") throw new Error(t("Kiểm tra lại quyền trợ lý trong Cài đặt.", "Review assistant access in Settings."));
         await openProject(projectId);
         tasks.beginNewTask(draft);
       });

@@ -62,8 +62,8 @@ type FactEvidence = ProjectAnswerSource & { text: string };
 type ToolResult = { evidence?: FactEvidence[]; taskDraft?: ProjectAnswer["taskDraft"]; data?: object; verifiedAnswer?: ProjectAnswer };
 const evidence = (source: ProjectAnswerSource, text = source.excerpt): FactEvidence => ({ ...source, text });
 
-export function projectAssistantTools(access: ProjectAccess | null, userId: string, language: AnswerLanguage, now: Date, googleEnabled = false) {
-  const canDraft = access && !access.archived && access.permissions.manageProject && !isProjectGroup(access.project);
+export function projectAssistantTools(access: ProjectAccess | null, userId: string, language: AnswerLanguage, now: Date, googleEnabled = false, allowDrafts = true) {
+  const canDraft = allowDrafts && access && !access.archived && access.permissions.manageProject && !isProjectGroup(access.project);
   let taskScopes: ReturnType<typeof workProjectScopes> | undefined;
 
   return {

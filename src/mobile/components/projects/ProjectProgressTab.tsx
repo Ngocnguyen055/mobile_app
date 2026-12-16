@@ -11,8 +11,11 @@ import {
 import { CardGrid, CompactTable, MetricCard } from "../ui/Dashboard.tsx";
 import { styles } from "../../styles/app.ts";
 import { orderTaskPeople } from "../../utils/taskGroups.ts";
+import ProjectEffortPanel from "./ProjectEffortPanel.tsx";
 
 type ProjectProgressTabProps = {
+  projectId: string;
+  onOpenById: (task: Pick<Task, "_id" | "project">) => void;
   progress: Progress | null;
   tasks: Task[];
   members: User[];
@@ -27,6 +30,7 @@ const userIdOf = (person?: User | string) =>
   typeof person === "string" ? person : person?._id || person?.id || "";
 
 function ProjectProgressTab({
+  projectId, onOpenById,
   progress,
   tasks,
   members,
@@ -54,6 +58,7 @@ function ProjectProgressTab({
         <MetricCard label={uiCopy("Đến hạn trong 24 giờ")} value={progress?.dueSoon ?? 0} icon="clock" tone="ochre" />
         <MetricCard label={uiCopy("Đã quá hạn")} value={progress?.overdue ?? 0} icon="alert-circle" tone="clay" />
       </CardGrid>
+      <ProjectEffortPanel key={projectId} projectId={projectId} onOpen={onOpenById} />
       {!!progress?.byProject?.length && <CompactTable columns={[{ label: uiCopy("Dự án"), width: 142 }, { label: uiCopy("Hoàn thành"), width: 98, numeric: true }, { label: uiCopy("Quá hạn"), width: 77, numeric: true }]}
         rows={progress.byProject.map((item) => ({ id: item.projectId, label: uiCopy("Mở {0}", item.name), onPress: () => onOpenProject(item.projectId),
           cells: [item.name, `${item.done}/${item.total}`, item.overdue] }))} />}

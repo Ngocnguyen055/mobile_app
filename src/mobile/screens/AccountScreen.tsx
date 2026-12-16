@@ -8,6 +8,8 @@ import { useDialog } from "../components/ui/DialogProvider.tsx";
 import Icon, { type IconName } from "../components/ui/Icon.tsx";
 import ReminderSelect from "../components/ui/ReminderSelect.tsx";
 import type { useGoogleCalendar } from "../hooks/useGoogleCalendar.ts";
+import { assistantAccessLabels, type useAssistantAccess } from "../hooks/useAssistantAccess.ts";
+import { assistantLevels } from "../../shared/assistantAccess.ts";
 import type { useReminders } from "../hooks/useReminders.ts";
 import { calendarModeOptions, startViewOptions, type AppPreferences } from "../services/appPreferences.ts";
 import { styles } from "../styles/app.ts";
@@ -33,6 +35,7 @@ type Props = {
   preferences: AppPreferences;
   reminders: ReturnType<typeof useReminders>;
   googleCalendar: ReturnType<typeof useGoogleCalendar>;
+  assistantAccess: ReturnType<typeof useAssistantAccess>;
   hasUnreadNotifications: boolean;
   onOpenPage: (page: AccountPage) => void;
   onOpenInbox: () => void;
@@ -119,7 +122,16 @@ function Help() {
   );
 }
 
-export default function AccountScreen({ user, page, preferences, reminders, googleCalendar,
+const accessDetails: typeof assistantAccessLabels = {
+  guide: ["Trả lời từ hướng dẫn có sẵn. Câu hỏi và dữ liệu công việc không được gửi ra ngoài.",
+    "Uses built-in guides. Questions and work data stay within DayMate."],
+  read: ["Tra cứu lịch, công việc và dự án bạn có quyền xem. Trợ lý không thay đổi dữ liệu.",
+    "Look up events, tasks and projects you can access. The assistant can’t change your data."],
+  confirm: ["Trợ lý có thể chuẩn bị sự kiện và công việc. Bạn xem lại rồi quyết định lưu.",
+    "The assistant can prepare events and tasks for you to review before saving."],
+};
+
+export default function AccountScreen({ user, page, preferences, reminders, googleCalendar, assistantAccess,
   hasUnreadNotifications, onOpenPage, onOpenInbox, onOpenDeviceSettings, onPreferenceChange, runAction, onLogout }: Props) {
   const uiCopy = useUiCopy();
   const { language, t } = useLanguage();
@@ -133,6 +145,17 @@ export default function AccountScreen({ user, page, preferences, reminders, goog
         <Row title="Tiếng Việt" checked={localeChoice === "Tiếng Việt"} onPress={() => onPreferenceChange("language", "vi")} />
         <Row title="English" checked={localeChoice === "English"} onPress={() => onPreferenceChange("language", "en")} divided />
       </Section>
+      <Section title={t("Quyền trợ lý", "Assistant access")} choices>
+        {assistantAccess.failed ? <Row icon="refresh-cw" title={t("Chưa xác minh được quyền. Thử lại", "Could not verify access. Retry")}
+          onPress={() => void assistantAccess.load()} /> : assistantAccess.level ? assistantLevels.map((level, index) => {
+          return <Row key={level} title={t(...assistantAccessLabels[level])} detail={t(...accessDetails[level])}
+            checked={level === assistantAccess.level} divided={index > 0}
+            onPress={() => { if (!assistantAccess.busy && level !== assistantAccess.level) void assistantAccess.load(level); }} />;
+        }) : <Row title={t("Đang tải quyền…", "Loading access…")} onPress={() => {}} />}
+      </Section>
+      <Text style={styles.preferenceDetail} accessibilityLiveRegion="polite">{assistantAccess.busy ? t("Đang cập nhật…", "Updating…") :
+        t("Áp dụng cho tài khoản trên mọi thiết bị. Ở mức 2–3, câu hỏi và dữ liệu liên quan có thể được gửi đến dịch vụ AI đã cấu hình. Đổi mức sẽ xóa hội thoại trên máy này.",
+          "Applies across devices. At levels 2–3, prompts and relevant data may be sent to the configured AI service. Changing levels clears chats on this device.")}</Text>
       <Section title={t("Tùy chọn ứng dụng", "Application preferences")}>
         <Row icon="bell" title={t(accountPageTitles.reminders, accountPageEnglishTitles.reminders)} detail={t("Quyền thiết bị và thời gian báo trước", "Device permissions and reminder lead time")} onPress={() => onOpenPage("reminders")} />
         <Row icon="sliders" title={t(accountPageTitles.preferences, accountPageEnglishTitles.preferences)} detail={t("Màn mở đầu và kiểu xem lịch", "Start screen and default calendar view")} onPress={() => onOpenPage("preferences")} divided />

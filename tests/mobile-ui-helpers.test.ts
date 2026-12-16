@@ -39,11 +39,11 @@ describe("My tasks filter counts", () => {
 
   it("counts every filter chip from one task list", () => {
     expect(taskFilterCounts([
-      { status: "todo", dueAt: future },
+      { status: "todo", dueAt: future, priority: "high" },
       { status: "doing", dueAt: past },
       { status: "todo", dueAt: null },
-      { status: "done", dueAt: past },
-    ], now)).toEqual({ all: 4, open: 3, late: 1, done: 1 });
+      { status: "done", dueAt: past, priority: "urgent" },
+    ], now)).toEqual({ all: 4, open: 3, late: 1, important: 1, done: 1 });
   });
 
   it("does not count finished work as late even after its deadline", () => {
@@ -51,7 +51,7 @@ describe("My tasks filter counts", () => {
   });
 
   it("returns zeros for an empty list", () => {
-    expect(taskFilterCounts([], now)).toEqual({ all: 0, open: 0, late: 0, done: 0 });
+    expect(taskFilterCounts([], now)).toEqual({ all: 0, open: 0, late: 0, important: 0, done: 0 });
   });
 });
 

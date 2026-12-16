@@ -49,11 +49,16 @@ export async function answerAgenda(userId: string, period: AgendaPeriod, languag
     }),
     ...tasks.flatMap((task) => {
       if (task.status === "done" || filter === "google" || filter === "events") return [];
-      const timestamp = task.dueAt ?? task.startsAt;
-      return timestamp ? [{ time: +timestamp, source: {
+      const inPeriod = (value: Date | undefined | null) => value && +value >= start && +value < end;
+      const due = inPeriod(task.dueAt);
+      const timestamp = due ? task.dueAt : inPeriod(task.startsAt) ? task.startsAt : null;
+      const spansPeriod = task.startsAt && +task.startsAt < start && task.dueAt && +task.dueAt >= end;
+      if (!timestamp && !spansPeriod) return [];
+      return [{ time: timestamp ? +timestamp : start, source: {
         id: idOf(task._id), title: task.title, kind: "task", projectId: idOf(task.project),
-        excerpt: `${task.dueAt ? t("Hạn chót", "Due") : t("Bắt đầu", "Starts")} · ${answerDate(timestamp, language, true)}`,
-      } satisfies ProjectAnswerSource }] : [];
+        excerpt: timestamp ? `${due ? t("Hạn chót", "Due") : t("Bắt đầu", "Starts")} · ${answerDate(timestamp, language, true)}`
+          : t("Việc kéo dài qua khoảng này, chưa đến hạn", "Spans this period, due later"),
+      } satisfies ProjectAnswerSource }];
     }),
   ].sort((left, right) => left.time - right.time);
   const sources: ProjectAnswerSource[] = scheduled.slice(0, 12).map(({ source }) => source);
@@ -61,7 +66,8 @@ export async function answerAgenda(userId: string, period: AgendaPeriod, languag
     : filter === "tasks" ? t("Công việc đang mở trên lịch", "Open tasks on your calendar")
       : filter === "events" ? t("Sự kiện trên lịch", "Calendar events") : t("Lịch của tôi", "My calendar");
   const answer = [
-    `${label} · ${answerDate(new Date(start), language)} – ${answerDate(new Date(end - 1), language)}`,
+    `${label} · ${answerDate(new Date(start), language)}` +
+      (end - start > day ? ` – ${answerDate(new Date(end - 1), language)}` : ""),
     !scheduled.length && (filter === "all"
       ? t("Bạn không có sự kiện hay công việc đang mở trong khoảng này.", "You have no events or open tasks in this period.")
       : t("Không có mục khớp bộ lọc trong khoảng này.", "No items match this filter in the selected period.")),

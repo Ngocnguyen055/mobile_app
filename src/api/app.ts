@@ -14,8 +14,12 @@ import { errorHandler } from "./http/errorHandler.ts";
 import { installNotificationRoutes } from "./notifications.ts";
 import { installProjectRoutes } from "./projectRoutes.ts";
 import { installProjectAnswerRoutes } from "./projects/answerRoutes.ts";
+import { assistantBudget } from "./projects/assistantProvider.ts";
+import { installAssistantSettings } from "./projects/assistantAccess.ts";
 import { installProjectInvitationLink } from "./projects/invitationRoutes.ts";
 import { installTaskRoutes } from "./tasks/routes.ts";
+import { installSearchRoutes } from "./searchRoutes.ts";
+import { installTrackingRoutes } from "./projects/trackingRoutes.ts";
 
 /** Compose HTTP middleware and routes without opening a database or listening port. */
 export function createApi(googleCalendar?: GoogleCalendarConfig) {
@@ -29,7 +33,10 @@ export function createApi(googleCalendar?: GoogleCalendarConfig) {
   installGoogleCalendarCallback(app, googleCalendar);
   installProjectInvitationLink(app);
   app.use(auth);
+  installAssistantSettings(app);
+  installSearchRoutes(app);
   installProjectRoutes(app);
+  app.use(["/assistant/answers", "/projects/:projectId/answers"], assistantBudget);
   installProjectAnswerRoutes(app, !!googleCalendar);
   installDiscussionRoutes(app);
   installNotificationRoutes(app);
@@ -40,6 +47,7 @@ export function createApi(googleCalendar?: GoogleCalendarConfig) {
   installGoogleCalendarRoutes(app, googleCalendar);
   installGoogleEventRoutes(app, googleCalendar);
   installTaskRoutes(app);
+  installTrackingRoutes(app);
   app.use(errorHandler);
   return app;
 }

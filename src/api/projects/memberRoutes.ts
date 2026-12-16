@@ -29,6 +29,7 @@ import {
 } from "./mutations.ts";
 import { objectId, version } from "./schemas.ts";
 import { inheritedMemberPermissions } from "../../shared/memberPermissions.ts";
+import { recordActivity } from "./trackingModels.ts";
 const permissionFields = Object.fromEntries(adjustableMemberPermissions.map((key) => [key, z.boolean().optional()])) as
   Record<(typeof adjustableMemberPermissions)[number], z.ZodOptional<z.ZodBoolean>>;
 
@@ -92,6 +93,9 @@ export function installProjectMemberRoutes(app: Express) {
       }
       if (changeLead || input.members.length) {
         await touchScope(access, session, changeLead);
+        if (changeLead) await recordActivity(project.id, actorId, "lead_changed", session, { assignee: input.leadId ?? null });
+        if (input.members.length) await recordActivity(project.id, actorId, "permissions_changed", session,
+          { assignee: input.members.length === 1 ? input.members[0].userId : null });
         await emitNotification({
           actorId,
           recipientIds: [...input.members.map((member) => member.userId), ...(changeLead ? [formerLead, input.leadId ?? ""].filter(Boolean) : [])],
@@ -128,6 +132,7 @@ export function installProjectMemberRoutes(app: Express) {
       await ProjectMember.updateOne({ project: access.project._id, user: userId },
         { $set: updates, $setOnInsert: { role } }, { session, upsert: true });
       await touchScope(access, session);
+      await recordActivity(access.project.id, req.userId!, "permissions_changed", session, { assignee: userId });
       await emitNotification({
         actorId: req.userId!,
         recipientIds: [userId],
@@ -151,6 +156,7 @@ export function installProjectMemberRoutes(app: Express) {
       checkVersion(access, input.version);
       await appoint(access, input.userId, session);
       await touchScope(access, session, true);
+      await recordActivity(access.project.id, req.userId!, "lead_changed", session, { assignee: input.userId });
       await emitNotification({
         actorId: req.userId!,
         recipientIds: [input.userId],

@@ -13,6 +13,8 @@ import { answerFromDayMateGuides } from "./dayMateHelp.ts";
 import { dayMateGuides } from "./dayMateGuideCatalog.ts";
 import { readAssistantAccount } from "./groundedAccount.ts";
 import type { PlanStep } from "./groundedPlan.ts";
+import { projectInsight } from "./assistantInsights.ts";
+import { recentApprovals } from "./assistantActions.ts";
 
 type ReadContext = { userId: string; selected: ProjectAccess | null; now: Date; googleEnabled: boolean };
 type ReadState = "verified" | "limited" | "unresolved" | "failed";
@@ -63,6 +65,12 @@ export function groundedReads({ userId, selected, now, googleEnabled }: ReadCont
           "The draft is ready. Open the form to review and save the task."),
       }) : unresolved("Bạn chưa thể tạo bản nháp trong dự án này.", "You cannot prepare a task draft in this project.");
     }
+    if (step.op === "account" && step.field === "approval_history") {
+      const access = await scopeFor(undefined);
+      if (access && "state" in access) return access;
+      return access ? read(await recentApprovals(access, language), "limited")
+        : unresolved("Chọn dự án để tra nhật ký duyệt.", "Select a project to check approval history.");
+    }
     if (step.op === "account") return read(await readAssistantAccount(userId, step.field, language, googleEnabled),
       step.field === "notifications" ? "limited" : "verified");
     if (step.op === "agenda") return read(await answerAgenda(userId, step.period, language, googleEnabled, now, step.filter));
@@ -102,6 +110,7 @@ export function groundedReads({ userId, selected, now, googleEnabled }: ReadCont
       );
     }
     if (!access) return unresolved("Cần tên hoặc phạm vi một dự án để tra phần này.", "This lookup needs a project name or project scope.");
+    if (step.op === "insight") return read(await projectInsight(access, step.topic, language, now, step.week === "next"));
     if (step.op === "project") return read(answerFromFacts(await getProjectFacts(access, userId, language, [...new Set(step.fields)])));
 
     const { kind, query, from, through, channel, by, latest } = step;

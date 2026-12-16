@@ -163,6 +163,14 @@ export function toViDateTimeInput(input: DateInput) {
   return formatViDateTime(input);
 }
 
+export function parsedDateOrUndefined(value: string) {
+  try {
+    return parseViDateTime(value);
+  } catch {
+    return undefined;
+  }
+}
+
 export function parseViDateTime(input: string) {
   const match = input
     .trim()

@@ -1,6 +1,9 @@
 import type { Express, Request, RequestHandler, Response } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installProjectAnswerRoutes } from "../src/api/projects/answerRoutes.ts";
+vi.mock("../src/api/projects/assistantAccess.ts", async (original) => ({
+  ...await original<typeof import("../src/api/projects/assistantAccess.ts")>(), readAssistantLevel: async () => "confirm",
+}));
 import { projectContentPattern, rankProjectSources } from "../src/api/projects/answerSearch.ts";
 import { answerDayMateHelp } from "../src/api/projects/dayMateHelp.ts";
 import { groundedAssistantFlow, type ProjectAnswer, type ProjectAnswerExchange } from "../src/shared/projectAnswers.ts";

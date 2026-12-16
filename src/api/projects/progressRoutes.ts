@@ -13,19 +13,34 @@ import {
 } from "../projectAccess.ts";
 
 import { projectId } from "./mutations.ts";
+import { TaskWorkLog } from "./trackingModels.ts";
+import { summarizeEffort } from "../../shared/projectTracking.ts";
+
+async function progressScopes(id: string, userId: string) {
+  const { project } = await projectAccess(id, userId);
+  if (project.kind !== "hierarchical" || project.parentProject) return [project];
+  return [project, ...await Project.find({
+    parentProject: project._id, _id: { $in: await accessibleProjectIds(userId) },
+  })];
+}
+
 export function installProjectProgressRoutes(app: Express) {
+  app.get("/projects/:projectId/effort", async (req, res) => {
+    const scopes = await progressScopes(projectId(req), req.userId!);
+    const project = { $in: scopes.map(scope => scope._id) };
+    const [tasks, entries] = await Promise.all([
+      Task.find({ project }).select("project title estimatedMinutes").lean(),
+      TaskWorkLog.aggregate<{ _id: unknown; minutes: number }>([
+        { $match: { project, removedAt: null } },
+        { $group: { _id: "$task", minutes: { $sum: "$minutes" } } },
+      ]),
+    ]);
+    return res.json(summarizeEffort(tasks.map(task => ({
+      _id: idOf(task._id), project: idOf(task.project), title: task.title, estimatedMinutes: task.estimatedMinutes,
+    })), new Map(entries.map(item => [idOf(item._id), item.minutes]))));
+  });
   app.get("/projects/:projectId/progress", async (req, res) => {
-    const access = await projectAccess(projectId(req), req.userId!);
-    const scopes =
-      access.project.kind === "hierarchical" && !access.project.parentProject
-        ? [
-          access.project,
-          ...(await Project.find({
-            parentProject: access.project._id,
-            _id: { $in: await accessibleProjectIds(req.userId!) },
-          })),
-        ]
-        : [access.project];
+    const scopes = await progressScopes(projectId(req), req.userId!);
     const tasks = await Task.find({
       project: { $in: scopes.map((p) => p._id) },
     })
@@ -61,12 +76,13 @@ export function installProjectProgressRoutes(app: Express) {
         name: p.name,
         ...count(withStatus.filter((t) => idOf(t.project) === p.id)),
       })),
-      byPerson: users.map((user) => {
+      byPerson: [...users.map(user => ({ id: idOf(user._id), name: user.name })),
+        ...(withStatus.some(task => !task.assignee) ? [{ id: "", name: "" }] : [])].map((user) => {
         const mine = withStatus.filter(
-          (t) => idOf(t.assignee) === idOf(user._id),
+          (t) => idOf(t.assignee) === user.id,
         );
         return {
-          userId: idOf(user._id),
+          userId: user.id,
           name: user.name,
           ...count(mine),
           tasks: mine,

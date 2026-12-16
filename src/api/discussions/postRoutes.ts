@@ -27,6 +27,13 @@ import { loadPost, populatedPost } from "./postService.ts";
 import { postInput, postPatch } from "./schemas.ts";
 export function installPostRoutes(app: Express) {
   const base = "/projects/:projectId";
+  app.get(`${base}/discussions/:id`, async (req, res) => {
+    const access = await projectAccess(req.params.projectId, req.userId!);
+    const post = await loadPost(access.project.id, req.params.id, req.userId!, access);
+    await post.populate("author", "name email");
+    await post.populate("attachments", "name mime size uploader createdAt");
+    return res.json(post);
+  });
   app.get(`${base}/discussions`, async (req, res) => {
     const access = await projectAccess(
       String(req.params.projectId),

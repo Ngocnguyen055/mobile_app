@@ -3,7 +3,10 @@ import { effectiveTaskStatus } from "../domain/projectPolicy.ts";
 import type { Task } from "../types/api.ts";
 import { calendarDayBounds, dateKey } from "./calendar.ts";
 
-export type MyTaskFilter = "all" | "open" | "late" | "done";
+export type MyTaskFilter = "all" | "open" | "late" | "important" | "done";
+
+export const isImportantTask = (task: Pick<Task, "status" | "priority">) =>
+  task.status !== "done" && (task.priority === "high" || task.priority === "urgent");
 
 type TaskProjectSource = {
   name: string;
@@ -25,10 +28,10 @@ export function taskProjectSource(project: Task["project"]): TaskProjectSource |
 }
 
 /** Number of tasks each "My tasks" filter chip and stat tile shows. */
-export function taskFilterCounts(tasks: Pick<Task, "status" | "dueAt">[], now = Date.now()): Record<MyTaskFilter, number> {
+export function taskFilterCounts(tasks: Pick<Task, "status" | "dueAt" | "priority">[], now = Date.now()): Record<MyTaskFilter, number> {
   const done = tasks.filter((task) => task.status === "done").length;
   const late = tasks.filter((task) => effectiveTaskStatus(task, now) === "overdue").length;
-  return { all: tasks.length, open: tasks.length - done, late, done };
+  return { all: tasks.length, open: tasks.length - done, late, important: tasks.filter(isImportantTask).length, done };
 }
 
 export type MyTaskSection = "overdue" | "today" | "tomorrow" | "upcoming" | "noDue" | "done";

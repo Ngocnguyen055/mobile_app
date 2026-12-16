@@ -7,6 +7,7 @@ const guideIndex = dayMateGuides.map((guide) => ({ guide, terms: guide.terms.map
 const englishHelpIntent = /\b(?:how (?:do|can|to|should|would|does)|show me how|walk me through|where (?:do|can|is|s|are)|what (?:is|are) (?:an?|the meaning of)|can (?:i|we)|does (?:the app|daymate)|why (?:can|does|is|are|won)|can t (?:find|use|join|connect|see)|not (?:working|showing)|doesn t work|missing|failed)\b/u;
 const vietnameseHelpIntent = /\b(?:lam (?:the nao|sao)|nhu the nao|cach|huong dan|chi (?:toi|minh)|o dau|(?:o|tai|trong) (?:man|muc|tab|phan) nao|la gi|tai sao|sao (?:bi|lai|khong)|vi sao|bi loi|loi ket noi|khong (?:thay|hien|vao duoc|dung duoc|hoat dong|dong bo|ket noi)|co the|ho tro|duoc khong|doi sang)\b/u;
 const isHelpQuestion = (text: string) => englishHelpIntent.test(text) || vietnameseHelpIntent.test(text);
+export const asksHowToUseDayMate = (text: string) => isHelpQuestion(words(text));
 const projectQuery = /^(?:who|whom|whose|when|which|how many|ai|khi nao|luc nao|bao gio|bao nhieu)\b|\b(?:called|named|titled|list all|find (?:a |the |my )?(?:task|post|message|file|event|link)|show (?:my|me the|me our) (?:tasks|events|messages)|tuan nay|this week|next week|hom nay|today|overdue|qua han|nguoi phu trach|noi dung (?:tep|tin nhan|bai viet)|(?:tim|liet ke) (?:viec|task|tep|file|bai viet|tin nhan|su kien)|(?:viec|task|tep|file|su kien) (?:ten|mang ten)|(?:event|meeting|task) (?:start|due)|ai (?:phu trach|duoc giao|da gui)|ai lam)\b/u;
 const followUp = /^(?:con|va|and|what about|how about)\b/u;
 const overviewIntent = /\b(?:daymate|ung dung|app)\b/u;

@@ -242,6 +242,30 @@ export const dayMateGuides: readonly DayMateGuide[] = [
     ] },
   },
   {
+    id: "project-activity",
+    terms: ["project activity", "activity log", "activity feed", "nhật ký hoạt động", "lịch sử hoạt động", "xem ai đổi lịch"],
+    vi: { title: "Xem nhật ký hoạt động", steps: [
+      "Trong dự án có công việc, mở menu dự án → Nhật ký hoạt động. Các thay đổi được nhóm theo ngày và ghi tên người thực hiện.",
+      "Chạm Tất cả hoạt động để lọc theo tạo hoặc xóa việc, trạng thái, phân công, chỉnh lịch hoặc chốt kế hoạch gốc.",
+    ] },
+    en: { title: "View project activity", steps: [
+      "In a project with tasks, open the project menu → Project activity. Changes are grouped by day and show who made them.",
+      "Tap All activity to filter by task creation, deletion, status, assignment, schedule changes or baseline capture.",
+    ] },
+  },
+  {
+    id: "task-work-log",
+    terms: ["log time", "work log", "time entries", "actual time", "ghi giờ làm", "thời gian thực tế", "nhật ký giờ làm"],
+    vi: { title: "Ghi giờ làm cho công việc", steps: [
+      "Trong Công việc, mở chi tiết một việc → Thời gian thực tế → Ghi giờ làm. Người được giao hoặc quản lý nhập số phút và ghi chú rồi chọn Lưu giờ làm.",
+      "Tổng thời gian được đối chiếu với ước tính của việc. Bạn có thể xóa mục mình đã ghi khi dự án còn hoạt động.",
+    ] },
+    en: { title: "Log time on a task", steps: [
+      "In Tasks, expand a task → Actual time → Log time. The assignee or manager can enter minutes and an optional note, then select Save time.",
+      "Compare total time logged with the task estimate. You can remove your own entries while the project is active.",
+    ] },
+  },
+  {
     id: "schedule-baseline",
     terms: ["schedule baseline", "baseline", "project timeline", "kế hoạch gốc", "chốt kế hoạch", "mốc gốc", "dòng thời gian dự án", "đường cơ sở"],
     vi: { title: "Chốt và so sánh kế hoạch gốc", steps: [
@@ -254,15 +278,40 @@ export const dayMateGuides: readonly DayMateGuide[] = [
     ] },
   },
   {
+    id: "task-priority-checklist",
+    terms: ["task checklist", "add a checklist", "add checklist item", "task priority", "important tasks", "mức ưu tiên", "việc quan trọng", "thêm mục checklist"],
+    vi: { title: "Đặt ưu tiên và theo dõi checklist", steps: [
+      "Khi tạo hoặc sửa công việc, chọn Mức ưu tiên và dùng Thêm mục checklist để ghi các bước cần làm.",
+      "Mở chi tiết công việc để đánh dấu các mục. Người được giao có thể đánh dấu khi việc chưa chờ duyệt hoặc hoàn thành. Trong Việc của tôi, bộ lọc Quan trọng hiển thị việc chưa xong ở mức Cao hoặc Khẩn cấp.",
+    ] },
+    en: { title: "Set priority and track a checklist", steps: [
+      "When creating or editing a task, choose Priority and use Add checklist item to list the steps.",
+      "Expand the task to check items. Assignees can check items before review or completion. The Important filter in My tasks shows open high or urgent tasks.",
+    ] },
+  },
+  {
+    id: "global-search",
+    terms: ["global search", "search daymate", "tìm trong daymate", "tìm toàn ứng dụng", "tìm kiếm toàn cục"],
+    destination: { area: "app", view: "calendar" },
+    vi: { title: "Tìm dự án, công việc và sự kiện", steps: [
+      "Bấm biểu tượng kính lúp ở đầu màn Lịch hoặc màn chính, rồi nhập ít nhất hai ký tự của tên cần tìm.",
+      "Chọn một dự án, công việc hoặc sự kiện DayMate trong kết quả để mở chi tiết. Kết quả chỉ gồm dữ liệu bạn được quyền xem.",
+    ] },
+    en: { title: "Find projects, tasks and events", steps: [
+      "Tap the search icon at the top of Calendar or a main screen, then enter at least two characters from the name.",
+      "Choose a project, task, or DayMate event from the results to open it. Results are limited to records you can access.",
+    ] },
+  },
+  {
     id: "project-workload",
     terms: ["workload", "weekly capacity", "estimated hours", "tải việc", "tải công việc", "giờ mỗi tuần", "thời lượng ước tính"],
     vi: { title: "Xem tải việc và đặt giới hạn theo tuần", steps: [
       "Mở dự án có công việc → Kế hoạch → Tải việc. Chọn tuần cần xem. Người có quyền quản lý tải việc có thể đặt giới hạn giờ cho thành viên.",
-      "Nhập thời lượng ước tính khi tạo hoặc sửa công việc. Form giao việc hiển thị tải dự kiến trong tuần kết thúc. Bạn vẫn có thể giao việc nếu thấy cảnh báo vượt giới hạn.",
+      "Nhập thời lượng ước tính khi tạo hoặc sửa công việc. Biểu mẫu kiểm tra mọi tuần công việc đi qua trong dự án và hiển thị tuần có tải cao nhất. Bạn vẫn có thể giao việc nếu có tuần vượt giới hạn.",
     ] },
     en: { title: "Check workload and set weekly capacity", steps: [
       "Open a project with tasks → Plan → Workload and select a week. Users with workload management permission can set weekly capacity for members.",
-      "Enter estimated hours when creating or editing a task. The assignment form shows the projected workload for the week the task ends. You can still assign a task after a capacity warning.",
+      "Enter estimated hours when creating or editing a task. The assignment form checks every affected week in the project and highlights the busiest one. You can still assign a task after a capacity warning.",
     ] },
   },
   {

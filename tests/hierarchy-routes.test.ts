@@ -10,6 +10,7 @@ import { z } from "zod";
 import { Project, ProjectInvitation, ProjectMember, Task, User } from "../src/api/models.ts";
 import * as accessModule from "../src/api/projectAccess.ts";
 import * as notifications from "../src/api/notifications.ts";
+import * as tracking from "../src/api/projects/trackingModels.ts";
 import { installProjectRoutes } from "../src/api/projectRoutes.ts";
 
 const director = "100000000000000000000001";
@@ -162,6 +163,7 @@ describe("project hierarchy mutations", () => {
     expect(ProjectMember.updateOne).not.toHaveBeenCalled();
   });
   it("lets the director appoint a root member directly as child manager", async () => {
+    const activity = vi.spyOn(tracking, "recordActivity").mockResolvedValue([]);
     const response = await patch(
       `/projects/${childId}/manager`,
       { userId: employee, version: 4 },
@@ -169,6 +171,7 @@ describe("project hierarchy mutations", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(activity).toHaveBeenCalledWith(childId, director, "lead_changed", session, { assignee: employee });
     const membershipCalls = vi.mocked(ProjectMember.updateOne).mock.calls;
     expect(String(membershipCalls[0][0].user)).toBe(manager);
     expect(membershipCalls[0][1]).toEqual({ $set: { role: "EMPLOYEE" } });

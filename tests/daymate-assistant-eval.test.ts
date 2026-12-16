@@ -4,6 +4,9 @@ import { config as loadEnvironment } from "dotenv";
 import type { ProjectAnswer } from "../src/shared/projectAnswers.ts";
 import { daymateEval } from "./daymate-eval-cases.ts";
 import { installProjectAnswerRoutes } from "../src/api/projects/answerRoutes.ts";
+vi.mock("../src/api/projects/assistantAccess.ts", async (original) => ({
+  ...await original<typeof import("../src/api/projects/assistantAccess.ts")>(), readAssistantLevel: async () => "confirm",
+}));
 import { normalizeQuestion } from "../src/api/projects/answerFacts.ts";
 
 const data = vi.hoisted(() => {

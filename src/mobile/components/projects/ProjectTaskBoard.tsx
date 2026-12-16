@@ -28,13 +28,14 @@ type Props = {
   currentUserId: string;
   filtered: boolean;
   onChangeStatus: (task: Task, status: Task["status"], note?: string) => void;
+  onSaveChecklist: React.ComponentProps<typeof TaskCard>["onSaveChecklist"];
   onEditTask: (task: Task) => void;
   onOpenRelatedTask: (task: Task) => void;
   onDeleteTask: (task: Task) => void;
 };
 
 export default function ProjectTaskBoard({
-  tasks, tasksById, project, members, currentUserId, filtered, onChangeStatus, onEditTask, onOpenRelatedTask, onDeleteTask,
+  tasks, tasksById, project, members, currentUserId, filtered, onChangeStatus, onSaveChecklist, onEditTask, onOpenRelatedTask, onDeleteTask,
 }: Props) {
   const uiCopy = useUiCopy();
   const { t } = useLanguage();
@@ -78,6 +79,7 @@ export default function ProjectTaskBoard({
           focused={false}
           onLayout={ignoreLayout}
           onChangeStatus={onChangeStatus}
+          onSaveChecklist={onSaveChecklist}
           onEdit={onEditTask}
           onOpenRelatedTask={onOpenRelatedTask}
           onDelete={onDeleteTask}

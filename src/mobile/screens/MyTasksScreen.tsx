@@ -13,10 +13,10 @@ import { styles } from "../styles/app.ts";
 import { colors, displayFont, radius, spacing } from "../styles/theme.ts";
 import type { Task } from "../types/api.ts";
 import { formatViDate, formatViDateTime, formatViTime } from "../utils/calendar.ts";
-import { groupMyTasks, taskFilterCounts, taskProjectSource, type MyTaskFilter, type MyTaskSection } from "../utils/myTasks.ts";
+import { groupMyTasks, isImportantTask, taskFilterCounts, taskProjectSource, type MyTaskFilter, type MyTaskSection } from "../utils/myTasks.ts";
 
 const filters: ReadonlyArray<readonly [MyTaskFilter, string]> = [
-  ["all", "Tất cả"], ["open", "Đang mở"], ["late", "Quá hạn"], ["done", "Đã xong"],
+  ["all", "Tất cả"], ["open", "Đang mở"], ["late", "Quá hạn"], ["important", "Quan trọng"], ["done", "Đã xong"],
 ];
 const sectionTitles: Record<MyTaskSection, readonly [string, string]> = {
   overdue: ["Quá hạn", "Overdue"],
@@ -90,6 +90,7 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh, session }
       if (filter === "open" && task.status === "done") return false;
       if (filter === "done" && task.status !== "done") return false;
       if (filter === "late" && effectiveTaskStatus(task, now) !== "overdue") return false;
+      if (filter === "important" && !isImportantTask(task)) return false;
       return searchable.includes(keyword);
     });
   const sections = groupMyTasks(rows, now);

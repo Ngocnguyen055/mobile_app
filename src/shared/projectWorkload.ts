@@ -38,6 +38,52 @@ export function lastWorkloadWeek(task: WorkloadWindow) {
 export type WorkloadTotal = { minutes: number; tasks: number; unestimated: number; unscheduled: number };
 export const emptyWorkload: Readonly<WorkloadTotal> = { minutes: 0, tasks: 0, unestimated: 0, unscheduled: 0 };
 
+function allocateMinutes(minutes: number, days: { first: number; last: number }, weekFirst: number) {
+  // Round cumulative allocations so the minutes across weeks sum to the estimate.
+  const daysInTask = days.last - days.first + 1;
+  const from = Math.max(weekFirst, days.first) - days.first;
+  const to = Math.min(weekFirst + 7, days.last + 1) - days.first;
+  return Math.round(minutes * to / daysInTask) - Math.round(minutes * from / daysInTask);
+}
+
+export function summarizeDraftWorkload(draft: WorkloadTask, tasks: Iterable<WorkloadTask>, capacity?: number) {
+  const days = workloadDays(draft);
+  if (!days || !draft.assignee) return null;
+  const assignee = typeof draft.assignee === "string" ? draft.assignee : draft.assignee._id;
+  const first = workloadWeekStart(days.first * dayMs - vietnamOffsetMs);
+  const last = workloadWeekStart(days.last * dayMs - vietnamOffsetMs);
+  const weekCount = (last - first) / workloadWeekMs + 1;
+  const firstDay = vietnamDay(first);
+  const minutesByWeek = new Float64Array(weekCount);
+  const unestimatedByWeek = new Uint32Array(weekCount);
+
+  for (const task of tasks) {
+    const member = typeof task.assignee === "string" ? task.assignee : task.assignee?._id;
+    if (member !== assignee || task.status === "done") continue;
+    const range = workloadDays(task);
+    if (!range) continue;
+    const lower = Math.max(0, Math.floor((range.first - firstDay) / 7));
+    const upper = Math.min(weekCount - 1, Math.floor((range.last - firstDay) / 7));
+    for (let index = lower; index <= upper; index += 1) {
+      if (task.estimatedMinutes == null) unestimatedByWeek[index] += 1;
+      else minutesByWeek[index] += allocateMinutes(task.estimatedMinutes, range, firstDay + index * 7);
+    }
+  }
+
+  let overloadedWeeks = 0;
+  let peak = { week: first, minutes: -1, unestimated: 0 };
+  for (let index = 0; index < weekCount; index += 1) {
+    const minutes = minutesByWeek[index] + allocateMinutes(draft.estimatedMinutes ?? 0, days, firstDay + index * 7);
+    if (capacity !== undefined && minutes > capacity) overloadedWeeks += 1;
+    if (minutes > peak.minutes) peak = {
+      week: first + index * workloadWeekMs,
+      minutes,
+      unestimated: unestimatedByWeek[index] + Number(draft.estimatedMinutes == null),
+    };
+  }
+  return { weekCount, overloadedWeeks, peak };
+}
+
 export function summarizeWorkload(tasks: Iterable<WorkloadTask>, weekStart: number) {
   const totals = new Map<string, WorkloadTotal>();
   const weekFirst = vietnamDay(weekStart);
@@ -58,11 +104,7 @@ export function summarizeWorkload(tasks: Iterable<WorkloadTask>, weekStart: numb
       total.unestimated += 1;
       continue;
     }
-    // Round cumulative allocations so the minutes across weeks sum to the estimate.
-    const daysInTask = days.last - days.first + 1;
-    const from = Math.max(weekFirst, days.first) - days.first;
-    const to = Math.min(weekFirst + 7, days.last + 1) - days.first;
-    total.minutes += Math.round(task.estimatedMinutes * to / daysInTask) - Math.round(task.estimatedMinutes * from / daysInTask);
+    total.minutes += allocateMinutes(task.estimatedMinutes, days, weekFirst);
   }
   return totals;
 }

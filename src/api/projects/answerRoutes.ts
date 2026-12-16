@@ -7,15 +7,19 @@ import { asksForWritingHelp, assistantNamePattern, prepareAssistantTurn } from "
 import { answerDate, answerFromFacts, asksAboutViewerAccess, getProjectFacts, normalizeQuestion, projectFactTopics } from "./answerFacts.ts";
 import { alternateSearchTerms, answerWithModel, draftAssistantMessage } from "./answerModel.ts";
 import { answerWithCloud } from "./answerCloud.ts";
-import { answerDayMateHelp } from "./dayMateHelp.ts";
+import { answerDayMateHelp, asksHowToUseDayMate } from "./dayMateHelp.ts";
 import { loadProjectAnswerRecords } from "./answerRecords.ts";
 import { rankProjectSources, searchTerms } from "./answerSearch.ts";
-import { planNamedWork, planWorkQuestion, readWorkReport, workProjectScopes } from "./answerWork.ts";
+import { planNamedWork, planWorkQuestion, readWorkReport, taskLabels, workProjectScopes } from "./answerWork.ts";
 import { answerAgenda, planAgendaQuestion } from "./answerAgenda.ts";
 import { allProjectsPattern, approvalHistoryQuestion, approvalPermission, combineProjectAnswers, followUpPattern,
   projectContextPattern, projectNameCandidates, questionParts, quotedProjectName } from "./answerIntent.ts";
 import { answerSharedLinks, asksForSharedLink } from "./answerLinks.ts";
 import { answerWithGrounding } from "./groundedAssistant.ts";
+import { insightTopic, projectInsight } from "./assistantInsights.ts";
+import { calendarProposal } from "./assistantCalendar.ts";
+import { directAssistantAction, recentApprovals } from "./assistantActions.ts";
+import { accessHint, projectCount, readAssistantLevel } from "./assistantAccess.ts";
 
 const answerInput = z.object({
   question: z.string().trim().min(projectAnswerMinLength).max(500),
@@ -43,22 +47,54 @@ export function installProjectAnswerRoutes(app: Express, googleEnabled = false) 
     const input = answerInput.parse(req.body);
     const userId = req.userId!;
     const projectId = typeof req.params.projectId === "string" ? req.params.projectId : null;
-    const initialAccess = projectId ? await projectAccess(projectId, userId) : null;
-    const turn = prepareAssistantTurn(input.question, input.language, input.history, input.preferredName);
+    const level = await readAssistantLevel(userId);
+    const allowDrafts = level === "confirm";
+    const turn = prepareAssistantTurn(input.question, input.language, input.history, level, input.preferredName);
     const { question, language, history } = turn;
     const t = (vi: string, en: string) => language === "en" ? en : vi;
-    const send = (result: ProjectAnswer) => res.json({
-      ...result,
-      answer: turn.greeting && result.answer ? `${turn.greeting}\n\n${result.answer}` : result.answer,
-      preferredName: turn.preferredName,
-    } satisfies ProjectAnswer);
+    const send = (response: ProjectAnswer) => {
+      const result = !allowDrafts && (response.taskDraft || response.eventDraft) ? accessHint("read", language) : response;
+      return res.json({
+        ...result,
+        answer: turn.greeting && result.answer ? `${turn.greeting}\n\n${result.answer}` : result.answer,
+        preferredName: turn.preferredName,
+      } satisfies ProjectAnswer);
+    };
+    if (level === "guide") {
+      send(turn.casualAnswer ? { answer: turn.casualAnswer, generation: "conversation", sources: [] }
+        : answerDayMateHelp(question, history.at(-1) ?? "", language) ?? accessHint("guide", language));
+      return;
+    }
+    const initialAccess = projectId ? await projectAccess(projectId, userId) : null;
     if (turn.casualAnswer) {
       send({ answer: turn.casualAnswer, generation: "conversation", sources: [] });
       return;
     }
+    const single = questionParts(question).length === 1;
+    const action = (single && asksHowToUseDayMate(question) && /^(?:tao|them|duyet|xoa|create|delete|approve)\b/.test(normalizeQuestion(question))
+      ? answerDayMateHelp(question, history.at(-1) ?? "", language) : null)
+      ?? (single ? await projectCount(question, userId, language) : null)
+      ?? await calendarProposal(question, input.context.at(-1)?.question, language, userId, initialAccess, googleEnabled, new Date(), allowDrafts)
+      ?? await directAssistantAction(question, language, userId, initialAccess, googleEnabled, allowDrafts);
+    if (action) {
+      send(action);
+      return;
+    }
+    // An explicit personal agenda takes precedence over the selected project.
+    const plain = normalizeQuestion(question);
+    const previous = input.context.at(-1)?.question ?? history.at(-1) ?? "";
+    const personalAgenda = /\b(?:lich (?:cua (?:toi|minh)|ca nhan)|my (?:calendar|agenda|schedule))\b/;
+    if (questionParts(question).length === 1 && !asksForWritingHelp(question) &&
+        (personalAgenda.test(plain) || followUpPattern.test(plain) && personalAgenda.test(normalizeQuestion(previous)))) {
+      const period = planAgendaQuestion(question, previous);
+      if (period && !/\b(?:trung|ranh|con trong|free|conflict|overlap|available|busy|google)\b/.test(plain)) {
+        send(await answerAgenda(userId, period, language, googleEnabled));
+        return;
+      }
+    }
     const ground = input.flow === groundedAssistantFlow && process.env.DAYMATE_AI_PROVIDER !== "openai";
     if (ground && !asksForWritingHelp(question)) {
-      const grounded = await answerWithGrounding({ access: initialAccess, userId, question, history, context: input.context, language, googleEnabled });
+      const grounded = await answerWithGrounding({ access: initialAccess, userId, question, history, context: input.context, language, googleEnabled, allowDrafts });
       if (grounded) {
         res.setHeader("X-DayMate-Assistant", groundedAssistantFlow);
         if (grounded.model) res.setHeader("X-DayMate-Model", grounded.model);
@@ -124,10 +160,8 @@ export function installProjectAnswerRoutes(app: Express, googleEnabled = false) 
       }
 
       if (approvalHistoryQuestion.test(scopeQuestion) && !approvalPermission.test(scopeQuestion)) {
-        reply({ generation: "summary", sources: [], answer: t(
-          "DayMate lưu trạng thái, thời điểm hoàn thành và ghi chú trên công việc. Bản ghi công việc chưa lưu người đã duyệt, nên mình không thể xác nhận ai đã duyệt việc đó.",
-          "DayMate stores the task status, completion time and notes. The task record does not store the approver, so I can't confirm who approved it.",
-        ) });
+        reply(access ? await recentApprovals(access, language) : { generation: "conversation", sources: [],
+          answer: t("Chọn dự án để tra nhật ký duyệt.", "Select a project to check approval history.") });
         return;
       }
       if (approvalPermission.test(scopeQuestion)) {
@@ -141,6 +175,12 @@ export function installProjectAnswerRoutes(app: Express, googleEnabled = false) 
         reply({ generation: "summary", answer: lines.join("\n\n"), sources: access
           ? [{ id: idOf(access.project._id), kind: "project", projectTab: "members", title: access.project.name, excerpt: String(lines.at(-1)) }]
           : [] });
+        return;
+      }
+      const topic = insightTopic(question);
+      if (topic && !asksForWritingHelp(question)) {
+        reply(access ? await projectInsight(access, topic, language, new Date(), /\b(tuan sau|tuan toi|next week)\b/.test(scopeQuestion)) :
+          { generation: "conversation", sources: [], answer: t("Chọn dự án bạn muốn phân tích ở đầu cuộc trò chuyện.", "Select the project to analyse at the top of this chat.") });
         return;
       }
       const guideAnswer = answerDayMateHelp(question, previousQuestion, language);
@@ -195,7 +235,7 @@ export function installProjectAnswerRoutes(app: Express, googleEnabled = false) 
         }
       }
       if (!access) {
-        const cloud = ground || needsScope && work ? null : await answerWithCloud(null, userId, question, history, input.context, language, googleEnabled);
+        const cloud = ground && !asksForWritingHelp(question) || needsScope && work ? null : await answerWithCloud(null, userId, question, history, input.context, language, googleEnabled, allowDrafts);
         if (cloud) reply(cloud);
         else if (needsScope) reply({ generation: "conversation", sources: [], answer: t(
           "Bạn đang hỏi về dự án nào? Chọn một dự án ở bộ chọn phạm vi hoặc gửi tên dự án đầy đủ.",
@@ -219,7 +259,7 @@ export function installProjectAnswerRoutes(app: Express, googleEnabled = false) 
         reply(answerFromFacts(await getProjectFacts(access, userId, language, topics)));
         return;
       }
-      const cloudAnswer = ground && !asksForWritingHelp(question) ? null : await answerWithCloud(access, userId, question, history, input.context, language);
+      const cloudAnswer = ground && !asksForWritingHelp(question) ? null : await answerWithCloud(access, userId, question, history, input.context, language, googleEnabled, allowDrafts);
       if (cloudAnswer) {
         reply(cloudAnswer);
         return;
@@ -258,7 +298,7 @@ export function installProjectAnswerRoutes(app: Express, googleEnabled = false) 
         ...thisWeekRange,
         ...((upcoming || projectDeadline && !thisWeek) && { $gte: new Date(now) }),
       };
-      const { tasks, events, posts, records, files, messages, channelIds, taskStates } = await loadProjectAnswerRecords(access, userId, language, {
+      const { tasks, events, posts, records, files, messages, channelIds } = await loadProjectAnswerRecords(access, userId, language, {
         keyword, searchConversations: !tasksOnly && !calendarOnly, sortTasksByDue: overdue, sortEventsByStart: calendarOnly,
         taskProjects: calendarOnly ? undefined : await workProjectScopes(access, userId),
         taskFilter: calendarOnly ? null : { ...(overdue && { status: { $ne: "done" } }), ...(tasksOnly && { dueAt }) },
@@ -285,7 +325,7 @@ export function installProjectAnswerRoutes(app: Express, googleEnabled = false) 
           asksAssignee && (namedTask.assignee && "name" in namedTask.assignee
             ? t(`Người thực hiện: ${namedTask.assignee.name}.`, `Assignee: ${namedTask.assignee.name}.`)
             : t("Công việc này chưa được phân công.", "This task is unassigned.")),
-          asksStatus && t(`Trạng thái: ${taskStates[namedTask.status]}.`, `Status: ${taskStates[namedTask.status]}.`),
+          asksStatus && `${t("Trạng thái", "Status")}: ${taskLabels[namedTask.status][language]}.`,
         ].filter(Boolean);
         const source = records.find((record) => record.kind === "task" && record.id === idOf(namedTask._id));
         if (facts.length && source) {

@@ -15,7 +15,7 @@ import SegmentedControl from "../ui/SegmentedControl.tsx";
 import { styles } from "../../styles/calendar.ts";
 import {
   formatViDate,
-  parseViDateTime
+  parsedDateOrUndefined
 } from "../../utils/calendar.ts";
 import NativeDateTimeField from "../ui/NativeDateTimeField.tsx";
 import ReminderSelect from "../ui/ReminderSelect.tsx";
@@ -31,13 +31,6 @@ export function CalendarEventEditor({ editorRef, ...options }: Parameters<typeof
   const editor = useCalendarEventEditor(options);
   useImperativeHandle(editorRef, () => ({ beginNew: editor.beginNew, beginEdit: editor.beginEdit }), [editor.beginNew, editor.beginEdit]);
   return <EventEditorModal editor={editor} selectedDay={options.selectedDay} />;
-}
-function parsedDateOrUndefined(value: string) {
-  try {
-    return parseViDateTime(value);
-  } catch {
-    return undefined;
-  }
 }
 
 const itemKinds = [["event", "Sự kiện"], ["project_deadline", "Mốc deadline"]] as const;

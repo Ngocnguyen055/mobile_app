@@ -2,7 +2,7 @@ import { ChatGroupRecord, ChatMessageRecord, Comment, Discussion, Document, Even
 import { idOf, projectMemberIds, type ProjectAccess } from "../projectAccess.ts";
 import type { ProjectAnswerSource } from "../../shared/projectAnswers.ts";
 import { answerDate, normalizeQuestion, type AnswerLanguage } from "./answerFacts.ts";
-import { taskScopeFilter } from "./answerWork.ts";
+import { taskLabels, taskScopeFilter } from "./answerWork.ts";
 import type { Types } from "mongoose";
 
 type Options = {
@@ -100,10 +100,6 @@ export async function loadProjectAnswerRecords(access: ProjectAccess, userId: st
     commentsByPost.set(post, bodies);
   }
   const channelMessages = new Map(messages.map((message) => [`${message.sender}:${message.messageId}`, message]));
-  const taskStates = {
-    todo: t("Cần làm", "To do"), doing: t("Đang làm", "In progress"), review: t("Chờ duyệt", "In review"),
-    changes: t("Cần sửa", "Changes requested"), done: t("Hoàn thành", "Done"),
-  };
   const records: ProjectAnswerSource[] = [
     ...tasks.map((task): ProjectAnswerSource => ({
       id: idOf(task._id), kind: "task", title: task.title, projectId: idOf(task.project) || idOf(project._id),
@@ -112,7 +108,7 @@ export async function loadProjectAnswerRecords(access: ProjectAccess, userId: st
         task.assignee && "name" in task.assignee
           ? t(`Người thực hiện: ${task.assignee.name}`, `Assignee: ${task.assignee.name}`)
           : t("Chưa phân công", "Unassigned"),
-        taskStates[task.status],
+        taskLabels[task.status]?.[language],
         task.startsAt && t(`Bắt đầu: ${answerDate(task.startsAt, language, true)}`, `Starts: ${answerDate(task.startsAt, language, true)}`),
         task.dueAt && t(`Hạn chót: ${answerDate(task.dueAt, language, true)}`, `Due: ${answerDate(task.dueAt, language, true)}`),
         task.completedAt && t(`Hoàn thành: ${answerDate(task.completedAt, language, true)}`, `Completed: ${answerDate(task.completedAt, language, true)}`),
@@ -144,5 +140,5 @@ export async function loadProjectAnswerRecords(access: ProjectAccess, userId: st
       }];
     }),
   ];
-  return { tasks, events, posts, records, files, messages, comments, channelIds, taskStates };
+  return { tasks, events, posts, records, files, messages, comments, channelIds };
 }

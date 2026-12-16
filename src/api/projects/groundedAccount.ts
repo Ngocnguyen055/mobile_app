@@ -54,7 +54,7 @@ export async function readAssistantAccount(userId: string, field: Extract<PlanSt
     "Notification permission and reminder lead times are stored per device. Open Account → Settings → Notifications and reminders to check this device.",
   ), { area: "account", page: "reminders" });
   return result(t("Lịch sử duyệt công việc", "Task approval history"), t(
-    "Bản ghi công việc lưu trạng thái, thời điểm hoàn thành và ghi chú. Bản ghi công việc chưa lưu danh tính người đã duyệt.",
-    "The task record stores status, completion time, and notes. It does not store the approver's identity.",
+    "Chọn dự án chứa công việc rồi hỏi “Ai đã duyệt công việc?” để xem các lượt duyệt được ghi trong nhật ký.",
+    "Select the project and ask “Who approved the tasks?” to see reviews recorded in its activity log.",
   ));
 }

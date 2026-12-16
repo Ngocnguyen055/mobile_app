@@ -1,4 +1,6 @@
 import { normalizeQuestion, type AnswerLanguage } from "./answerFacts.ts";
+import type { AssistantLevel } from "../../shared/assistantAccess.ts";
+import { chatProvider } from "./assistantProvider.ts";
 
 const greeting = /^(hi(?: there)?|hey(?: there)?|hello(?: there)?|good (?:morning|afternoon|evening)|(?:xin )?ch[aà]o(?: b[aạ]n)?|alo)(?=$|[\s,.!?:;—])/iu;
 const introduction = /^(my name is|call me|i am|i['’]?m|(?:t[oô]i|m[iì]nh|em|t[ớo]) (?:t[eê]n )?l[aà])\s+/iu;
@@ -57,13 +59,17 @@ function opening(message: string) {
 }
 
 function socialIntent(message: string) {
-  const phrase = socialPhrase(message).replace(/\bu\b/gu, "you");
+  const phrase = socialPhrase(message).replace(/\bu\b/gu, "you").replace(/^what are you$/, "who are you");
+  if (/^(?:(?:ban|daymate|tro ly|app) (?:hien |hien tai )?(?:dang )?(?:su dung|dung|chay) (?:model|mo hinh)(?: ai)? (?:nao|gi)|(?:which|what) (?:ai )?model (?:are you(?: using| running)?|do you use|does daymate use))$/u.test(phrase))
+    return "model";
+  if (/^(?:(?:ban|tro ly) (?:dang )?(?:co quyen (?:gi|nao)|o muc (?:quyen )?(?:may|nao)|duoc phep lam gi|doc duoc (?:nhung )?du lieu nao)|what (?:can you (?:see|access|read)|(?:access|permissions) do you have))$/u.test(phrase))
+    return "capabilities";
   if (/^(?:what can i do(?: here| in (?:the app|this app))?|(?:minh|toi|em) co the lam (?:duoc )?gi(?: o day)?)$/u.test(phrase))
     return "appActions";
   return (Object.keys(smallTalk) as Array<keyof typeof smallTalk>).find((intent) => smallTalk[intent].test(phrase));
 }
 
-export function prepareAssistantTurn(message: string, fallback: AnswerLanguage, history: string[], preferredName?: string) {
+export function prepareAssistantTurn(message: string, fallback: AnswerLanguage, history: string[], level: AssistantLevel, preferredName?: string) {
   const current = opening(message);
   const recent = history.map(opening);
   const language = languageFromText(current.question || message, fallback);
@@ -71,15 +77,29 @@ export function prepareAssistantTurn(message: string, fallback: AnswerLanguage, 
   const name = current.name ?? preferredName ?? previousIntroduction?.name;
   const intent = socialIntent(current.question);
   const t = (vi: string, en: string) => language === "en" ? en : vi;
-  const identity = t("Mình là trợ lý DayMate. Bạn có thể hỏi cách dùng ứng dụng, xem việc được giao hoặc tìm thông tin trong các dự án bạn có quyền xem.", "I’m the DayMate assistant. Ask how to use the app, check your assignments, or find information in projects you can access.");
+  const capabilities = {
+    guide: t("Mức 1 · Mình có thể hướng dẫn bạn dùng DayMate. Mình không đọc dữ liệu công việc hay gửi câu hỏi ra ngoài.",
+      "Level 1 · I can explain how to use DayMate. I don’t read your work data or send questions to an AI service."),
+    read: t("Mức 2 · Mình có thể tra lịch, công việc và tiến độ dự án bạn được xem. Mức này chỉ cho phép tra cứu.",
+      "Level 2 · I can help you check progress, tasks and events you have access to. I can’t make changes."),
+    confirm: t("Mức 3 · Ngoài tra cứu, mình có thể chuẩn bị lịch hẹn và công việc để bạn xem lại trước khi lưu. Mình chưa thể tạo dự án, duyệt việc, sửa hay xóa dữ liệu.",
+      "Level 3 · I can help you check progress, tasks and events, and prepare drafts for you to review. I can’t create projects, approve tasks, edit or delete records."),
+  }[level];
+  const identity = t("Mình là trợ lý DayMate. ", "I’m the DayMate assistant. ") + capabilities;
+  const provider = intent === "model" ? chatProvider() : null;
   const greetingLine = name ? t(`Chào ${name}!`, `Hi, ${name}!`) : t("Chào bạn!", "Hi!");
   const responses = {
     identity,
+    model: (provider?.key
+      ? t("DayMate được cấu hình dùng ", "DayMate is configured to use ") + provider.model +
+        (provider.name === "groq" ? " (Groq)." : " (DeepSeek).")
+      : t("Máy chủ chưa cấu hình Groq hoặc DeepSeek.", "This server has no configured Groq or DeepSeek connection.")) +
+      t(" Câu trả lời này do DayMate cung cấp trực tiếp.", " DayMate answered this question directly.") + "\n\n" + capabilities,
     appActions: t(
       "Bạn có thể lên lịch ở Lịch, xem việc được giao ở Việc của tôi, hoặc quản lý công việc và trao đổi trong Dự án. Bạn muốn bắt đầu từ đâu?",
       "Start in Calendar to plan your time, My tasks to see your assignments, or Projects to manage team work. Which would you like to do?",
     ),
-    capabilities: t("Mình có thể xem cùng bạn tiến độ, lịch và công việc trong dự án, hoặc hướng dẫn cách gọi video, đồng bộ Google Calendar và dùng các tính năng DayMate. Bạn cũng có thể nhờ mình soạn tin nhắn.", "I can help you check progress, look up tasks or events, draft messages, or show you how to use DayMate features such as video calls and Google Calendar sync."),
+    capabilities,
     recall: name
       ? t(`Bạn muốn mình gọi bạn là ${name}.`, `You told me to call you ${name}.`)
       : t("Mình chưa biết bạn muốn được gọi là gì. Mình nên gọi bạn thế nào?", "I don’t have a name for you in this chat yet. What should I call you?"),

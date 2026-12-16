@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assistantFetch } from "./assistantProvider.ts";
 import type { ProjectAnswer, ProjectAnswerSource } from "../../shared/projectAnswers.ts";
 import type { AnswerLanguage } from "./answerFacts.ts";
 
@@ -10,7 +11,7 @@ async function complete(messages: Message[], maxTokens: number, timeout = 45_000
   if (!model) return { status: "disabled" } as const;
   const endpoint = local ? "http://127.0.0.1:8086/v1/chat/completions" : "http://127.0.0.1:11434/api/chat";
   try {
-    const response = await fetch(endpoint, {
+    const response = await assistantFetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       redirect: "error",

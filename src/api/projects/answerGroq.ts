@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assistantFetch, chatProvider, completionOptions } from "./assistantProvider.ts";
 import type { projectAssistantTools } from "./answerTools.ts";
 
 const toolCallSchema = z.object({
@@ -24,10 +25,13 @@ export type CloudToolTurn = { call: { name: string; arguments: string }; appendR
 export type CloudAnswerTurn = CloudToolTurn | { text: string } | null;
 export type AssistantToolDefinitions = ReturnType<typeof projectAssistantTools>["definitions"];
 
-export function groqConversation(
+export function chatConversation(
   apiKey: string, model: string, instructions: string, prompt: string,
   definitions: AssistantToolDefinitions, signal: AbortSignal,
 ) {
+  const provider = chatProvider();
+  if (!provider) throw new Error("Chat provider unavailable");
+  const deepSeek = provider.name === "deepseek";
   const messages: Record<string, unknown>[] = [
     { role: "system", content: instructions + '\nFor the final reply, output only a JSON object with keys "answer" (string), "kind" (one of project, help, conversation, clarification, task_draft, viewer_access), and "citations" (array of integers). Pass [] if there are no citations. Do not add Markdown fences.' },
     { role: "user", content: prompt },
@@ -36,15 +40,15 @@ export function groqConversation(
     ({ type, function: { name, description, parameters } }));
 
   const request = (final: boolean, temperature: number) =>
-    fetch("https://api.groq.com/openai/v1/chat/completions", {
+    assistantFetch(provider.url, {
       method: "POST", redirect: "error", signal,
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model, messages, temperature, max_completion_tokens: 1600,
-        ...(model.startsWith("openai/gpt-oss-") && { reasoning_effort: "low", include_reasoning: false }),
+        model, messages, temperature, ...completionOptions(deepSeek, 1600),
+        ...(!deepSeek && model.startsWith("openai/gpt-oss-") && { reasoning_effort: "low", include_reasoning: false }),
         ...(final
           ? { response_format: { type: "json_object" } }
-          : { tools, tool_choice: "auto", parallel_tool_calls: false }),
+          : { tools, tool_choice: "auto", ...(!deepSeek && { parallel_tool_calls: false }) }),
       }),
     });
 
@@ -61,7 +65,7 @@ export function groqConversation(
       }
     }
     if (!response.ok) {
-      console.warn(`[project-assistant] Groq returned HTTP ${response.status}${failureCode ? ` (${failureCode})` : ""}`);
+      console.warn(`[project-assistant] ${provider.name} returned HTTP ${response.status}${failureCode ? ` (${failureCode})` : ""}`);
       return null;
     }
     const parsed = completionsSchema.safeParse(await response.json());

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lastWorkloadWeek, summarizeWorkload, workloadWeekMs, workloadWeekStart } from "../src/shared/projectWorkload.ts";
+import { lastWorkloadWeek, summarizeDraftWorkload, summarizeWorkload, workloadWeekMs, workloadWeekStart } from "../src/shared/projectWorkload.ts";
 import { compareScheduleBaseline } from "../src/shared/scheduleBaseline.ts";
 import { taskInput, taskPatchInput } from "../src/api/tasks/schemas.ts";
 
@@ -25,6 +25,14 @@ describe("weekly workload", () => {
       { assignee: "member", status: "done", dueAt: monday, estimatedMinutes: 90 },
     ] as const;
     expect(summarizeWorkload(items, week).get("member")).toEqual({ minutes: 180, tasks: 2, unestimated: 1, unscheduled: 1 });
+  });
+
+  it("flags overload in an earlier affected week even when the last week has capacity", () => {
+    const draft = { assignee: member, status: "todo" as const, startsAt: sunday, dueAt: monday, estimatedMinutes: 60 };
+    const current = [{ ...draft, startsAt: undefined, dueAt: sunday, estimatedMinutes: 220 }];
+    expect(summarizeDraftWorkload(draft, current, 240)).toEqual({
+      weekCount: 2, overloadedWeeks: 1, peak: { week: week - workloadWeekMs, minutes: 250, unestimated: 0 },
+    });
   });
 
   it("keeps estimates optional, editable, and removable on the task API", () => {

@@ -55,6 +55,8 @@ type ProjectTasksTabProps = {
   onGroupBodyLayout: (groupKey: string, y: number) => void;
   onTaskLayout: (taskId: string, y: number) => void;
   onChangeStatus: (task: Task, status: Task["status"], note?: string) => void;
+  onSaveChecklist: React.ComponentProps<typeof ProjectTaskList>["onSaveChecklist"];
+  details: React.ComponentProps<typeof TaskEditor>["details"];
   onEditTask: (task: Task) => void;
   onOpenRelatedTask: (task: Task) => void;
   onDeleteTask: (task: Task) => void;
@@ -90,6 +92,8 @@ function ProjectTasksTab({
   onGroupBodyLayout,
   onTaskLayout,
   onChangeStatus,
+  onSaveChecklist,
+  details,
   onEditTask,
   onOpenRelatedTask,
   onDeleteTask,
@@ -172,11 +176,11 @@ function ProjectTasksTab({
       )}
       {view === "list" && !!shown.length && (
         <ProjectTaskList tasks={shown} tasksById={tasksById} project={project} members={members} currentUserId={currentUserId}
-          onChangeStatus={onChangeStatus} onEdit={onEditTask} onOpenRelatedTask={onOpenRelatedTask} onDelete={onDeleteTask} />
+          onChangeStatus={onChangeStatus} onSaveChecklist={onSaveChecklist} onEdit={onEditTask} onOpenRelatedTask={onOpenRelatedTask} onDelete={onDeleteTask} />
       )}
       {view === "board" && !!shown.length && (
         <ProjectTaskBoard key={workFilter} tasks={shown} tasksById={tasksById} project={project} members={members} filtered={filtered}
-          currentUserId={currentUserId} onChangeStatus={onChangeStatus} onEditTask={onEditTask} onOpenRelatedTask={onOpenRelatedTask} onDeleteTask={onDeleteTask} />
+          currentUserId={currentUserId} onChangeStatus={onChangeStatus} onSaveChecklist={onSaveChecklist} onEditTask={onEditTask} onOpenRelatedTask={onOpenRelatedTask} onDeleteTask={onDeleteTask} />
       )}
       {view === "people" && visibleGroups.map((group) => (
         <TaskGroup
@@ -192,12 +196,14 @@ function ProjectTasksTab({
           onBodyLayout={onGroupBodyLayout}
           onTaskLayout={onTaskLayout}
           onChangeStatus={onChangeStatus}
+          onSaveChecklist={onSaveChecklist}
           onEditTask={onEditTask}
           onOpenRelatedTask={onOpenRelatedTask}
           onDeleteTask={onDeleteTask}
         />
       ))}
       <TaskEditor
+        details={details}
         project={project}
         visible={editor.visible}
         saving={editor.saving}

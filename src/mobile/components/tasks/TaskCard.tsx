@@ -3,12 +3,14 @@ import { memo, useEffect, useReducer, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { nextTaskStatuses, taskProgressBlocks } from "../../../shared/taskDependencyProgress.ts";
+import type { TaskChecklistItem } from "../../../shared/taskDetails.ts";
 import type { Project, Task, User } from "../../services/api.ts";
 import { formatViDateTime } from "../../utils/calendar.ts";
 import {
   canChangeTaskStatus,
   canManageTask,
   effectiveTaskStatus,
+  priorityLabels,
   taskStatusLabels,
 } from "../../domain/projectPolicy.ts";
 import { dependencyCondition, formatDependencyLag } from "../../domain/taskDependencies.ts";
@@ -21,6 +23,8 @@ import { Avatar } from "../ui/Header.tsx";
 import TaskStatusBadge from "./TaskStatusBadge.tsx";
 import TaskStatusGlyph from "./TaskStatusGlyph.tsx";
 import TaskCrossProjectLinks from "./TaskCrossProjectLinks.tsx";
+import TaskChecklist from "./TaskChecklist.tsx";
+import TaskWorkLog from "./TaskWorkLog.tsx";
 import { useDialog } from "../ui/DialogProvider.tsx";
 
 type TaskCardProps = {
@@ -33,6 +37,7 @@ type TaskCardProps = {
   showAssigneeAvatar?: boolean;
   onLayout: (taskId: string, y: number) => void;
   onChangeStatus: (task: Task, status: Task["status"], note?: string) => void;
+  onSaveChecklist: (task: Task, items: TaskChecklistItem[]) => Promise<void>;
   onOpenRelatedTask: (task: Task) => void;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
@@ -52,6 +57,7 @@ function TaskCard({
   showAssigneeAvatar,
   onLayout,
   onChangeStatus,
+  onSaveChecklist,
   onOpenRelatedTask,
   onEdit,
   onDelete,
@@ -110,6 +116,8 @@ function TaskCard({
     showAssigneeAvatar ? undefined : assigneeLabel,
   ].filter(Boolean).join(" · ");
   const attention = [
+    task.priority && task.priority !== "normal" ? uiCopy("Ưu tiên {0}", uiCopy(priorityLabels[task.priority])) : "",
+    task.checklist?.length ? uiCopy("Checklist {0}/{1}", task.checklist.filter(({ done }) => done).length, task.checklist.length) : "",
     status === "overdue" ? uiCopy("Quá hạn") : "",
     task.status === "review" || task.status === "changes" ? uiCopy(taskStatusLabels[task.status]) : "",
     task.dependencies?.length ? `${waiting ? uiCopy("Chờ ràng buộc") : uiCopy("Ràng buộc")} · ${task.dependencies.length}` : "",
@@ -143,12 +151,17 @@ function TaskCard({
       {!!task.description && (
         <Text style={styles.taskDescription}>{task.description}</Text>
       )}
+      {!!task.checklist?.length && <TaskChecklist items={task.checklist} onSave={manager ||
+        (!project.archived && isMine && task.status !== "review" && task.status !== "done")
+        ? (items) => onSaveChecklist(task, items) : undefined} />}
       <View style={styles.taskMetaRow}><TaskStatusBadge status={status} /></View>
       {expanded && !!task.startsAt && (
         <Text style={styles.taskTimeText}>{uiCopy("Bắt đầu") + " "}{formatViDateTime(task.startsAt)}
         </Text>
       )}
       {expanded && task.estimatedMinutes != null && <Text style={styles.taskTimeText}>{uiCopy("Ước tính") + " "}{formatHours(task.estimatedMinutes)}</Text>}
+      <TaskWorkLog key={task._id} projectId={project._id} taskId={task._id} userId={currentUserId}
+        estimate={task.estimatedMinutes} canAdd={!project.archived && (manager || isMine)} readOnly={project.archived} />
       {expanded && !!task.dependencies?.length && (
         <View style={styles.dependencySummary}>
           {task.dependencies.map(({ predecessorId, type, lagMinutes }) => {

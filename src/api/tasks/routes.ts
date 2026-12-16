@@ -1,5 +1,6 @@
 import { isProjectGroup } from "../../shared/projectHierarchy.ts";
 import { dependencyMilestones, nextTaskStatuses } from "../../shared/taskDependencyProgress.ts";
+import { sameChecklistTitles } from "../../shared/taskDetails.ts";
 import { CrossProjectLink, ScheduleRevision, Task } from "../models.ts";
 import {
   emitNotification
@@ -23,6 +24,7 @@ import { recordTaskProgress, validateTaskProgress, validateTaskSchedule } from "
 import { applyReviewedMoves, canManageTask, reviewTaskSchedule } from "./scheduleReview.ts";
 import { installCrossProjectRoutes, notifyCrossProjectCompletion } from "./crossProjectRoutes.ts";
 import { taskInput, taskPatchInput, taskScheduleInput } from "./schemas.ts";
+import { recordActivity, TaskWorkLog } from "../projects/trackingModels.ts";
 
 export function installTaskRoutes(app: Express) {
   installCrossProjectRoutes(app);
@@ -82,6 +84,7 @@ export function installTaskRoutes(app: Express) {
           [{ ...data, ...recordTaskProgress(data.status, undefined, now), project: project.id }],
           { session },
         );
+        await recordActivity(project.id, req.userId!, "task_created", session, { taskId: created.id, title: created.title });
         if (data.assignee)
           await emitNotification({
             actorId: req.userId!,
@@ -133,17 +136,20 @@ export function installTaskRoutes(app: Express) {
           throw new HttpError(409, "task missing or version conflict; reload");
         const assigneeId = idOf(current.assignee);
         const canManage = canManageTask(access, assigneeId);
+        const checklistProgressOnly = data.checklist !== undefined && Object.keys(data).length === 1 &&
+          sameChecklistTitles(current.checklist ?? [], data.checklist);
         if (data.assignee && data.assignee !== assigneeId && !canManageTask(access, data.assignee))
           throw new HttpError(403, "Bạn không thể giao việc cho chủ dự án tổng.");
         if (!canManage) {
           const statusOnly =
             data.status !== undefined && Object.keys(data).length === 1;
-          if (!statusOnly)
+          const canCheckItems = checklistProgressOnly && (current.status === "todo" || current.status === "doing" || current.status === "changes");
+          if (!statusOnly && !canCheckItems)
             throw new HttpError(403, "Chỉ cấp trên có thể sửa thông tin công việc.");
           if (assigneeId !== req.userId)
             throw new HttpError(
               403,
-              "Chỉ người được giao hoặc cấp trên có thể cập nhật trạng thái công việc.",
+              "Chỉ người được giao hoặc cấp trên có thể cập nhật tiến độ công việc.",
             );
         }
         if (workflowNote !== undefined && data.status !== "review" && data.status !== "changes")
@@ -218,6 +224,25 @@ export function installTaskRoutes(app: Express) {
         if (!updated)
           throw new HttpError(409, "task missing or version conflict; reload");
         if (review) await applyReviewedMoves(review, access, req.userId!, session);
+        if (checklistProgressOnly) return updated;
+        const activityTask = { taskId: updated.id, title: updated.title };
+        if (updated.status !== current.status) {
+          await recordActivity(project.id, req.userId!, "task_status", session, {
+            ...activityTask, fromStatus: current.status, toStatus: updated.status,
+          });
+        }
+        if (idOf(updated.assignee) !== assigneeId) {
+          await recordActivity(project.id, req.userId!, "task_assignment", session, {
+            ...activityTask, assignee: idOf(updated.assignee) || null,
+          });
+        }
+        const movedCount = review ? review.preview.moves.length : 0;
+        if (movedCount || +new Date(current.startsAt ?? 0) !== +new Date(updated.startsAt ?? 0) ||
+            +new Date(current.dueAt ?? 0) !== +new Date(updated.dueAt ?? 0)) {
+          await recordActivity(project.id, req.userId!, "task_schedule", session, {
+            ...activityTask, fromDue: current.dueAt, toDue: updated.dueAt, movedCount,
+          });
+        }
         await emitNotification({
           actorId: req.userId!,
           recipientIds: data.status === "review"
@@ -289,7 +314,9 @@ export function installTaskRoutes(app: Express) {
           throw new HttpError(409, `“${dependent.title}” đang phụ thuộc vào “${task.title}”. Hãy gỡ quan hệ trong công việc phụ thuộc trước khi xóa.`);
         if (access.project.parentProject)
           await CrossProjectLink.deleteMany({ $or: [{ sourceTask: task._id }, { targetTask: task._id }] }, { session });
+        await TaskWorkLog.deleteMany({ project: access.project._id, task: task._id }, { session });
         await Task.deleteOne(filter, { session });
+        await recordActivity(access.project.id, req.userId!, "task_deleted", session, { taskId: task.id, title: task.title });
       },
       "manageProject",
     );

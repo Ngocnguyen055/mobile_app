@@ -82,7 +82,7 @@ export function taskScopeFilter(scopes: readonly { _id: Types.ObjectId }[]) {
   return { project: scopes.length === 1 ? scopes[0]._id : { $in: scopes.map((project) => project._id) } };
 }
 
-const taskLabels: Record<TaskWorkflowStatus, { vi: string; en: string }> = {
+export const taskLabels: Record<TaskWorkflowStatus, Record<AnswerLanguage, string>> = {
   todo: { vi: "Cần làm", en: "To do" }, doing: { vi: "Đang làm", en: "In progress" },
   review: { vi: "Chờ duyệt", en: "In review" }, changes: { vi: "Cần sửa", en: "Changes requested" },
   done: { vi: "Hoàn thành", en: "Done" },
@@ -176,13 +176,15 @@ export async function readWorkReport(
     t(`${count} công việc${filters ? ` ${filters}` : ""}${count && status === "any" ? `, ${completed} đã hoàn thành` : ""}`,
       `${count} ${count === 1 ? "task" : "tasks"}${filters ? ` (${filters})` : ""}${count && status === "any" ? `, ${completed} completed` : ""}`);
   if (mine) {
-    const count = byUser.get(userId)?.count ?? 0;
+    const { count = 0, done = 0 } = byUser.get(userId) ?? {};
+    const excerpt = summary(count, done);
     const examples = list(userId);
-    if (access) sources.push({ kind: "project", id: idOf(access.project._id), title: access.project.name, projectTab: "progress", excerpt: summary(count, byUser.get(userId)?.done ?? 0) });
-    else sources.push({ kind: "task_list", id: "my-tasks", title: t("Việc của tôi", "My tasks"), excerpt: summary(count, byUser.get(userId)?.done ?? 0),
-      guideDestination: { area: "app", view: "myTasks" } });
+    sources.push(access
+      ? { kind: "project", id: idOf(access.project._id), title: access.project.name, projectTab: "progress", excerpt }
+      : { kind: "task_list", id: "my-tasks", title: t("Việc của tôi", "My tasks"), excerpt,
+          guideDestination: { area: "app", view: "myTasks" } });
     const answer = count
-      ? t(`Bạn được giao ${summary(count, byUser.get(userId)?.done ?? 0)}.`, `You have ${summary(count, byUser.get(userId)?.done ?? 0)} assigned to you.`)
+      ? t(`Bạn được giao ${excerpt}.`, `You have ${excerpt}.`)
       : t(`Bạn không có công việc nào được giao${filters ? ` ${filters}` : ""} trong phạm vi này.`,
         `You have no tasks assigned to you${filters ? ` (${filters})` : ""} in this scope.`);
     return { generation: "summary", answer: [heading, answer, ...examples, more(count, examples.length)].filter(Boolean).join("\n"), sources };

@@ -8,10 +8,14 @@ import type { Project } from "../../types/api.ts";
 import Icon from "../ui/Icon.tsx";
 import ProjectAnswers, { type ProjectAnswerTurn } from "./ProjectAnswers.tsx";
 import { DialogModal } from "../ui/DialogProvider.tsx";
+import { assistantAccessLabels, type useAssistantAccess } from "../../hooks/useAssistantAccess.ts";
 
 export type AssistantScope = { projectId: string | null } | null;
 
-export default function DayMateAssistantModal({ scope, projects, onClose, onScope, onSource, onDraft }: {
+export default function DayMateAssistantModal({ scope, projects, onClose, onScope, onSource, onDraft, onConfirmEvent, access, onSettings }: {
+  access: ReturnType<typeof useAssistantAccess>;
+  onSettings: () => void;
+  onConfirmEvent: (draft: NonNullable<ProjectAnswer["eventDraft"]>) => Promise<void>;
   scope: AssistantScope;
   projects: readonly Project[];
   onClose: () => void;
@@ -22,7 +26,8 @@ export default function DayMateAssistantModal({ scope, projects, onClose, onScop
   const { t } = useLanguage();
   const [sessions, setSessions] = useState<Record<string, ProjectAnswerTurn[]>>({});
   const [picking, setPicking] = useState(false);
-  const projectId = scope?.projectId ?? null;
+  const level = access.level ?? "guide";
+  const projectId = level === "guide" ? null : scope?.projectId ?? null;
   const key = projectId ?? "daymate";
   const app = t("Toàn bộ DayMate", "All DayMate");
   const projectNames = new Map(projects.map(({ _id, name }) => [_id, name]));
@@ -36,11 +41,28 @@ export default function DayMateAssistantModal({ scope, projects, onClose, onScop
       {/* The Android modal window already resizes when the keyboard opens. */}
       <KeyboardAvoidingView style={s.content} behavior={Platform.OS === "ios" ? "padding" : undefined}
         enabled={Platform.OS === "ios"}>
-        <ProjectAnswers key={key} projectId={projectId} turns={sessions[key] ?? []}
+        {!access.level || access.failed ? <View style={s.scope}>
+          <Pressable accessibilityRole="button" style={s.row} onPress={close}>
+            <Icon name="arrow-left" size={20} /><Text style={s.label}>{t("Đóng trợ lý", "Close assistant")}</Text>
+          </Pressable>
+          {access.failed ? <Pressable accessibilityRole="button" style={s.row} onPress={() => void access.load()}>
+            <Icon name="refresh-cw" size={18} /><Text style={s.label}>{t("Chưa kiểm tra được quyền. Thử lại", "Could not check access. Retry")}</Text>
+          </Pressable> : <Text style={s.loading}>{t("Đang tải quyền…", "Loading access…")}</Text>}
+        </View> : <ProjectAnswers key={key} level={level} projectId={projectId} turns={sessions[key] ?? []}
+          onConfirmEvent={async draft => {
+            try { await onConfirmEvent(draft); }
+            catch (error) { void access.load(); throw error; }
+          }}
           onUpdate={(update) => setSessions((current) => ({ ...current, [key]: update(current[key] ?? []) }))}
           onOpenSource={(source) => onSource(source, projectId)}
           onOpenTaskDraft={projectId ? (draft) => onDraft(draft, projectId) : undefined} onClose={close}
           scopePicker={<View style={s.scope}>
+            <Pressable style={s.row} accessibilityRole="button" onPress={onSettings}>
+              <Icon name="shield" color={colors.primaryDark} size={17} />
+              <Text style={s.label}>{t(...assistantAccessLabels[level])}</Text>
+              <Icon name="settings" size={17} />
+            </Pressable>
+            {level !== "guide" && <>
             <Pressable style={s.row} accessibilityRole="button" accessibilityState={{ expanded: picking }}
               accessibilityLabel={t(`Phạm vi hỏi đáp: ${label}`, `Assistant scope: ${label}`)}
               onPress={() => { Keyboard.dismiss(); setPicking((open) => !open); }}>
@@ -58,8 +80,9 @@ export default function DayMateAssistantModal({ scope, projects, onClose, onScop
                 {id === projectId && <Icon name="check" color={colors.primaryDark} size={16} />}
               </Pressable>)}
             </ScrollView>}
+            </>}
           </View>}
-        />
+        />}
       </KeyboardAvoidingView>
     </SafeAreaView>
   </DialogModal>;
@@ -67,6 +90,7 @@ export default function DayMateAssistantModal({ scope, projects, onClose, onScop
 
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.surface },
+  loading: { paddingVertical: 16, color: colors.textSoft },
   content: { flex: 1, width: "100%", maxWidth: 860, alignSelf: "center" },
   scope: { paddingHorizontal: 12, paddingVertical: 6, backgroundColor: colors.surface, borderBottomWidth: 1, borderColor: colors.border },
   row: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8 },

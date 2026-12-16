@@ -6,6 +6,9 @@ import type {
   User,
 } from "../services/api.ts";
 import { isProjectGroup } from "../../shared/projectHierarchy.ts";
+import type { TaskPriority } from "../../shared/taskDetails.ts";
+
+export const priorityLabels: Record<TaskPriority, string> = { low: "Thấp", normal: "Bình thường", high: "Cao", urgent: "Khẩn cấp" };
 
 export const roleLabels: Record<ProjectRole, string> = {
   OWNER: "Chủ dự án",

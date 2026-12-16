@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, KeyboardAvoidingView, Linking, Platform, RefreshControl, ScrollView, StatusBar, useWindowDimensions, View } from "react-native";
 import { isProjectGroup } from "../../shared/projectHierarchy.ts";
 import TaskDeleteModal from "../components/tasks/TaskDeleteModal.tsx";
@@ -19,21 +19,13 @@ import SegmentedControl from "../components/ui/SegmentedControl.tsx";
 import { useDirectChatScroll } from "../hooks/chat/useDirectChatScroll.ts";
 import { useAccountNavigation } from "../hooks/useAccountNavigation.ts";
 import { useDayMateAssistant } from "../hooks/useDayMateAssistant.ts";
+import { useAssistantAccess } from "../hooks/useAssistantAccess.ts";
 import { usePullToRefresh } from "../hooks/usePullToRefresh.ts";
-import type { useCalendarEvents } from "../hooks/useCalendarEvents.ts";
-import type { useChat } from "../hooks/useChat.ts";
 import { useGoogleCalendar } from "../hooks/useGoogleCalendar.ts";
-import type { useProjectWorkspace } from "../hooks/useProjectWorkspace.ts";
-import type { useProjects } from "../hooks/useProjects.ts";
-import type { useReminders } from "../hooks/useReminders.ts";
-import type { useTasks } from "../hooks/useTasks.ts";
 import { styles } from "../styles/app.ts";
 import { colors } from "../styles/theme.ts";
-import type { CalendarEvent, InboxNotification, Task, User } from "../types/api.ts";
-import { appViewLabels, type MainView, type ProjectTab } from "../types/index.ts";
 import { useLanguage, useUiCopy } from "../services/language.ts";
 import { isPlanTaskView } from "../utils/projectWork.ts";
-import type { AppPreferences } from "../services/appPreferences.ts";
 import AccountScreen, { accountPageEnglishTitles, accountPageTitles } from "./AccountScreen.tsx";
 import MessagesScreen from "./MessagesScreen.tsx";
 import MyTasksScreen, { type MyTasksSession } from "./MyTasksScreen.tsx";
@@ -41,35 +33,10 @@ import NotificationsScreen from "./NotificationsScreen.tsx";
 import ProjectDetailScreen from "./ProjectDetailScreen.tsx";
 import ProjectListScreen from "./ProjectListScreen.tsx";
 
-type Props = {
-  user: User;
-  appPreferences: AppPreferences;
-  onAppPreferenceChange: <Key extends keyof AppPreferences>(key: Key, value: AppPreferences[Key]) => Promise<void>;
-  mainView: MainView;
-  tab: ProjectTab;
-  drawerVisible: boolean;
-  error: string;
-  invitation: { id: string } | null;
-  contentScroll: React.RefObject<ScrollView | null>;
-  projectsController: ReturnType<typeof useProjects>;
-  workspaceController: ReturnType<typeof useProjectWorkspace>;
-  calendarController: ReturnType<typeof useCalendarEvents>;
-  reminderController: ReturnType<typeof useReminders>;
-  tasksController: ReturnType<typeof useTasks>;
-  chatController: ReturnType<typeof useChat>;
-  runAction: (action: () => Promise<unknown>) => void;
-  onSelectMainView: (view: MainView) => void;
-  onOpenProjectList: () => void;
-  onSelectProjectTab: (tab: ProjectTab) => void;
-  onDrawerVisibleChange: (visible: boolean) => void;
-  onClearError: () => void;
-  onError: (message: string) => void;
-  onOpenProject: (projectId: string) => Promise<unknown>;
-  onProjectChanged: () => Promise<void>;
-  onOpenCalendarEvent: (event: CalendarEvent) => Promise<void>;
-  onOpenNotification: (notification: InboxNotification) => Promise<void>;
-  onLogout: () => Promise<void>;
-};
+import type { AppRouterProps as Props } from "./appRouterTypes.ts";
+import type { Task } from "../types/api.ts";
+import { appViewLabels } from "../types/index.ts";
+import SearchOverlay from "./SearchOverlay.tsx";
 
 export default function AppRouter({
   user,
@@ -112,6 +79,7 @@ export default function AppRouter({
   const myTasksSession = useRef<MyTasksSession | null>(null);
   useEffect(() => { calendarSession.current = null; }, [appPreferences.calendarMode]);
   const [channelQuery, setChannelQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
   const [calendarAdd, setCalendarAdd] = useState<{ label: string; onPress: () => void } | null>(null);
   const registerCalendarAdd = useCallback((action: { label: string; onPress: () => void } | null) => setCalendarAdd(action), []);
@@ -131,6 +99,7 @@ export default function AppRouter({
     runAction, onOpenProject, onSelectProjectTab, onOpenCalendarEvent, onOpenProjectList, openGuideScreen,
     workspace: workspaceController, tasks: tasksController, chat: chatController });
   const inboxToolbar = { hasUnreadNotifications, onOpenNotifications: openNotifications };
+  const assistantAccess = useAssistantAccess(user._id, !!assistant.scope || (mainView === "account" && accountPage === "settings"));
   const googleCalendar = useGoogleCalendar({
     userId: user._id,
     visible: mainView === "account" && accountPage === "integrations",
@@ -324,6 +293,7 @@ export default function AppRouter({
             userName={user.name}
             onOpenAccount={mainView === "account" || mainView === "notifications" ? undefined : () => openAccountPage("home")}
             onOpenAssistant={mainView === "notifications" ? undefined : () => assistant.onScope(null)}
+            onOpenSearch={mainView === "account" || mainView === "notifications" ? undefined : () => setSearchOpen(true)}
             onOpenNotifications={mainView === "notifications" || mainView === "account" ? undefined : openNotifications}
             onOpenSettings={mainView === "notifications" ? openInboxSettings : undefined}
             onBack={mainView === "notifications" ? closeNotifications
@@ -407,6 +377,7 @@ export default function AppRouter({
               initialMode={appPreferences.calendarMode}
               session={calendarSession}
               renderHeader={(title, onPressTitle) => <Header title={title} onPressTitle={onPressTitle} embedded
+                onOpenSearch={() => setSearchOpen(true)}
                 hasUnreadNotifications={hasUnreadNotifications} onOpenNotifications={openNotifications}
                 userName={user.name} onOpenAccount={() => openAccountPage("home")} />}
               onOpenAssistant={() => assistant.onScope(null)}
@@ -480,6 +451,7 @@ export default function AppRouter({
             />
           )}
           {mainView === "account" && <AccountScreen
+            assistantAccess={assistantAccess}
               user={user}
               page={accountPage}
               preferences={appPreferences}
@@ -525,5 +497,12 @@ export default function AppRouter({
         )}
       </WorkspaceFrame>
     </KeyboardAvoidingView>
-  )}<DayMateAssistantModal {...assistant} projects={projectsController.projects} /></>;
+  )}<DayMateAssistantModal key={`assistant-${user._id}-${assistantAccess.level ?? "loading"}`} {...assistant} projects={projectsController.projects}
+    access={assistantAccess} onSettings={() => { assistant.onClose(); openAccountPage("settings"); }}
+    onConfirmEvent={(draft) => calendarController.saveCalendarEvent(null, draft)} />
+    <SearchOverlay key={`search-${user._id}`} user={user} mainView={mainView} workspaceController={workspaceController}
+      projectsController={projectsController} tasksController={tasksController} runAction={runAction}
+      searchOpen={searchOpen} onClose={() => setSearchOpen(false)} onOpenProject={onOpenProject}
+      onSelectProjectTab={onSelectProjectTab} onOpenCalendarEvent={onOpenCalendarEvent} />
+  </>;
 }

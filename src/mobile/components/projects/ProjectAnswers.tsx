@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { projectAnswerHistoryLimit, projectAnswerMinLength, type ProjectAnswer, type ProjectAnswerSource } from "../../../shared/projectAnswers.ts";
 import { translateSystemCopy, useLanguage } from "../../services/language.ts";
 import { askDayMate } from "../../services/api/projects.ts";
+import EventProposal from "./EventProposal.tsx";
 import { styles } from "../../styles/app.ts";
 import { styles as s } from "../../styles/projectManagement.ts";
 import { colors } from "../../styles/theme.ts";
@@ -10,8 +11,9 @@ import Button from "../ui/Button.tsx";
 import Icon from "../ui/Icon.tsx";
 import IconButton from "../ui/IconButton.tsx";
 import { useDialog } from "../ui/DialogProvider.tsx";
+import type { AssistantLevel } from "../../../shared/assistantAccess.ts";
 
-export type ProjectAnswerTurn = { id: number; question: string; result?: ProjectAnswer; error?: string };
+export type ProjectAnswerTurn = { id: number; question: string; result?: ProjectAnswer; error?: string; eventStatus?: "saved" | "cancelled"; useAlternative?: boolean };
 export type UpdateProjectAnswers = (update: (turns: ProjectAnswerTurn[]) => ProjectAnswerTurn[]) => void;
 
 const sourceLabels = {
@@ -27,18 +29,34 @@ const sourceLabels = {
   account: ["Dữ liệu tài khoản", "Account data"],
 } as const;
 
+const guideSuggestions = [
+  ["Cách tạo lịch?", "How do I create an event?"],
+  ["Cách gọi video trong nhóm?", "How do I make a group video call?"],
+  ["Cách tạo dự án?", "How do I create a project?"],
+] as const;
 const projectSuggestions = [
-  ["Ai phụ trách dự án này?", "Who is the leader of this project?"],
-  ["Làm sao để gọi video trong dự án?", "How do I join a project video call?"],
-  ["Đồng bộ Google Calendar như thế nào?", "How do I sync Google Calendar?"],
-  ["Tuần này có việc nào quá hạn?", "Which tasks are overdue this week?"],
+  ["Việc nào có rủi ro trễ bàn giao?", "Which tasks are at risk?"],
+  ["Ai quá tải tuần này?", "Who is overloaded this week?"],
+  ["Giờ thực tế so với ước tính?", "Actual hours vs estimates?"],
+  ["Gần đây có gì thay đổi?", "What changed recently?"],
 ] as const;
 const appSuggestions = [
+  ["Tôi tham gia bao nhiêu dự án?", "How many projects have I joined?"],
   ["Tôi đang được giao những việc gì?", "What tasks am I assigned?"],
   ["Tôi có thể xem những dự án nào?", "Which projects can I access?"],
   ["Lịch của tôi hôm nay có gì?", "What's on my calendar today?"],
-  ["Làm sao để gọi video trong DayMate?", "How do I make a video call in DayMate?"],
+  ["Google Calendar đã kết nối chưa?", "Is Google Calendar connected?"],
 ] as const;
+
+function suggestionsFor(level: AssistantLevel, projectId: string | null) {
+  if (level === "guide") return guideSuggestions;
+  const questions = projectId ? projectSuggestions : appSuggestions;
+  if (level === "read") return questions;
+  const example = projectId
+    ? ["Tạo lịch họp nhóm lúc 14:00 ngày mai", "Create event Team review tomorrow at 14:00"]
+    : ["Tạo lịch học lúc 9:00 ngày mai", "Create event Study tomorrow at 09:00"];
+  return [...questions, example];
+}
 
 function AssistantComposer({ busy, onSubmit }: { busy: boolean; onSubmit: (question: string) => void }) {
   const { t } = useLanguage();
@@ -60,7 +78,9 @@ function AssistantComposer({ busy, onSubmit }: { busy: boolean; onSubmit: (quest
   );
 }
 
-export default function ProjectAnswers({ projectId, turns, onUpdate, onOpenSource, onOpenTaskDraft, onClose, scopePicker }: {
+export default function ProjectAnswers({ projectId, turns, onUpdate, onOpenSource, onOpenTaskDraft, onConfirmEvent, onClose, scopePicker, level }: {
+  level: AssistantLevel;
+  onConfirmEvent: (draft: NonNullable<ProjectAnswer["eventDraft"]>) => Promise<void>;
   projectId: string | null;
   turns: ProjectAnswerTurn[];
   onUpdate: UpdateProjectAnswers;
@@ -78,6 +98,7 @@ export default function ProjectAnswers({ projectId, turns, onUpdate, onOpenSourc
   const lastTurn = turns.at(-1);
   const turnToReveal = useRef(lastTurn?.id);
   const busy = !!lastTurn && !lastTurn.result && !lastTurn.error;
+  const suggestions = suggestionsFor(level, projectId);
 
   const submit = async (value: string) => {
     const text = value.trim();
@@ -128,19 +149,23 @@ export default function ProjectAnswers({ projectId, turns, onUpdate, onOpenSourc
       <ScrollView ref={conversation} style={chat.thread} contentContainerStyle={chat.messages} keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => { turnToReveal.current = undefined; }}>
         {!turns.length && <View style={chat.suggestions}>
-          <View style={chat.answer}>
-            <Text style={chat.reply}>{t("Bạn có thể hỏi mình cách dùng DayMate, tra cứu thông tin trong dự án hoặc nhờ soạn tin nhắn.", "Ask me how to use DayMate, find information in this project, or draft a message.")}</Text>
+          <View style={chat.intro}>
+            <Text style={chat.welcome}>{projectId ? t("Cùng xem tình hình dự án", "Review this project") : t("Hôm nay bạn cần gì?", "How can I help today?")}</Text>
+            <Text style={chat.reply}>{level === "guide" ? t("Hỏi cách sử dụng DayMate. Để tra cứu dữ liệu, chạm vào quyền trợ lý ở trên.", "Ask how to use DayMate. Tap the access setting above to enable data lookup.")
+              : projectId && level === "read" ? t("Xem tiến độ, tải việc và hoạt động của dự án.", "Check project progress, workload and activity.") : projectId
+              ? t("Kiểm tra việc găng, tải của nhóm hoặc chuẩn bị lịch họp. Bạn quyết định khi nào lưu.", "Check critical tasks, team capacity or prepare a meeting. You decide when to save.")
+              : t("Xem lịch, tìm việc hoặc chọn dự án để phân tích tiến độ và tải việc.", "Check your calendar, find tasks or select a project to analyse progress and workload.")}</Text>
           </View>
-          {(projectId ? projectSuggestions : appSuggestions).map(([vi, en]) => (
+          {suggestions.map(([vi, en]) => (
             <Pressable key={en} accessibilityRole="button" onPress={() => void submit(t(vi, en))} style={chat.suggestion}>
-              <Text style={s.strong}>{t(vi, en)}</Text>
+              <Text style={[s.strong, { flex: 1 }]}>{t(vi, en)}</Text>
               <Icon name="arrow-right" size={16} color={colors.primaryDark} />
             </Pressable>
           ))}
         </View>}
         {turns.map((turn) => {
           const { result, error } = turn;
-          const open = sourceVisibility[turn.id] ?? false;
+          const open = sourceVisibility[turn.id] ?? (result?.sources.length === 1 && !!result.sources[0].guideDestination);
           return (
             <View key={turn.id} style={chat.turn} onLayout={turn.id === lastTurn?.id ? ({ nativeEvent: { layout } }) => {
               if (turnToReveal.current !== turn.id) return;
@@ -164,12 +189,18 @@ export default function ProjectAnswers({ projectId, turns, onUpdate, onOpenSourc
                     <Text accessibilityLiveRegion="polite" style={s.muted}>{result.generation === "no_sources"
                       ? t("Chưa tìm thấy dữ liệu phù hợp trong dự án. Thử dùng tên công việc, kênh hoặc tệp liên quan.", "No matching project data. Try naming the task, channel, or file.")
                       : result.generation === "offline"
-                        ? t("Mô hình AI cục bộ đang ngoài tuyến. Bạn vẫn có thể mở các nguồn bên dưới.", "The local AI model is offline. You can still open the sources below.")
+                        ? t("Dịch vụ AI chưa phản hồi. Bạn vẫn có thể mở các nguồn bên dưới.", "The AI service did not respond. You can still open the sources below.")
                         : result.generation === "disabled"
                           ? t("Máy chủ chưa bật mô hình AI. Đây là các nguồn tìm được.", "An AI model is not enabled. Here are the matching sources.")
                           : t("Nguồn tìm được chưa đủ để xác nhận câu trả lời.", "The matching sources did not support a definite answer.")}</Text>
                   )}
-                  {result.taskDraft && onOpenTaskDraft && (
+                  {level === "confirm" && result.eventDraft && <EventProposal draft={result.eventDraft} status={turn.eventStatus}
+                    alternative={result.eventAlternative} useAlternative={turn.useAlternative}
+                    onToggle={() => onUpdate(previous => previous.map(item => item.id === turn.id
+                      ? { ...item, useAlternative: !item.useAlternative } : item))}
+                    onConfirm={onConfirmEvent} onFinish={(eventStatus) => onUpdate(previous => previous.map(item =>
+                      item.result?.eventDraft?.requestId === result.eventDraft?.requestId ? { ...item, eventStatus } : item))} />}
+                  {level === "confirm" && result.taskDraft && onOpenTaskDraft && (
                     <Button label={t("Mở bản nháp công việc", "Review task draft")} secondary
                       onPress={() => { if (result.taskDraft) onOpenTaskDraft(result.taskDraft); }} />
                   )}
@@ -209,8 +240,10 @@ const chat = StyleSheet.create({
   avatar: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: colors.primarySoft },
   thread: { flex: 1 },
   messages: { width: "100%", maxWidth: 780, alignSelf: "center", gap: 15, padding: 14 },
-  suggestions: { gap: 8 },
-  suggestion: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, backgroundColor: colors.surface },
+  intro: { paddingTop: 18, paddingBottom: 20, gap: 9 },
+  welcome: { color: colors.text, fontSize: 25, fontWeight: "700", letterSpacing: -0.6 },
+  suggestions: { paddingHorizontal: 5 },
+  suggestion: { minHeight: 56, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingVertical: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   turn: { gap: 8 },
   question: { alignSelf: "flex-end", maxWidth: "86%", backgroundColor: colors.primarySoft, borderRadius: 14, borderBottomRightRadius: 4, padding: 12 },
   answer: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 14, borderTopLeftRadius: 4, padding: 12, gap: 10 },

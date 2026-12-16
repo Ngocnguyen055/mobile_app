@@ -204,6 +204,9 @@ export default function ProjectDetailScreen({
           runAction(() => tasksController.changeStatus(task, status, note))
         }
         onEditTask={tasksController.selectTask}
+        onSaveChecklist={tasksController.updateChecklist}
+        details={{ priority: tasksController.taskPriority, checklist: tasksController.taskChecklist,
+          onPriority: tasksController.setTaskPriority, onChecklist: tasksController.setTaskChecklist }}
         onOpenRelatedTask={(task) => runAction(() => tasksController.openTaskInList(task))}
         onDeleteTask={onRequestTaskDeletion}
         onTaskTitleChange={tasksController.setTaskTitle}
@@ -248,6 +251,12 @@ export default function ProjectDetailScreen({
   if (tab === "progress") {
     return (
       <ProjectProgressTab
+        projectId={project._id}
+        onOpenById={(task) => runAction(async () => {
+          const current = task.project === project._id && tasksController.tasks.find(row => row._id === task._id);
+          if (current) await tasksController.openTaskInList(current);
+          else await tasksController.openTaskFromCalendar(task);
+        })}
         progress={progress}
         tasks={tasksController.tasks}
         members={members}
@@ -314,6 +323,7 @@ export default function ProjectDetailScreen({
   }
 
   if (tab === "documents") return <ProjectDocuments key={project._id} documents={documents} onOpen={(file) => runAction(() => onDownloadDocument(file))} />;
+  if (tab === "activity") return <ProjectActivityPanel key={project._id} projectId={project._id} />;
 
   if (tab === "discussion") {
     return (
@@ -358,3 +368,4 @@ export default function ProjectDetailScreen({
     />
   );
 }
+import ProjectActivityPanel from "../components/projects/ProjectActivityPanel.tsx";

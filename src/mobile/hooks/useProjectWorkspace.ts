@@ -126,13 +126,13 @@ export function useProjectWorkspace({
     }
   };
 
-  const downloadDocument = async (document: DocumentRow) => {
-    if (!project || !currentUserId) return;
+  const downloadDocument = async (document: DocumentRow, sourceId = project?._id) => {
+    if (!sourceId || !currentUserId) return;
     const uri = await ensureCachedProjectDocument(
       currentUserId,
-      project._id,
+      sourceId,
       document,
-      projectDocumentUrl(project._id, document._id),
+      projectDocumentUrl(sourceId, document._id),
     );
     onPreviewFile({ userId: currentUserId, uri, name: document.name, mime: document.mime });
   };

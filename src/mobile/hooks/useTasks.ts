@@ -5,6 +5,7 @@ import {
 } from "react";
 import type { ScrollView } from "react-native";
 import { taskDependencyBlockedCode } from "../../shared/taskDependencyProgress.ts";
+import { defaultTaskPriority, type TaskChecklistItem, type TaskPriority } from "../../shared/taskDetails.ts";
 import type { ScheduleOverride, SchedulePreview } from "../../shared/taskSchedule.ts";
 import { maxTaskEstimateMinutes } from "../../shared/projectWorkload.ts";
 import { ApiError, patchTask, postTask, previewTaskSchedule, removeTask } from "../services/api.ts";
@@ -76,6 +77,8 @@ export function useTasks({
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDescription, setTaskDescription] = useState("");
   const [taskEstimate, setTaskEstimate] = useState("");
+  const [taskPriority, setTaskPriority] = useState<TaskPriority>(defaultTaskPriority);
+  const [taskChecklist, setTaskChecklist] = useState<TaskChecklistItem[]>([]);
   const [taskStartsAt, setTaskStartsAt] = useState(
     () => defaultTaskRange().startsAt,
   );
@@ -131,6 +134,8 @@ export function useTasks({
     setTaskTitle("");
     setTaskDescription("");
     setTaskEstimate("");
+    setTaskPriority(defaultTaskPriority);
+    setTaskChecklist([]);
     setTaskStartsAt(range.startsAt);
     setTaskDue(range.dueAt);
     setTaskAssignee("");
@@ -194,11 +199,15 @@ export function useTasks({
       throw new Error(uiCopy("Thời gian kết thúc phải sau thời gian bắt đầu."));
     const dependencies = parseTaskDependencies(taskDependencies);
     const estimatedMinutes = parseHours(taskEstimate, maxTaskEstimateMinutes, uiCopy("Thời lượng ước tính"));
+    const checklist = taskChecklist.map(({ title, done }) => ({ title: title.trim(), done })).filter(({ title }) => title);
     const data = {
       title: taskTitle.trim(),
       description: taskDescription.trim(),
       assignee: taskAssignee || null,
       ...(estimatedMinutes !== (editTask?.estimatedMinutes ?? null) && { estimatedMinutes }),
+      ...(taskPriority !== (editTask?.priority ?? defaultTaskPriority) && { priority: taskPriority }),
+      ...(checklist.length !== (editTask?.checklist?.length ?? 0) || checklist.some((item, index) =>
+        item.title !== editTask?.checklist?.[index]?.title || item.done !== editTask?.checklist?.[index]?.done) ? { checklist } : {}),
       ...(dependenciesChanged ? { dependencies } : {}),
     };
     const patch = {
@@ -260,6 +269,8 @@ export function useTasks({
     setTaskTitle(task.title);
     setTaskDescription(task.description);
     setTaskEstimate(hoursInput(task.estimatedMinutes));
+    setTaskPriority(task.priority ?? defaultTaskPriority);
+    setTaskChecklist(task.checklist ?? []);
     setTaskStartsAt(task.startsAt ? toViDateTimeInput(task.startsAt) : "");
     setTaskDue(task.dueAt ? toViDateTimeInput(task.dueAt) : "");
     setSchedulePreview(null);
@@ -292,7 +303,7 @@ export function useTasks({
     onTabChange("tasks");
   };
 
-  const openTaskFromCalendar = async (task: Task) => {
+  const openTaskFromCalendar = async (task: Pick<Task, "_id" | "project">) => {
     const id = calendarProjectId(task.project);
     if (!id) throw new Error(uiCopy("Công việc không còn thuộc dự án hợp lệ."));
     const { tasks: currentTasks } = await onOpenTaskWorkspace(id, task._id);
@@ -345,6 +356,19 @@ export function useTasks({
     if (project?._id === id) await onReloadProject(id, false);
   };
 
+  const updateChecklist = async (task: Task, checklist: TaskChecklistItem[]) => {
+    const id = calendarProjectId(task.project);
+    if (!id) return;
+    try {
+      const saved = await patchTask(id, task._id, { version: task.version, checklist });
+      setTasks((current) => current.map((row) => row._id === saved._id && row.version <= saved.version
+        ? { ...row, checklist: saved.checklist, version: saved.version } : row));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) await onReloadProject(id, false);
+      throw error;
+    }
+  };
+
   return {
     tasks,
     setTasks,
@@ -355,6 +379,11 @@ export function useTasks({
     setTaskDescription,
     taskEstimate,
     setTaskEstimate,
+    taskPriority,
+    setTaskPriority,
+    taskChecklist,
+    setTaskChecklist,
+    updateChecklist,
     saveWorkloadCapacity: async (memberId: string, minutes: number | null) => {
       if (!project) return;
       await putWorkloadCapacity(project._id, memberId, minutes);

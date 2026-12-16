@@ -19,6 +19,7 @@ type HeaderProps = {
   onOpenNotifications?: () => void;
   onOpenSettings?: () => void;
   onOpenAssistant?: () => void;
+  onOpenSearch?: () => void;
   onBack?: () => void;
 };
 
@@ -46,6 +47,7 @@ function Header({
   onOpenNotifications,
   onOpenSettings,
   onOpenAssistant,
+  onOpenSearch,
   onBack,
 }: HeaderProps) {
   const uiCopy = useUiCopy();
@@ -59,6 +61,7 @@ function Header({
         <Text style={s.titleText}>{title}</Text>
         <Icon name="chevron-down" size={18} color={colors.text} />
       </Pressable> : <Text accessibilityRole="header" numberOfLines={2} style={styles.headerTitle}>{title}</Text>}
+      {onOpenSearch && <IconButton compact icon="search" label={t("Tìm trong DayMate", "Search DayMate")} onPress={onOpenSearch} />}
       {onOpenAssistant && <IconButton icon="robot" label={t("Trợ lý DayMate", "DayMate Assistant")} onPress={onOpenAssistant} />}
       {onOpenSettings && <IconButton icon="settings" label={uiCopy("Cài đặt thông báo")} onPress={onOpenSettings} />}
       {onOpenNotifications && <NotificationBell unread={hasUnreadNotifications} onPress={onOpenNotifications} />}

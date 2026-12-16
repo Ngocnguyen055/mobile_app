@@ -5,6 +5,7 @@ import { Project, ScheduleBaseline, Task } from "../models.ts";
 import { HttpError, projectAccess, projectMemberIds, withWritableProject } from "../projectAccess.ts";
 import { maxWeeklyCapacityMinutes } from "../../shared/projectWorkload.ts";
 import { projectId } from "./mutations.ts";
+import { recordActivity } from "./trackingModels.ts";
 
 const capacityInput = z.object({ minutes: z.number().int().min(0).max(maxWeeklyCapacityMinutes).nullable() }).strict();
 
@@ -31,6 +32,7 @@ export function installProjectPlanningRoutes(app: Express) {
         capturedAt: new Date(),
         tasks: tasks.map(({ _id, title, startsAt, dueAt }) => ({ taskId: _id, title, startsAt, dueAt })),
       }], { session });
+      await recordActivity(String(id), req.userId!, "baseline_captured", session);
       return created;
     }, "manageProject");
     return res.json(baseline);
@@ -43,6 +45,10 @@ export function installProjectPlanningRoutes(app: Express) {
       if (!projectMemberIds(access.project).includes(memberId))
         throw new HttpError(400, "Người này không còn là thành viên của dự án.");
       const field = `workloadCapacity.${memberId}`;
+      if ((access.project.workloadCapacity?.get(memberId) ?? null) !== minutes)
+        await recordActivity(access.project.id, req.userId!, "capacity_changed", session, {
+          assignee: memberId, previousCapacity: access.project.workloadCapacity?.get(memberId) ?? null, capacity: minutes,
+        });
       await Project.updateOne({ _id: access.project._id },
         minutes === null ? { $unset: { [field]: 1 } } : { $set: { [field]: minutes } }, { session });
     }, "manageWorkload");

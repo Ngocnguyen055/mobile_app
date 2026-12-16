@@ -4,7 +4,8 @@ import type { ProjectAnswer, ProjectAnswerExchange, ProjectAnswerSource } from "
 import { answerDate, answerFromFacts, getProjectFacts, type AnswerLanguage } from "./answerFacts.ts";
 import { projectAssistantTools } from "./answerTools.ts";
 import { projectViewerContext } from "./answerAccess.ts";
-import { groqConversation, type AssistantToolDefinitions, type CloudAnswerTurn } from "./answerGroq.ts";
+import { chatConversation, type AssistantToolDefinitions, type CloudAnswerTurn } from "./answerGroq.ts";
+import { assistantFetch, chatProvider } from "./assistantProvider.ts";
 import { dayMateGuides } from "./dayMateGuideCatalog.ts";
 import { answerFromDayMateGuides } from "./dayMateHelp.ts";
 import { combineProjectAnswers } from "./answerIntent.ts";
@@ -48,7 +49,7 @@ function openAIConversation(
 ) {
   const input: Record<string, unknown>[] = [{ role: "user", content: prompt }];
   return async (final: boolean): Promise<CloudAnswerTurn> => {
-    const response = await fetch("https://api.openai.com/v1/responses", {
+    const response = await assistantFetch("https://api.openai.com/v1/responses", {
       method: "POST", redirect: "error", signal,
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -84,17 +85,16 @@ function openAIConversation(
 
 export async function answerWithCloud(
   access: ProjectAccess | null, userId: string, question: string, history: readonly string[],
-  context: readonly ProjectAnswerExchange[], language: AnswerLanguage, googleEnabled = false,
+  context: readonly ProjectAnswerExchange[], language: AnswerLanguage, googleEnabled = false, allowDrafts = true,
 ): Promise<ProjectAnswer | null> {
   const provider = process.env.DAYMATE_AI_PROVIDER;
-  if (provider !== "openai" && provider !== "groq") return null;
-  const apiKey = (provider === "groq" ? process.env.GROQ_API_KEY : process.env.OPENAI_API_KEY)?.trim();
+  const chat = chatProvider();
+  if (provider !== "openai" && !chat) return null;
+  const apiKey = chat ? chat.key : process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) return null;
-  const model = provider === "groq"
-    ? process.env.DAYMATE_GROQ_MODEL?.trim() || "openai/gpt-oss-120b"
-    : process.env.DAYMATE_OPENAI_MODEL?.trim() || "gpt-5.4-mini";
+  const model = chat?.model || process.env.DAYMATE_OPENAI_MODEL?.trim() || "gpt-5.4-mini";
   const now = new Date();
-  const { run, definitions } = projectAssistantTools(access, userId, language, now, googleEnabled);
+  const { run, definitions } = projectAssistantTools(access, userId, language, now, googleEnabled, allowDrafts);
   const deadline = AbortSignal.timeout(42_000);
   const prompt = JSON.stringify({
     question,
@@ -117,7 +117,7 @@ export async function answerWithCloud(
     'Return kind "project" for answers grounded in project records and kind "help" for answers grounded in DayMate guides. List the numeric source references in citations. Do not type bracketed source numbers in the answer because DayMate displays the source list. Return kind "clarification" if necessary. Use kind "task_draft" only after the draft tool succeeds. Keep answers concise and practical.',
     'If the main question is about the logged-in viewer’s role or general effective permissions in the current project, use kind "viewer_access". DayMate renders the certified answer for that kind from its access rules.',
   ].join("\n");
-  const next = (provider === "groq" ? groqConversation : openAIConversation)(apiKey, model, instructions, prompt, definitions, deadline);
+  const next = (chat ? chatConversation : openAIConversation)(apiKey, model, instructions, prompt, definitions, deadline);
 
   try {
     for (let step = 0; step <= 4; step++) {
@@ -147,7 +147,7 @@ export async function answerWithCloud(
         continue;
       }
       let parsed = answerShape.safeParse(readJson(result.text));
-      if (!parsed.success && provider === "groq" && !final) {
+      if (!parsed.success && chat && !final) {
         const retry = await next(true);
         if (retry && "text" in retry) parsed = answerShape.safeParse(readJson(retry.text));
       }

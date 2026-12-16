@@ -79,6 +79,8 @@ export type Project = {
   };
 };
 export type Task = {
+  priority?: import("../../shared/taskDetails.ts").TaskPriority;
+  checklist?: import("../../shared/taskDetails.ts").TaskChecklistItem[];
   _id: string;
   createdAt?: string;
   updatedAt?: string;

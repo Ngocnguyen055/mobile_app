@@ -21,6 +21,7 @@ type TaskGroupProps = {
   onBodyLayout: (groupKey: string, y: number) => void;
   onTaskLayout: (taskId: string, y: number) => void;
   onChangeStatus: (task: Task, status: Task["status"], note?: string) => void;
+  onSaveChecklist: React.ComponentProps<typeof TaskCard>["onSaveChecklist"];
   onEditTask: (task: Task) => void;
   onOpenRelatedTask: (task: Task) => void;
   onDeleteTask: (task: Task) => void;
@@ -38,6 +39,7 @@ function TaskGroup({
   onBodyLayout,
   onTaskLayout,
   onChangeStatus,
+  onSaveChecklist,
   onEditTask,
   onOpenRelatedTask,
   onDeleteTask,
@@ -132,6 +134,7 @@ function TaskGroup({
               focused={focusedTaskId === task._id}
               onLayout={onTaskLayout}
               onChangeStatus={onChangeStatus}
+              onSaveChecklist={onSaveChecklist}
               onEdit={onEditTask}
               onOpenRelatedTask={onOpenRelatedTask}
               onDelete={onDeleteTask}

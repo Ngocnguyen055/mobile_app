@@ -2,6 +2,7 @@ import { z } from "zod";
 import { date, objectId } from "../http/validation.ts";
 import { taskDependencyTypes, taskWorkflowStatuses } from "../../shared/taskDependencyProgress.ts";
 import { maxTaskEstimateMinutes } from "../../shared/projectWorkload.ts";
+import { maxTaskChecklistItems, maxTaskChecklistTitle, taskPriorities } from "../../shared/taskDetails.ts";
 
 const taskDependencyInput = z.object({
   predecessorId: objectId.transform((id) => id.toLowerCase()),
@@ -16,6 +17,9 @@ export const taskFields = {
   startsAt: date.nullable().optional(),
   dueAt: date.nullable().optional(),
   estimatedMinutes: z.number().int().min(0).max(maxTaskEstimateMinutes).nullable().optional(),
+  priority: z.enum(taskPriorities).optional(),
+  checklist: z.array(z.object({ title: z.string().trim().min(1).max(maxTaskChecklistTitle), done: z.boolean() }).strict())
+    .max(maxTaskChecklistItems).optional(),
   dependencies: z.array(taskDependencyInput).optional(),
   status: z.enum(["todo", "doing", "done"]).default("todo"),
 };

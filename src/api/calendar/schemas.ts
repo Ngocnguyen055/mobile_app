@@ -33,7 +33,7 @@ export const eventInput = z
     "end must be after start",
   );
 export const standaloneEventInput = z
-  .object({ projectId: objectId.nullable().optional(), ...eventCreateFields })
+  .object({ projectId: objectId.nullable().optional(), requestId: z.string().uuid().optional(), ...eventCreateFields })
   .strict()
   .refine(
     (v) => Date.parse(v.endsAt) > Date.parse(v.startsAt),

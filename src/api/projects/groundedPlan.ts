@@ -5,12 +5,14 @@ import { projectFactFields } from "./answerFacts.ts";
 import { workPeriods, workStates } from "./answerWork.ts";
 import { taskWorkflowStatuses } from "../../shared/taskDependencyProgress.ts";
 import { taskFields } from "../tasks/schemas.ts";
+import { insightTopics } from "./assistantInsights.ts";
 
 const scope = z.string().trim().min(1).max(130);
 const date = z.string().date();
 const text = z.string().trim().min(1).max(180);
 const scoped = { scope: scope.optional() };
 export const planStep = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("insight"), ...scoped, topic: z.enum(insightTopics), week: z.enum(["current", "next"]).optional() }).strict(),
   z.object({ op: z.literal("help"), guide: text, ...scoped }).strict(),
   z.object({ op: z.literal("projects"), query: text.optional() }).strict(),
   z.object({ op: z.literal("project"), ...scoped, fields: z.array(z.enum(projectFactFields)).min(1).max(7) }).strict(),
@@ -68,13 +70,16 @@ const wireOperations = planStep.options.map((option) => {
   return { type: "object", properties, required: Object.keys(properties), additionalProperties: false };
 });
 
-export const strictPlanFormat = {
+export const makePlanFormat = (allowDrafts: boolean) => ({
   type: "json_schema", json_schema: {
     name: "daymate_read_plan", strict: true, schema: {
       type: "object", additionalProperties: false, required: ["steps", "followup", "language"], properties: {
-        steps: { type: "array", items: { anyOf: wireOperations }, maxItems: 4 },
+        steps: { type: "array", items: { anyOf: allowDrafts ? wireOperations :
+          wireOperations.filter((_, index) => planStep.options[index].shape.op.value !== "draft_task") }, maxItems: 4 },
         followup: { type: "boolean" }, language: { type: "string", enum: ["vi", "en"] },
       },
     },
   },
-} as const;
+} as const);
+export const strictPlanFormat = makePlanFormat(true);
+export const readOnlyPlanFormat = makePlanFormat(false);

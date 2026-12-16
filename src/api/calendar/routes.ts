@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { queueGoogleCalendarSync } from "./googleModels.ts";
 import { Event } from "../models.ts";
 import { readCalendarFeed } from "./readFeed.ts";
+import { readAssistantLevel } from "../projects/assistantAccess.ts";
 import {
   HttpError,
   accessibleProjectIds,
@@ -72,8 +73,10 @@ export function installCalendarRoutes(app: Express, googleEnabled = false) {
   });
   app.post("/events", async (req, res) => {
     const { projectId, ...data } = check(standaloneEventInput, req.body);
+    if (data.requestId && await readAssistantLevel(req.userId!) !== "confirm")
+      throw new HttpError(403, "Quyền xác nhận bản nháp của trợ lý đã tắt.");
     const endsAt = eventEnd(projectId, data.kind, data.allDay, data.startsAt, data.endsAt);
-    const event = projectId
+    const create = async () => projectId
       ? await withWritableProject(
         projectId,
         req.userId!,
@@ -87,6 +90,16 @@ export function installCalendarRoutes(app: Express, googleEnabled = false) {
         "manageTasks",
       )
       : await Event.create({ ...data, endsAt, project: null, createdBy: req.userId });
+    const event = await create().catch(async (cause: unknown) => {
+      if (!data.requestId || !cause || typeof cause !== "object" || Reflect.get(cause, "code") !== 11000) throw cause;
+      const prior = await Event.findOne({ createdBy: req.userId, requestId: data.requestId });
+      if (!prior || idOf(prior.project) !== (projectId || "") || prior.title !== data.title ||
+          +prior.startsAt !== Date.parse(data.startsAt) || +prior.endsAt !== +endsAt ||
+          prior.kind !== data.kind || prior.note !== data.note || prior.allDay !== data.allDay ||
+          (prior.location ?? "") !== (data.location ?? "") || String(prior.reminderOffsets) !== String(data.reminderOffsets))
+        throw new HttpError(409, "Yêu cầu này đã được dùng cho một sự kiện khác.");
+      return prior;
+    });
     if (!projectId) await schedulePersonalSync(req.userId!);
     event.$session(null);
     await event.populate("project", "name archived");

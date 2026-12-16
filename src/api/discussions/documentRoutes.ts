@@ -105,13 +105,15 @@ export function installDocumentRoutes(app: Express) {
       String(req.params.projectId),
       req.userId!,
     );
+    const metadata = req.query.metadata === "1";
     const doc = await Document.findOne({
       _id: objectId.parse(req.params.id),
       project: access.project.id,
-    }).select("+data");
+    }).select(metadata ? "name mime size post" : "+data");
     if (!doc) throw new HttpError(404, "document not found");
     if (doc.post)
       await loadPost(access.project.id, String(doc.post), req.userId!, access);
+    if (metadata) return res.json({ _id: doc.id, name: doc.name, mime: doc.mime, size: doc.size });
     res.setHeader(
       "Content-Type",
       validAttachmentMime(doc.mime) ? doc.mime : "application/octet-stream",

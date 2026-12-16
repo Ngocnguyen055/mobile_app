@@ -24,6 +24,7 @@ const navigation = {
   chat: ["message-square", "Chat"], tasks: ["check-square", "Tasks"], documents: ["folder", "Files"],
   overview: ["grid", "Overview"], children: ["git-branch", "Subprojects"], calendar: ["calendar", "Calendar"],
   progress: ["bar-chart-2", "Progress"], discussion: ["message-circle", "Discussions"],
+  activity: ["activity", "Project activity"],
   resources: ["briefcase", "Resources"], members: ["users", "People & access"], management: ["settings", "Project settings"],
 } as const satisfies Record<Exclude<ProjectTab, "answers">, readonly [IconName, string]>;
 
@@ -134,7 +135,7 @@ export default function ProjectWorkspace(props: Props) {
   // Projects get "Kế hoạch" (planning views of the tasks tab); "Tiến độ" stays reachable from the menu.
   const mainTabs: (NavigationTab | "plan")[] = projectGroup ? ["overview", workTab, "documents", "chat"] : ["overview", workTab, "plan", "chat"];
   const moreTabs: NavigationTab[] = [
-    ...(projectGroup ? [] : ["progress" as const, "documents" as const]), "calendar", "discussion", "members", "resources", "management",
+    ...(projectGroup ? [] : ["progress" as const, "documents" as const, "activity" as const]), "calendar", "discussion", "members", "resources", "management",
   ];
   const tabLabel = (item: NavigationTab) => item === "chat" ? t("Chat", "Chat")
     : item === "calendar" ? t("Lịch dự án", "Project calendar")

@@ -5,6 +5,10 @@ import type { AddressInfo } from "node:net";
 import { TokenVerifier } from "livekit-server-sdk";
 import type { CrossProjectLinks, CrossProjectTask } from "../src/shared/crossProjectLinks.ts";
 import type { ProjectAnswer } from "../src/shared/projectAnswers.ts";
+import type { ActivityRow, CursorPage, WorkLogPage } from "../src/shared/projectTracking.ts";
+import type { ProjectEffort } from "../src/shared/projectTracking.ts";
+import type { DayMateSearchResults } from "../src/shared/dayMateSearch.ts";
+import { ProjectActivity, TaskWorkLog } from "../src/api/projects/trackingModels.ts";
 import type { SchedulePreview, ScheduleRevisionRow } from "../src/shared/taskSchedule.ts";
 import { createApi } from "../src/api/index.ts";
 import {
@@ -29,6 +33,8 @@ const uri = process.env.MONGO_URL;
 if (!uri) throw new Error("MONGO_URL is required");
 const testDatabase = `daymate_verify_${Date.now()}_${randomUUID().slice(0, 8)}`;
 const models = [
+  ProjectActivity,
+  TaskWorkLog,
   User,
   Project,
   ProjectMember,
@@ -132,6 +138,26 @@ try {
     ["Director", "Manager", "Manager2", "Employee", "Outside"].map(account),
   );
   assert((await request(null, "/projects")).status === 401, "JWT required");
+  const permissions = "/me/assistant-access";
+  const changeAccess = (who: Account, level: string) => ok<{ level: string }>(who, permissions, "PUT", { level });
+  const countQuestion = "How many projects I joined in this App?";
+  const askApp = (who: Account, question: string) => ok<ProjectAnswer>(who, "/assistant/answers", "POST", { question, language: "en" });
+  assert((await request(null, permissions)).status === 401 && (await ok<{ level: string }>(employee, permissions)).level === "guide",
+    "assistant settings require authentication and default to guides only");
+  assert((await request(employee, permissions, "PUT", { level: "confirm", userId: director.user.id })).status === 400 &&
+    (await request(employee, permissions, "PUT", { level: "admin" })).status === 400, "clients cannot grant access for another user or invent levels");
+  assert((await askApp(employee, countQuestion)).answer?.includes("level 2"), "guide mode does not reveal account counts");
+  assert((await askApp(employee, "What can you do?")).answer?.includes("Level 1"), "guide mode describes its data restrictions");
+  assert((await askApp(employee, "How do I make a group video call?")).sources.some(source => source.kind === "help" && source.id !== "assistant-settings"),
+    "guide mode still supports instructions without external AI");
+  await changeAccess(employee, "read");
+  assert((await askApp(employee, "What can you access?")).answer?.includes("Level 2"), "assistant reflects the account's new level");
+  assert((await askApp(employee, countQuestion)).answer?.includes("0 projects"), "a new user's count is zero, not a guess");
+  assert((await askApp(employee, "Create event Review tomorrow at 10:00")).answer?.includes("level 3"),
+    "read access refuses event preparation");
+  assert((await ok<{ level: string }>(manager, permissions)).level === "guide", "changing one user's access leaves other accounts untouched");
+  await Promise.all([director, manager, manager2, employee, outsider].map(person => changeAccess(person, "confirm")));
+  assert((await askApp(employee, "What can you do?")).answer?.includes("Level 3"), "confirmation mode describes its supported actions");
   const root = await ok(director, "/projects", "POST", {
     name: "Hierarchy verification",
     kind: "hierarchical",
@@ -241,7 +267,10 @@ try {
   await ok(director, permissionsPath, "PATCH", { manageResources: false });
   const updatesPath = `/projects/${child._id}/tasks`;
   await ok(manager, `/projects/${child._id}`, "PATCH", { reviewRequired: true });
-  const delivery = await ok(manager, updatesPath, "POST", { ...draft, title: "Design delivery" });
+  const delivery = await ok(manager, updatesPath, "POST", { ...draft, title: "Design delivery", estimatedMinutes: 60,
+    priority: "urgent", checklist: [{ title: "Contrast", done: false }] });
+  const createdTask = await Task.findById(delivery._id);
+  assert(createdTask?.priority === "urgent" && createdTask.checklist[0].title === "Contrast", "task priority and checklist survive a reload");
   const deliveryPath = `${updatesPath}/${delivery._id}`;
   const ongoing = await ok(employee, deliveryPath, "PATCH", { version: delivery.version, status: "doing" });
   assert((await request(employee, deliveryPath, "PATCH", { version: ongoing.version, status: "done" })).status === 403, "worker cannot bypass review");
@@ -256,6 +285,85 @@ try {
   });
   const approved = await ok<Row & { status: string }>(manager, deliveryPath, "PATCH", { version: resubmitted.version, status: "done" });
   assert(approved.status === "done", "reviewer can request changes and approve the resubmission");
+  const activityPath = `/projects/${child._id}/activity`;
+  const ask = (who: Account, question: string) =>
+    ok<ProjectAnswer>(who, `/projects/${child._id}/answers`, "POST", { question, language: "vi" });
+  const count = await askApp(employee, countQuestion);
+  assert(count.answer?.includes("joined 1 project.") && count.sources[0]?.id === root._id, "project counts exclude subprojects from the main total");
+  await changeAccess(manager, "guide");
+  assert((await ask(manager, "Ai quá tải tuần này?")).sources.every(row => row.kind === "help"),
+    "guide mode also blocks scoped data tools");
+  await changeAccess(manager, "read");
+  assert(!(await ask(manager, "Tạo việc Kiểm thử")).taskDraft && (await ask(manager, "Ai quá tải tuần này?")).answer?.includes(employee.user.name),
+    "read mode permits reports without task actions even for project managers");
+  await changeAccess(manager, "confirm");
+  const calendarQuestion = "Tạo lịch họp nhóm ngày mai lúc 14:00 trong 45 phút";
+  const denied = await ask(employee, calendarQuestion);
+  assert(!denied.eventDraft && denied.answer?.includes("quyền"), "employee cannot draft a team event without permission");
+  const personal = await ask(employee, "Tạo lịch cá nhân tập bơi ngày mai lúc 15:00");
+  assert(personal.eventDraft?.projectId === null, "explicit personal event stays private in the team conversation");
+  const { eventDraft } = await ask(manager, calendarQuestion);
+  assert(eventDraft?.projectId === child._id && !await Event.exists({ requestId: eventDraft.requestId }),
+    "assistant previews a project event without creating it");
+  await changeAccess(manager, "read");
+  assert((await request(manager, "/events", "POST", eventDraft)).status === 403, "revoking access disables previously prepared event confirmations");
+  await changeAccess(manager, "confirm");
+  const [saved, retried] = await Promise.all([ok(manager, "/events", "POST", eventDraft), ok(manager, "/events", "POST", eventDraft)]);
+  assert(saved._id === retried._id && await Event.countDocuments({ requestId: eventDraft.requestId }) === 1,
+    "confirming the same assistant draft twice creates just one event");
+  assert((await request(manager, "/events", "POST", { ...eventDraft, title: "Other" })).status === 409,
+    "a reused draft ID with different contents is rejected");
+  assert((await ask(manager, calendarQuestion)).answer?.includes("Trùng"), "assistant detects the confirmed event on the next read");
+  const agenda = await ask(employee, "Lich cua toi ngay mai co gi");
+  assert(agenda.sources.some(item => item.kind === "event" && item.id === saved._id && item.projectId === child._id),
+    "member sees the manager's new event on their own calendar inside project chat");
+  const privateSave = await ok(employee, "/events", "POST", personal.eventDraft);
+  assert(!(await ask(manager, "Lịch của tôi ngày mai có gì?")).sources.some(item => item.id === privateSave._id),
+    "project managers cannot read another member's private calendar through the assistant");
+  await ok(employee, "/events/" + privateSave._id, "DELETE");
+  await ok(manager, "/events/" + saved._id, "DELETE");
+  const reviewer = await ask(employee, "Ai đã duyệt công việc?");
+  assert(reviewer.answer?.includes(manager.user.name) && reviewer.sources[0]?.projectTab === "activity",
+    "actual reviewer is read from project activity");
+  assert((await ask(manager, "Ai quá tải tuần này?")).answer?.includes(employee.user.name), "assistant scopes workload to project members");
+  assert((await ask(manager, "Tạo việc Kiểm thử API")).taskDraft?.title === "Kiểm thử API", "manager can prepare a task for review");
+  assert(!(await ask(employee, "Tạo việc Kiểm thử API")).taskDraft, "employee cannot prepare a restricted task");
+  const activity = await ok<CursorPage<ActivityRow>>(employee, `${activityPath}?kind=task_status`);
+  const transitions = activity.items.filter(row => row.taskId === delivery._id);
+  assert(transitions.map(row => row.toStatus).join() === "done,review,doing,changes,review,doing" &&
+    transitions[0].actor?._id === manager.user.id, "activity records successful transitions with the reviewer");
+  assert((await request(manager2, activityPath)).status === 403, "another branch cannot read the activity feed");
+  const logs = `${deliveryPath}/work-logs`;
+  const entry = { minutes: 75, note: "Reviewed layout", requestId: randomUUID() };
+  await Promise.all([ok(employee, logs, "POST", entry), ok(employee, logs, "POST", entry)]);
+  const time = await ok<WorkLogPage>(manager, logs);
+  const effortPath = `/projects/${child._id}/effort`;
+  const report = await ok<ProjectEffort>(manager, effortPath);
+  assert(report.loggedMinutes === 75 && report.overCount === 1 && report.over[0]._id === delivery._id &&
+    report.over[0].estimatedMinutes === 60 && report.unestimatedCount > 0, "progress compares logged time with entered estimates only");
+  assert((await request(manager2, effortPath)).status === 403, "effort is isolated from other branches");
+  assert((await ok<ProjectEffort>(manager2, `/projects/${root._id}/effort`)).loggedMinutes === 0,
+    "a parent view omits time from inaccessible child projects");
+  assert((await ok<ProjectEffort>(director, `/projects/${root._id}/effort`)).loggedMinutes === 75,
+    "a director can see total hours in accessible subprojects");
+  const logged = await ok<CursorPage<ActivityRow>>(employee, activityPath + "?kind=time_logged");
+  assert(logged.items.length === 1 && logged.items[0].minutes === 75 && !JSON.stringify(logged).includes(entry.note),
+    "a concurrent retry records one activity and omits the private log note");
+  assert((await ask(manager, "Giờ thực tế so với ước tính?")).answer?.includes("1 giờ 15 phút"), "assistant counts a retried time entry only once");
+  assert(time.totalMinutes === 75 && time.items.length === 1 && time.items[0].actor?._id === employee.user.id,
+    "concurrent retries log the assignee's time once");
+  assert((await request(employee, logs, "POST", { ...entry, minutes: 80 })).status === 409,
+    "reusing a time entry ID with another duration is rejected");
+  const entryPath = `${logs}/${time.items[0]._id}`;
+  assert((await request(manager, entryPath, "DELETE")).status === 404, "a manager cannot remove someone else's time entry");
+  await ok(employee, entryPath, "DELETE");
+  await ok(employee, entryPath, "DELETE");
+  assert((await ok<CursorPage<ActivityRow>>(employee, activityPath + "?kind=time_removed")).items.length === 1,
+    "time entry removal records one activity even on retry");
+  assert((await ok<ProjectEffort>(manager, effortPath)).overCount === 0, "deleted time disappears from progress");
+  await ok(employee, logs, "POST", entry);
+  assert((await ok<WorkLogPage>(manager, logs)).totalMinutes === 0, "a delayed retry cannot restore removed time");
+  assert((await ask(manager, "Giờ thực tế so với ước tính?")).answer?.includes("Đã ghi 0 phút"), "assistant omits removed time");
   const inbox = await ok<Array<{ type: string; entityId?: string }>>(employee, "/notifications");
   assert(inbox.some((item) => item.type === "task_dependency_completed" && item.entityId === followUp._id),
     "assignee can open a dependent task from the completion notification");
@@ -350,6 +458,16 @@ try {
     form,
   );
   assert(post.attachments.length === 1 && post.attachments[0].name === "Tệp bằng chứng.txt", "multipart attachment preserves the original Vietnamese filename");
+  const find = (person: Account, q: string, page = 0) => ok<DayMateSearchResults<{ _id: string; title: string }>>(
+    person, "/search?q=" + encodeURIComponent(q) + "&page=" + page);
+  const postPath = `/projects/${child._id}/discussions/${post._id}`;
+  const fileInfo = `/projects/${child._id}/documents/${post.attachments[0]._id}?metadata=1`;
+  assert((await find(manager, "attached disc")).posts[0]?._id === post._id &&
+    (await find(manager, "tep bang chung")).files[0]?._id === post.attachments[0]._id, "search finds published topics and Vietnamese filenames");
+  assert(!(await find(outsider, "attached disc")).posts.length && !(await find(outsider, "tep bang chung")).files.length,
+    "search isolates posts and files by membership");
+  assert((await ok(manager, postPath)).title === "Attached discussion" && (await ok(manager, fileInfo))._id === post.attachments[0]._id,
+    "search opens exact topics and reads file metadata without downloading a blob");
   assert(
     (
       await request(
@@ -395,6 +513,10 @@ try {
     "hidden attachment denied to non-author non-moderator",
   );
   const qaPath = `/projects/${child._id}/answers`;
+  assert(!(await find(manager2, "attached disc")).posts.length && !(await find(manager2, "tep bang chung")).files.length,
+    "hidden posts and their attachments disappear from search");
+  assert((await request(manager2, postPath)).status === 404 && (await request(manager2, fileInfo)).status === 404,
+    "opening a stale search result rechecks visibility");
   assert((await request(outsider, qaPath, "POST", { question: "Attached discussion" })).status === 403,
     "project Q&A denies users outside the project");
   const hiddenAnswer = await ok<ProjectAnswer>(manager2, qaPath, "POST", { question: "Tìm file bằng chứng" });
@@ -582,6 +704,15 @@ try {
     dependencies: [{ predecessorId: second._id, type: "FF" }],
   });
   const firstPath = `${scheduleTasks}/${first._id}`;
+  const baselinePath = `/projects/${independent._id}/schedule-baseline`;
+  assert((await request(employee, baselinePath, "POST", {})).status === 403, "an ordinary member cannot capture the baseline");
+  const baseline = await ok<{ capturedAt: string }>(director, baselinePath, "POST", {});
+  const capacityPath = `/projects/${independent._id}/workload-capacity/${employee.user.id}`;
+  assert((await request(employee, capacityPath, "PUT", { minutes: 120 })).status === 403, "weekly capacity changes require permission");
+  for (const minutes of [120, 240, 240]) await ok(director, capacityPath, "PUT", { minutes });
+  const capacityLog = await ok<CursorPage<ActivityRow>>(employee, `/projects/${independent._id}/activity?kind=capacity_changed`);
+  assert(capacityLog.items.length === 2 && capacityLog.items[0].previousCapacity === 120 && capacityLog.items[0].capacity === 240,
+    "capacity activity shows old and new values and skips unchanged edits");
   const previewPath = `${firstPath}/schedule-preview`;
   const change = { version: first.version, dueAt: scheduleAt(11) };
   assert((await request(employee, previewPath, "POST", change)).status === 403, "only project management can preview rescheduling");
@@ -593,6 +724,9 @@ try {
   assert((await Task.findById(first._id))?.version === first.version, "a rejected plan leaves the edited task unchanged");
   const latest = await ok<SchedulePreview>(director, previewPath, "POST", change);
   const scheduled = await ok(director, firstPath, "PATCH", { ...change, scheduleToken: latest.token });
+  const frozen = await ok<{ capturedAt: string; tasks: { taskId: string; dueAt: string }[] }>(director, baselinePath, "POST", {});
+  assert(frozen.capturedAt === baseline.capturedAt && frozen.tasks.find(t => t.taskId === first._id)?.dueAt === scheduleAt(10),
+    "rescheduling and recapturing keep the original baseline");
   assert(
     (await Task.findById(first._id))?.dueAt?.toISOString() === scheduleAt(11) &&
     (await Task.findById(second._id))?.startsAt?.toISOString() === scheduleAt(11) &&
@@ -718,6 +852,16 @@ try {
     !(await Task.findById(sharedOverlap._id))?.assignee, "leaving revokes membership and clears task assignment");
 
   const leadAccess = `/projects/${vacant._id}/access`;
+  await Event.insertMany(Array.from({ length: 13 }, (_, i) => ({
+    title: "Tìm trang " + i, startsAt: scheduleAt(9), endsAt: scheduleAt(10), createdBy: director.user.id,
+  })));
+  const pageOne = await find(director, "tim trang");
+  const pageTwo = await find(director, "tim trang", 1);
+  assert(pageOne.more && !pageTwo.more && pageOne.events.length === 12 && pageTwo.events.length === 1 &&
+    new Set([...pageOne.events, ...pageTwo.events].map(row => row._id)).size === 13,
+    "a second search page returns the remaining result exactly once, even on tied timestamps");
+  assert(!(await find(employee, "tim trang")).events.length, "another account cannot search the personal events");
+  assert((await request(employee, "/search?q=abc&page=-1")).status === 400, "negative search page is rejected");
   const beforeLead = await ok(director, `/projects/${vacant._id}`);
   await ok(director, leadAccess, "PATCH", { version: beforeLead.version, leadId: null,
     members: [{ userId: employee.user.id, moderate: false, pinMessages: true }] });

@@ -18,24 +18,22 @@ import type { Project, Task, User } from "../../services/api.ts";
 import { canManageTask, roleLabels } from "../../domain/projectPolicy.ts";
 import type { TaskDependencyDraft } from "../../domain/taskDependencies.ts";
 import type { TaskScheduleAction } from "../../domain/taskSchedule.ts";
-import { formatViDateTime, parseViDateTime } from "../../utils/calendar.ts";
+import { formatViDateTime, parsedDateOrUndefined } from "../../utils/calendar.ts";
 import NativeDateTimeField from "../ui/NativeDateTimeField.tsx";
 import { styles } from "../../styles/app.ts";
-import {
-  filterTaskMembers,
-  orderTaskAssignees,
-  taskAssigneeRole,
-} from "../../utils/taskGroups.ts";
+import { filterTaskMembers, orderTaskAssignees, taskAssigneeRole } from "../../utils/taskGroups.ts";
 import Icon from "../ui/Icon.tsx";
 import IconButton from "../ui/IconButton.tsx";
 import TextField from "../ui/TextField.tsx";
 import TaskDependenciesEditor from "./TaskDependenciesEditor.tsx";
 import TaskEditorScroll from "./TaskEditorScroll.tsx";
+import TaskDetailsFields from "./TaskDetailsFields.tsx";
 import TaskScheduleReview, { type ScheduleOverviewView } from "./TaskScheduleReview.tsx";
 import TaskWorkloadHint from "./TaskWorkloadHint.tsx";
 import { DialogModal, useDialog } from "../ui/DialogProvider.tsx";
 
 type TaskEditorProps = {
+  details: Omit<React.ComponentProps<typeof TaskDetailsFields>, "disabled">;
   project: Project;
   visible: boolean;
   saving: boolean;
@@ -65,15 +63,8 @@ type TaskEditorProps = {
   onSave: (action?: TaskScheduleAction) => void;
 };
 
-const parsedDateOrUndefined = (value: string) => {
-  try {
-    return parseViDateTime(value);
-  } catch {
-    return undefined;
-  }
-};
-
 function TaskEditor({
+  details,
   project,
   visible,
   saving,
@@ -451,6 +442,7 @@ function TaskEditor({
                 editable={!saving}
               />
             </View>
+            <TaskDetailsFields {...details} disabled={saving} />
             {visible && <TaskWorkloadHint project={project} tasks={tasks} assigneeId={assigneeId} startsAt={parsedDateOrUndefined(startsAt)} dueAt={parsedDateOrUndefined(dueAt)}
               editTask={editTask} estimate={estimate} />}
             <Pressable

@@ -15,6 +15,8 @@ export const removeCrossProjectLink = (projectId: string, taskId: string, linkId
   api<void>(`${crossProjectPath(projectId, taskId)}/${linkId}`, json("DELETE"));
 
 export type TaskInput = {
+  priority?: Task["priority"];
+  checklist?: Task["checklist"];
   title: string;
   description: string;
   assignee: string | null;

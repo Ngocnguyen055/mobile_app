@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("expo-file-system/legacy", () => ({ getInfoAsync: vi.fn() }));
 import * as FileSystem from "expo-file-system/legacy";
 
-import { describeCallConnectionError } from "../src/mobile/domain/callFeedback.ts";
+import { describeCallConnectionError, isCallTransportFailure } from "../src/mobile/domain/callFeedback.ts";
 import { chatGroupForProject } from "../src/mobile/domain/projectChat.ts";
 import { formatScheduleDuration } from "../src/mobile/domain/taskSchedule.ts";
 import { formatHours, hoursInput, parseHours } from "../src/mobile/domain/workload.ts";
@@ -142,6 +142,12 @@ describe("member permissions", () => {
 });
 
 describe("call connection errors", () => {
+  it("distinguishes WebRTC negotiation failures from camera permission denials", () => {
+    expect(isCallTransportFailure({ name: "NegotiationError" })).toBe(true);
+    expect(describeCallConnectionError(new Error("PC manager is closed"))).toContain("gián đoạn");
+    expect(isCallTransportFailure(new Error("NotAllowedError: camera denied"))).toBe(false);
+  });
+
   it("explains a refused session", () => {
     expect(describeCallConnectionError(new ConnectionError("no", ConnectionErrorReason.NotAllowed)))
       .toContain("từ chối phiên này");

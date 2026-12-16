@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 import jwt from "jsonwebtoken";
 import { createApi } from "../src/api/index.ts";
 import { Project, Task } from "../src/api/models.ts";
 import * as projectAccess from "../src/api/projectAccess.ts";
 import * as notifications from "../src/api/notifications.ts";
+import { ProjectActivity } from "../src/api/projects/trackingModels.ts";
 import { Types, type ClientSession } from "mongoose";
 
 const userId = "000000000000000000000001";
@@ -17,6 +18,9 @@ const token = jwt.sign(
   process.env.JWT_SECRET || "local-development-only-secret",
 );
 
+beforeEach(() => {
+  vi.spyOn(ProjectActivity, "create").mockImplementation(async () => []);
+});
 afterEach(() => vi.restoreAllMocks());
 
 async function withApi(run: (baseUrl: string) => Promise<void>) {
@@ -72,6 +76,27 @@ function mockTaskWrites(tasks: InstanceType<typeof Task>[], role: "OWNER" | "MEM
 }
 
 describe("task time window API", () => {
+  it("lets the assignee check an existing item while reserving structure and priority changes for managers", async () => {
+    const task = makeTask(taskId, "Work", "08:00", "10:00");
+    task.assignee = new Types.ObjectId(userId);
+    task.checklist = [{ title: "Verify", done: false }] as typeof task.checklist;
+    mockTaskWrites([task], "MEMBER");
+    vi.spyOn(Task, "findOne").mockReturnValue({ session: async () => task } as never);
+    const write = vi.spyOn(Task, "findOneAndUpdate").mockResolvedValue({ ...task.toObject(), version: 2 });
+
+    await withApi(async (baseUrl) => {
+      const valid = await request(baseUrl, taskPath, "PATCH", { version: 1, checklist: [{ title: "Verify", done: true }] });
+      expect(valid.status).toBe(200);
+      const rename = await request(baseUrl, taskPath, "PATCH", { version: 1, checklist: [{ title: "Replace", done: true }] });
+      expect(rename.status).toBe(403);
+      const priority = await request(baseUrl, taskPath, "PATCH", { version: 1, priority: "urgent" });
+      expect(priority.status).toBe(403);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(write).toHaveBeenCalledWith(expect.objectContaining({ version: 1 }), expect.objectContaining({
+        $set: expect.objectContaining({ checklist: [{ title: "Verify", done: true }] }), $inc: { version: 1 },
+      }), expect.anything());
+    });
+  });
   it("keeps legacy tasks without startsAt valid and rejects invalid model windows", async () => {
     const legacy = new Task({
       project: projectId,
