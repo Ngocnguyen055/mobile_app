@@ -10,6 +10,8 @@ import {
 } from "../projectAccess.ts";
 
 export const errorHandler = (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  if (error instanceof SyntaxError && "type" in error && error.type === "entity.parse.failed")
+    return res.status(400).json({ error: "Invalid JSON body" });
   if (error instanceof HttpError)
     return res.status(error.status).json({ error: error.message, ...(error.code && { code: error.code }) });
   if (error instanceof z.ZodError)

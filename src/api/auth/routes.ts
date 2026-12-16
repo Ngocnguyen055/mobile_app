@@ -6,14 +6,15 @@ import { User } from "../models.ts";
 
 import type { Express } from "express";
 import { secret } from "../config.ts";
+import { fitsNewPassword } from "../../shared/accountValidation.ts";
 import { check } from "../http/validation.ts";
 export function installAuthRoutes(app: Express) {
   app.post("/auth/register", async (req, res) => {
     const data = check(
       z.object({
         name: z.string().trim().min(1).max(80),
-        email: z.string().email().max(120),
-        password: z.string().min(8).max(100),
+        email: z.string().trim().email().max(120),
+        password: z.string().min(8).max(100).refine(fitsNewPassword, "Password exceeds 72 UTF-8 bytes"),
       }),
       req.body,
     );
@@ -33,7 +34,7 @@ export function installAuthRoutes(app: Express) {
   });
   app.post("/auth/login", async (req, res) => {
     const data = check(
-      z.object({ email: z.string().email(), password: z.string() }),
+      z.object({ email: z.string().trim().email().max(120), password: z.string().min(1).max(100) }),
       req.body,
     );
     const user = await User.findOne({ email: data.email.toLowerCase() });

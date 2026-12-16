@@ -27,7 +27,7 @@ export function getToken() {
 }
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  if (!(init.body instanceof FormData) && !headers.has("Content-Type"))
+  if (init.body != null && !(init.body instanceof FormData) && !headers.has("Content-Type"))
     headers.set("Content-Type", "application/json");
   if (token && !headers.has("Authorization"))
     headers.set("Authorization", `Bearer ${token}`);
@@ -54,6 +54,8 @@ export async function readApiResponse<T>(
   path: string,
   response: Pick<Response, "headers" | "json" | "text" | "ok" | "status">,
 ): Promise<T> {
+  // A failed native connection has no HTTP status.
+  if (response.status === 0) throw new TypeError("Network request failed");
   const type = response.headers.get("content-type") || "";
   const result = type.includes("json")
     ? await response.json()
@@ -69,7 +71,8 @@ export async function readApiResponse<T>(
     );
   return result as T;
 }
-export const json = (method: string, data?: unknown): RequestInit => ({
-  method,
-  body: data === undefined ? undefined : JSON.stringify(data),
-});
+export function json(method: string, data?: unknown): RequestInit {
+  // Android's native transport may substitute a NUL byte for an absent POST body.
+  const payload = data === undefined && /^(POST|PUT|PATCH)$/i.test(method) ? {} : data;
+  return { method, body: JSON.stringify(payload) };
+}

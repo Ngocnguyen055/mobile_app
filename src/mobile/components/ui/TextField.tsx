@@ -11,6 +11,7 @@ type TextFieldProps = {
   editable?: boolean;
   label?: string;
   inputMode?: TextInputProps["inputMode"];
+  maxLength?: TextInputProps["maxLength"];
 };
 
 export default function TextField({
@@ -21,6 +22,7 @@ export default function TextField({
   editable = true,
   label,
   inputMode,
+  maxLength,
 }: TextFieldProps) {
   return (
     <TextInput
@@ -35,6 +37,7 @@ export default function TextField({
       autoCapitalize="sentences"
       editable={editable}
       inputMode={inputMode}
+      maxLength={maxLength}
     />
   );
 }

@@ -32,6 +32,25 @@ describe("mobile API requests", () => {
     expect(new Headers(request?.headers).get("Authorization")).toBe("Bearer test-token");
   });
 
+  it("treats native status zero as a network failure", async () => {
+    transport.mockResolvedValueOnce(Response.error() as Awaited<ReturnType<typeof expoFetch>>);
+    await expect(api("/chat/messages/group", json("POST", {}))).rejects.toMatchObject({
+      name: "TypeError", message: "Network request failed",
+    });
+  });
+
+  it("sends valid JSON for actions without arguments and leaves bodyless requests untyped", async () => {
+    transport.mockImplementation(async () => Response.json({}) as Awaited<ReturnType<typeof expoFetch>>);
+    await api("/projects/1/schedule-baseline", json("POST"));
+    const post = transport.mock.lastCall?.[1];
+    expect(post?.body).toBe("{}");
+    expect(new Headers(post?.headers).get("Content-Type")).toBe("application/json");
+    await api("/projects/1/tasks/2", json("DELETE"));
+    const remove = transport.mock.lastCall?.[1];
+    expect(remove?.body).toBeUndefined();
+    expect(new Headers(remove?.headers).has("Content-Type")).toBe(false);
+  });
+
   it("keeps the server status and code for scheduling conflicts", async () => {
     const response = Response.json({ error: "Schedule changed", code: "schedule_conflict" }, { status: 409 });
     transport.mockResolvedValueOnce(response as Awaited<ReturnType<typeof expoFetch>>);

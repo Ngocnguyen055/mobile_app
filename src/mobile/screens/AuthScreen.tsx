@@ -1,4 +1,6 @@
-import { uiCopy, useUiCopy } from "../services/language.ts";
+import { uiCopy, useLanguage, useUiCopy } from "../services/language.ts";
+import { fitsNewPassword } from "../../shared/accountValidation.ts";
+import DraftInput from "../components/ui/DraftInput.tsx";
 import { useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -54,6 +56,7 @@ export default function AuthScreen({
   onClearError,
 }: Props) {
   const uiCopy = useUiCopy();
+  const { t } = useLanguage();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -86,7 +89,10 @@ export default function AuthScreen({
     switch (field) {
       case "name": return value.trim() ? "" : uiCopy("Vui lòng nhập họ và tên.");
       case "email": return /^\S+@\S+\.\S+$/.test(value.trim()) ? "" : uiCopy("Nhập email đúng định dạng.");
-      case "password": return value.length >= 8 ? "" : uiCopy("Mật khẩu cần ít nhất 8 ký tự.");
+      case "password":
+        if (isRegister && !fitsNewPassword(value))
+          return t("Mật khẩu quá dài. Hãy rút ngắn còn tối đa 72 byte UTF-8.", "Shorten your password to at most 72 UTF-8 bytes.");
+        return value.length >= 8 ? "" : uiCopy("Mật khẩu cần ít nhất 8 ký tự.");
       case "confirmation": return value && value === password ? "" : uiCopy("Nhập lại đúng mật khẩu ở trên.");
     }
   };
@@ -183,7 +189,7 @@ export default function AuthScreen({
                   <Text style={styles.label}>{uiCopy("Họ và tên")}</Text>
                   <View style={fieldStyles("name")}>
                     <Icon name="user" size={18} color={colors.primaryDark} />
-                    <TextInput
+                    <DraftInput
                       accessibilityLabel={uiCopy("Họ và tên")}
                       ref={nameInput}
                       accessibilityHint={fieldErrors.name || undefined}
@@ -199,7 +205,7 @@ export default function AuthScreen({
                       placeholder={uiCopy("Nguyễn Văn A")}
                       placeholderTextColor={colors.textSoft}
                       style={styles.input}
-                      value={name}
+                      initialValue={name}
                     />
                   </View>
                   {fieldMessage("name")}
@@ -210,7 +216,8 @@ export default function AuthScreen({
                 <Text style={styles.label}>Email</Text>
                 <View style={fieldStyles("email")}>
                   <Icon name="mail" size={18} color={colors.primaryDark} />
-                  <TextInput
+                  <DraftInput
+                    key="email"
                     accessibilityLabel="Email"
                     accessibilityHint={fieldErrors.email || undefined}
                     autoCapitalize="none"
@@ -228,7 +235,7 @@ export default function AuthScreen({
                     placeholder="ban@email.com"
                     placeholderTextColor={colors.textSoft}
                     style={styles.input}
-                    value={email}
+                    initialValue={email}
                   />
                 </View>
                 {fieldMessage("email")}
@@ -238,7 +245,8 @@ export default function AuthScreen({
                 <Text style={styles.label}>{uiCopy("Mật khẩu")}</Text>
                 <View style={fieldStyles("password")}>
                   <Icon name="lock" size={18} color={colors.primaryDark} />
-                  <TextInput
+                  <DraftInput
+                    key={mode}
                     accessibilityLabel={uiCopy("Mật khẩu")}
                     accessibilityHint={fieldErrors.password || undefined}
                     autoCapitalize="none"
@@ -260,7 +268,7 @@ export default function AuthScreen({
                     placeholderTextColor={colors.textSoft}
                     secureTextEntry={!showPassword}
                     style={styles.input}
-                    value={password}
+                    initialValue={password}
                   />
                   <Pressable
                     accessibilityRole="button"
@@ -281,7 +289,7 @@ export default function AuthScreen({
                   <Text style={styles.label}>{uiCopy("Xác nhận mật khẩu")}</Text>
                   <View style={fieldStyles("confirmation")}>
                     <Icon name="lock" size={18} color={colors.primaryDark} />
-                    <TextInput
+                    <DraftInput
                       accessibilityLabel={uiCopy("Xác nhận mật khẩu")}
                       accessibilityHint={fieldErrors.confirmation || undefined}
                       autoCapitalize="none"
@@ -297,7 +305,7 @@ export default function AuthScreen({
                       returnKeyType="done"
                       secureTextEntry={!showPassword}
                       style={styles.input}
-                      value={confirmPassword}
+                      initialValue={confirmPassword}
                     />
                   </View>
                   {fieldMessage("confirmation")}
