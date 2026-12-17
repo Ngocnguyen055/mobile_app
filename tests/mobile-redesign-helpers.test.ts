@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CalendarEvent, Task } from "../src/mobile/types/api.ts";
 import { agendaNowIndex, agendaSlot, calendarAgenda, calendarTaskEntries } from "../src/mobile/utils/calendarAgenda.ts";
 import { parseViDateTime } from "../src/mobile/utils/calendar.ts";
-import { groupMyTasks } from "../src/mobile/utils/myTasks.ts";
+import { compareMyTasksNewestFirst, groupMyTasks, myTasksForPage } from "../src/mobile/utils/myTasks.ts";
 import { groupProjectTasksByStatus } from "../src/mobile/utils/projectWork.ts";
 
 const at = (value: string) => parseViDateTime(value).toISOString();
@@ -40,6 +40,54 @@ describe("My tasks date grouping", () => {
 
   it("omits empty sections", () => {
     expect(groupMyTasks([], now)).toEqual([]);
+  });
+});
+
+describe("My tasks newest first", () => {
+  it("interleaves task statuses by creation time regardless of deadlines", () => {
+    const tasks = [
+      { ...task("todo", "todo", null, "10/12/2026 09:00"), createdAt: at("02/12/2026 09:00") },
+      { ...task("done", "done", null, "07/12/2026 09:00"), createdAt: at("05/12/2026 09:00") },
+      { ...task("doing", "doing", null, "05/12/2026 09:00"), createdAt: at("03/12/2026 09:00") },
+    ];
+    expect(tasks.sort(compareMyTasksNewestFirst).map(({ _id }) => _id)).toEqual(["done", "doing", "todo"]);
+  });
+
+  it("uses an older task's MongoDB id timestamp and orders equal dates consistently", () => {
+    const time = at("15/12/2026 12:00");
+    const prefix = Math.floor(Date.parse(time) / 1000).toString(16);
+    const legacy = { _id: prefix + "0000000000000001" };
+    const newerIdAtSameTime = { _id: prefix + "0000000000000002", createdAt: time };
+    const newer = { _id: "newer", createdAt: at("16/12/2026 12:00") };
+    const undated = { _id: "undated" };
+    const rows = [legacy, undated, newerIdAtSameTime, newer];
+    expect(rows.sort(compareMyTasksNewestFirst)).toEqual([newer, newerIdAtSameTime, legacy, undated]);
+  });
+});
+
+describe("My tasks pagination", () => {
+  const tasks = Array.from({ length: 103 }, (_, index) => index + 1);
+
+  it("shows at most ten tasks per page and keeps every task in order", () => {
+    const firstPage = myTasksForPage(tasks, 0);
+    expect(firstPage.pageCount).toBe(11);
+    const pages = Array.from({ length: firstPage.pageCount }, (_, index) => myTasksForPage(tasks, index));
+    expect(pages.map(({ items }) => items.length)).toEqual([...Array(10).fill(10), 3]);
+    expect(pages.flatMap(({ items }) => items)).toEqual(tasks);
+  });
+
+  it("returns the last available page when the result count shrinks", () => {
+    expect(myTasksForPage(tasks.slice(0, 14), 10)).toEqual({
+      page: 1,
+      pageCount: 2,
+      items: [11, 12, 13, 14],
+    });
+    expect(myTasksForPage(tasks.slice(0, 10), 1)).toEqual({
+      page: 0,
+      pageCount: 1,
+      items: tasks.slice(0, 10),
+    });
+    expect(myTasksForPage([], 10)).toEqual({ page: 0, pageCount: 1, items: [] });
   });
 });
 

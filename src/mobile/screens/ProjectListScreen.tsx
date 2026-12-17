@@ -71,8 +71,8 @@ const ownershipOptions: ReadonlyArray<{
   ];
 
 const projectKinds = [
-  { value: "independent", label: "Độc lập" },
-  { value: "hierarchical", label: "Có dự án con" },
+  { value: "independent", label: "Dự án độc lập" },
+  { value: "hierarchical", label: "Dự án tổng" },
 ] as const;
 
 function ProjectListScreen({
@@ -255,6 +255,16 @@ function ProjectListScreen({
         />
       </View>}
       <FeedNotice subject={uiCopy("danh sách dự án")} status={status} onRetry={onRefresh} />
+      <View style={local.projectActions}>
+        <View style={local.rowCopy}>
+          <ProjectInvitations onJoined={async (joinedKind) => {
+            onKindChange(joinedKind);
+            onPageChange(0);
+            await onInvitationsChanged();
+          }} />
+        </View>
+        <ProjectTrash onRestored={onRefresh} />
+      </View>
       {!!pagination.items.length && <View>{pagination.items.map((item) => {
         const children = childProjects(item._id);
         const open = openTrees.includes(item._id);
@@ -344,14 +354,6 @@ function ProjectListScreen({
           </Pressable>
         </View>
       )}
-      <View style={local.auxiliary}>
-        <View style={local.rowCopy}><ProjectInvitations onJoined={async (joinedKind) => {
-          onKindChange(joinedKind);
-          onPageChange(0);
-          await onInvitationsChanged();
-        }} /></View>
-        <ProjectTrash onRestored={onRefresh} />
-      </View>
       <CreateProjectModal
         createVisible={createVisible}
         creating={creating}
@@ -388,7 +390,7 @@ const local = StyleSheet.create({
   branchLine: { position: "absolute", left: 0, width: 14, height: StyleSheet.hairlineWidth, backgroundColor: colors.primaryBorder },
   childRow: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 8, paddingLeft: 24,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  auxiliary: { flexDirection: "row", alignItems: "flex-start", gap: 8, marginTop: 8 },
+  projectActions: { flexDirection: "row", alignItems: "flex-start", gap: 8, marginTop: 8 },
   rowCopy: { flex: 1, minWidth: 0, gap: 2 },
   rowTitle: { color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: "600" },
   rowMeta: { color: colors.textSoft, fontSize: 14, lineHeight: 20 },

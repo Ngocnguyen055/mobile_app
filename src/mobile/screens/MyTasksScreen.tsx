@@ -1,10 +1,12 @@
 import { useLanguage, useUiCopy } from "../services/language.ts";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { taskWorkflowStatuses } from "../../shared/taskDependencyProgress.ts";
 import TaskStatusGlyph from "../components/tasks/TaskStatusGlyph.tsx";
+import Button from "../components/ui/Button.tsx";
 import { useDialog } from "../components/ui/DialogProvider.tsx";
-import EmptyState from "../components/ui/EmptyState.tsx";
 import DraftInput from "../components/ui/DraftInput.tsx";
+import EmptyState from "../components/ui/EmptyState.tsx";
 import Icon from "../components/ui/Icon.tsx";
 import IconButton from "../components/ui/IconButton.tsx";
 import { effectiveTaskStatus, taskStatusLabels } from "../domain/projectPolicy.ts";
@@ -13,10 +15,23 @@ import { styles } from "../styles/app.ts";
 import { colors, displayFont, radius, spacing } from "../styles/theme.ts";
 import type { Task } from "../types/api.ts";
 import { formatViDate, formatViDateTime, formatViTime } from "../utils/calendar.ts";
-import { groupMyTasks, isImportantTask, taskFilterCounts, taskProjectSource, type MyTaskFilter, type MyTaskSection } from "../utils/myTasks.ts";
+import {
+  compareMyTasksNewestFirst,
+  groupMyTasks,
+  matchesMyTaskFilter,
+  myTasksForPage,
+  taskFilterCounts,
+  taskProjectSource,
+  type MyTaskFilter,
+  type MyTaskSection,
+} from "../utils/myTasks.ts";
 
 const filters: ReadonlyArray<readonly [MyTaskFilter, string]> = [
-  ["all", "Tất cả"], ["open", "Đang mở"], ["late", "Quá hạn"], ["important", "Quan trọng"], ["done", "Đã xong"],
+  ["all", "Tất cả"],
+  ["open", "Đang mở"],
+  ...taskWorkflowStatuses.map((status) => [status, status === "done" ? "Đã xong" : taskStatusLabels[status]] as const),
+  ["late", taskStatusLabels.overdue],
+  ["important", "Quan trọng"],
 ];
 const sectionTitles: Record<MyTaskSection, readonly [string, string]> = {
   overdue: ["Quá hạn", "Overdue"],
@@ -31,10 +46,22 @@ const searchKey = (value: string) =>
   value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d").trim();
 const deadline = (task: Task) => task.dueAt ? Date.parse(task.dueAt) : Number.MAX_SAFE_INTEGER;
 
-export type MyTasksSession = { filter: MyTaskFilter; query: string; searchOpen: boolean; doneOpen: boolean };
+type TaskListSection = MyTaskSection | "all";
+type PagedTaskSection = "all" | "overdue" | "done";
+type TaskRow = { task: Task; source: ReturnType<typeof taskProjectSource> };
 
-export default function MyTasksScreen({ onOpenTask, onRegisterRefresh, session }: {
+export type MyTasksSession = {
+  filter: MyTaskFilter;
+  query: string;
+  searchOpen: boolean;
+  pages: Readonly<Record<PagedTaskSection, number>>;
+};
+
+const firstPages: MyTasksSession["pages"] = { all: 0, overdue: 0, done: 0 };
+
+export default function MyTasksScreen({ onOpenTask, onScrollToSection, onRegisterRefresh, session }: {
   onOpenTask: (task: Task) => void;
+  onScrollToSection: (offset: number) => void;
   session: RefObject<MyTasksSession | null>;
   /** Lets the parent's pull-to-refresh reuse this screen's own reload. */
   onRegisterRefresh?: (refresh: (() => Promise<unknown>) | null) => void;
@@ -48,12 +75,13 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh, session }
   const [filter, setFilter] = useState(() => session.current?.filter ?? "all");
   const [query, setQuery] = useState(() => session.current?.query ?? "");
   const [searchOpen, setSearchOpen] = useState(() => session.current?.searchOpen ?? false);
-  const [doneOpen, setDoneOpen] = useState(() => session.current?.doneOpen ?? false);
+  const [pages, setPages] = useState(() => ({ ...firstPages, ...session.current?.pages }));
   const searchInput = useRef<TextInput>(null);
+  const sectionOffsets = useRef<Partial<Record<PagedTaskSection, number>>>({});
   const request = useRef(0);
   useEffect(() => {
-    session.current = { filter, query, searchOpen, doneOpen };
-  }, [session, filter, query, searchOpen, doneOpen]);
+    session.current = { filter, query, searchOpen, pages };
+  }, [session, filter, query, searchOpen, pages]);
   const load = useCallback(async () => {
     const revision = ++request.current;
     setLoading(true);
@@ -61,7 +89,9 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh, session }
     try {
       const rows = await getMyTasks();
       if (revision === request.current)
-        setTasks(rows.sort((a, b) => deadline(a) - deadline(b) || a.title.localeCompare(b.title, "vi")));
+        setTasks(rows.sort((a, b) =>
+          deadline(a) - deadline(b) || a.title.localeCompare(b.title, "vi") || a._id.localeCompare(b._id),
+        ));
     } catch {
       if (revision === request.current) setIssue(true);
     } finally {
@@ -86,30 +116,91 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh, session }
     return { task, source, status: task.status, dueAt: task.dueAt,
       searchable: searchKey(`${task.title} ${source?.name ?? ""} ${source?.groupName ?? ""}`) };
   }), [tasks]);
-  const rows = indexed.filter(({ task, searchable }) => {
-      if (filter === "open" && task.status === "done") return false;
-      if (filter === "done" && task.status !== "done") return false;
-      if (filter === "late" && effectiveTaskStatus(task, now) !== "overdue") return false;
-      if (filter === "important" && !isImportantTask(task)) return false;
-      return searchable.includes(keyword);
-    });
-  const sections = groupMyTasks(rows, now);
+  const ordered = useMemo(() => filter === "all"
+    ? [...indexed].sort((left, right) => compareMyTasksNewestFirst(left.task, right.task))
+    : indexed, [filter, indexed]);
+  const rows = ordered.filter(({ task, searchable }) =>
+    searchable.includes(keyword) && matchesMyTaskFilter(task, filter, now),
+  );
+  const sections = filter === "all" ? [{ section: "all" as const, tasks: rows }] : groupMyTasks(rows, now);
+  const sectionPages = {
+    all: myTasksForPage(filter === "all" ? rows : [], pages.all),
+    overdue: myTasksForPage(sections.find(({ section }) => section === "overdue")?.tasks ?? [], pages.overdue),
+    done: myTasksForPage(sections.find(({ section }) => section === "done")?.tasks ?? [], pages.done),
+  };
+  const allPage = sectionPages.all.page;
+  const overduePage = sectionPages.overdue.page;
+  const donePage = sectionPages.done.page;
+  const searchPending = deferredQuery !== query;
   const filterLabel = uiCopy(filters.find(([value]) => value === filter)![1]);
+
+  useEffect(() => {
+    if (tasks && (pages.all !== allPage || pages.overdue !== overduePage || pages.done !== donePage)) {
+      setPages({ all: allPage, overdue: overduePage, done: donePage });
+    }
+  }, [tasks, pages, allPage, overduePage, donePage]);
+
+  const changeQuery = (value: string) => {
+    if (value === query) return;
+    setQuery(value);
+    setPages(firstPages);
+  };
+
+  const changeFilter = (value: MyTaskFilter) => {
+    if (value === filter) return;
+    setFilter(value);
+    setPages(firstPages);
+  };
+
+  const goToPage = (section: PagedTaskSection, nextPage: number) => {
+    setPages((current) => ({ ...current, [section]: nextPage }));
+    const offset = sectionOffsets.current[section];
+    if (offset !== undefined) onScrollToSection(offset);
+  };
 
   const openFilter = () => showDialog(uiCopy("Lọc công việc"), undefined, [
     ...filters.map(([value, label]) => ({
       text: uiCopy(label), detail: tasks ? String(filterCounts[value]) : undefined,
-      selected: value === filter, onPress: () => setFilter(value),
+      selected: value === filter, onPress: () => changeFilter(value),
     })),
     { text: uiCopy("Đóng"), style: "cancel" as const },
   ], { presentation: "sheet" });
 
-  const dueText = (task: Task, section: MyTaskSection) => {
+  const dueText = (task: Task, section: TaskListSection) => {
     if (!task.dueAt) return "";
     if (section === "today" || section === "tomorrow") return formatViTime(task.dueAt);
     const date = formatViDate(task.dueAt);
     // Keep the year when it is not this year, so "05/01" is never ambiguous.
     return date.slice(6) === formatViDate(now).slice(6) ? date.slice(0, 5) : date;
+  };
+
+  const renderTaskRow = ({ task, source }: TaskRow, section: TaskListSection) => {
+    const overdue = effectiveTaskStatus(task, now) === "overdue";
+    const project = source ? [source.groupName, source.name].filter(Boolean).join(" › ")
+      + (source.archived ? uiCopy(" · Đã lưu trữ") : "") : "";
+    const statusText = uiCopy(taskStatusLabels[task.status]);
+    const due = dueText(task, section);
+    const statusDetails = [
+      task.status === "review" || task.status === "changes" ? statusText : "",
+      overdue ? uiCopy("Quá hạn") : "",
+    ].filter(Boolean);
+    const label = [task.title, project, statusText, overdue ? uiCopy("Quá hạn") : "",
+      task.dueAt ? uiCopy("Hạn · {0}", formatViDateTime(task.dueAt)) : uiCopy("Chưa đặt hạn")].filter(Boolean).join(". ");
+    return (
+      <Pressable key={task._id} accessibilityRole="button" accessibilityLabel={label}
+        accessibilityHint={uiCopy("Mở công việc")} onPress={() => onOpenTask(task)}
+        style={({ pressed }) => [local.row, pressed && local.rowPressed]}>
+        <TaskStatusGlyph status={task.status} />
+        <View style={local.rowCopy}>
+          <Text style={[local.rowTitle, task.status === "done" && local.doneTitle]}>{task.title}</Text>
+          {!!project && <Text numberOfLines={2} style={local.rowMeta}>{project}</Text>}
+          {!!statusDetails.length && (
+            <Text style={[local.rowMeta, overdue ? local.danger : local.attention]}>{statusDetails.join(" · ")}</Text>
+          )}
+        </View>
+        {!!due && <Text style={[local.due, overdue && local.danger]}>{due}</Text>}
+      </Pressable>
+    );
   };
 
   return (
@@ -118,7 +209,7 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh, session }
         <Text accessibilityRole="header" style={local.title}>{t("Việc của tôi", "My tasks")}</Text>
         <IconButton icon={searchOpen ? "x" : "search"} label={searchOpen ? uiCopy("Đóng tìm kiếm") : uiCopy("Tìm công việc hoặc dự án")}
           onPress={() => {
-            if (searchOpen) setQuery("");
+            if (searchOpen) changeQuery("");
             else requestAnimationFrame(() => searchInput.current?.focus());
             setSearchOpen(!searchOpen);
           }} />
@@ -139,13 +230,13 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh, session }
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="search"
-            onChangeText={setQuery}
+            onChangeText={changeQuery}
             style={styles.projectSearchInput}
           />
         </View>
       )}
       {filter !== "all" && (
-        <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Xóa bộ lọc")} onPress={() => setFilter("all")} style={local.chip}>
+        <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Xóa bộ lọc")} onPress={() => changeFilter("all")} style={local.chip}>
           <Text style={local.chipText}>{uiCopy("Đang lọc: {0}", filterLabel)}</Text>
           <Icon name="x" size={14} color={colors.primaryDark} />
         </Pressable>
@@ -161,55 +252,41 @@ export default function MyTasksScreen({ onOpenTask, onRegisterRefresh, session }
         <EmptyState
           icon={tasks?.length ? "search" : "check-circle"}
           title={tasks?.length ? uiCopy("Không có công việc phù hợp") : uiCopy("Bạn chưa có công việc được giao")}
-          action={tasks?.length ? { label: uiCopy("Xóa bộ lọc"), onPress: () => { setFilter("all"); searchInput.current?.clear(); setQuery(""); } } : undefined}
+          action={tasks?.length ? { label: uiCopy("Xóa bộ lọc"), onPress: () => {
+            changeFilter("all");
+            searchInput.current?.clear();
+            changeQuery("");
+          } } : undefined}
         />
       )}
-      {sections.map(({ section, tasks: items }) => {
-        const collapsible = section === "done" && filter !== "done";
-        const open = !collapsible || doneOpen;
-        const heading = t(...sectionTitles[section]);
+      {!!rows.length && sections.map(({ section, tasks: items }) => {
+        const paged = section === "all" || section === "overdue" || section === "done";
+        const pagination = paged ? sectionPages[section] : null;
         return (
-          <View key={section} style={local.section}>
-            {collapsible ? (
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
-                accessibilityLabel={`${heading}, ${items.length}`} onPress={() => setDoneOpen(!open)} style={local.sectionHeader}>
-                <Text accessibilityRole="header" style={local.sectionTitle}>{heading}</Text>
-                <Text style={local.sectionCount}>{items.length}</Text>
-                <Icon name={open ? "chevron-up" : "chevron-down"} size={20} color={colors.text} />
-              </Pressable>
-            ) : (
+          <View key={section} style={local.section} onLayout={paged ? (event) => {
+            sectionOffsets.current[section] = event.nativeEvent.layout.y;
+          } : undefined}>
+            {section !== "all" && (
               <View style={local.sectionHeader}>
-                <Text accessibilityRole="header" style={[local.sectionTitle, section === "overdue" && local.danger]}>{heading}</Text>
+                <Text accessibilityRole="header" style={[local.sectionTitle, section === "overdue" && local.danger]}>
+                  {t(...sectionTitles[section])}
+                </Text>
                 <Text style={local.sectionCount}>{items.length}</Text>
               </View>
             )}
-            {open && items.map(({ task, source }) => {
-              const status = effectiveTaskStatus(task, now);
-              const overdue = status === "overdue";
-              const project = source ? [source.groupName, source.name].filter(Boolean).join(" › ")
-                + (source.archived ? uiCopy(" · Đã lưu trữ") : "") : "";
-              const statusText = uiCopy(taskStatusLabels[task.status]);
-              const due = dueText(task, section);
-              const label = [task.title, project, statusText, overdue ? uiCopy("Quá hạn") : "",
-                task.dueAt ? uiCopy("Hạn · {0}", formatViDateTime(task.dueAt)) : uiCopy("Chưa đặt hạn")].filter(Boolean).join(". ");
-              return (
-                <Pressable key={task._id} accessibilityRole="button" accessibilityLabel={label}
-                  accessibilityHint={uiCopy("Mở công việc")} onPress={() => onOpenTask(task)}
-                  style={({ pressed }) => [local.row, pressed && local.rowPressed]}>
-                  <TaskStatusGlyph status={task.status} />
-                  <View style={local.rowCopy}>
-                    <Text style={[local.rowTitle, task.status === "done" && local.doneTitle]}>{task.title}</Text>
-                    {!!project && <Text numberOfLines={2} style={local.rowMeta}>{project}</Text>}
-                    {(task.status === "review" || task.status === "changes" || overdue) && (
-                      <Text style={[local.rowMeta, overdue ? local.danger : local.attention]}>
-                        {[task.status === "review" || task.status === "changes" ? statusText : "", overdue ? uiCopy("Quá hạn") : ""].filter(Boolean).join(" · ")}
-                      </Text>
-                    )}
-                  </View>
-                  {!!due && <Text style={[local.due, overdue && local.danger]}>{due}</Text>}
-                </Pressable>
-              );
-            })}
+            {(pagination?.items ?? items).map((item) => renderTaskRow(item, section))}
+            {paged && pagination && pagination.pageCount > 1 && (
+              <View style={[styles.pagination, local.pagination]}>
+                <Button quiet label={t("‹ Trước", "‹ Previous")} disabled={searchPending || pagination.page === 0}
+                  onPress={() => goToPage(section, pagination.page - 1)} />
+                <Text accessibilityLiveRegion="polite" style={styles.pageLabel}>
+                  {uiCopy("Trang {0} / {1}", pagination.page + 1, pagination.pageCount)}
+                </Text>
+                <Button quiet label={t("Sau ›", "Next ›")}
+                  disabled={searchPending || pagination.page === pagination.pageCount - 1}
+                  onPress={() => goToPage(section, pagination.page + 1)} />
+              </View>
+            )}
           </View>
         );
       })}
@@ -225,6 +302,7 @@ const local = StyleSheet.create({
     borderRadius: radius.pill, backgroundColor: colors.primarySoft },
   chipText: { color: colors.primaryDark, fontSize: 13, fontWeight: "600" },
   section: { marginTop: 8 },
+  pagination: { flexWrap: "wrap" },
   sectionHeader: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8 },
   sectionTitle: { color: colors.text, fontSize: 18, lineHeight: 24, fontWeight: "700" },
   sectionCount: { flex: 1, color: colors.textSoft, fontSize: 15, fontVariant: ["tabular-nums"] },

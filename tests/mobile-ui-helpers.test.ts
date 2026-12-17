@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { pullRefreshAction, type PullSources } from "../src/mobile/hooks/usePullToRefresh.ts";
 import type { ChatContact } from "../src/mobile/types/api.ts";
 import { formatWeekdayDate } from "../src/mobile/utils/calendar.ts";
-import { taskFilterCounts, taskProjectSource } from "../src/mobile/utils/myTasks.ts";
+import { matchesMyTaskFilter, taskFilterCounts, taskProjectSource } from "../src/mobile/utils/myTasks.ts";
 
 describe("calendar weekday heading", () => {
   it("names the Vietnamese weekday before the date", () => {
@@ -42,16 +42,28 @@ describe("My tasks filter counts", () => {
       { status: "todo", dueAt: future, priority: "high" },
       { status: "doing", dueAt: past },
       { status: "todo", dueAt: null },
+      { status: "review", dueAt: future },
+      { status: "changes", dueAt: future, priority: "high" },
       { status: "done", dueAt: past, priority: "urgent" },
-    ], now)).toEqual({ all: 4, open: 3, late: 1, important: 1, done: 1 });
+    ], now)).toEqual({ all: 6, open: 5, todo: 2, doing: 1, review: 1, changes: 1, done: 1, late: 1, important: 2 });
   });
 
   it("does not count finished work as late even after its deadline", () => {
     expect(taskFilterCounts([{ status: "done", dueAt: past }], now).late).toBe(0);
   });
 
+  it("filters by workflow status independently of overdue", () => {
+    const task = { status: "doing", dueAt: past } as const;
+    expect(matchesMyTaskFilter(task, "doing", now)).toBe(true);
+    expect(matchesMyTaskFilter(task, "late", now)).toBe(true);
+    expect(matchesMyTaskFilter(task, "todo", now)).toBe(false);
+    expect(matchesMyTaskFilter(task, "done", now)).toBe(false);
+  });
+
   it("returns zeros for an empty list", () => {
-    expect(taskFilterCounts([], now)).toEqual({ all: 0, open: 0, late: 0, important: 0, done: 0 });
+    expect(taskFilterCounts([], now)).toEqual({
+      all: 0, open: 0, todo: 0, doing: 0, review: 0, changes: 0, done: 0, late: 0, important: 0,
+    });
   });
 });
 

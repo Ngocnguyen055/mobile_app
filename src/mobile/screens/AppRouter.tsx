@@ -359,7 +359,9 @@ export default function AppRouter({
         >
           <ErrorBanner message={error} onDismiss={onClearError} />
           {mainView === "myTasks" && (
-            <MyTasksScreen session={myTasksSession} onOpenTask={(task) => openPersonalTask(task, "myTasks")} onRegisterRefresh={pullToRefresh.registerScreenRefresh} />
+            <MyTasksScreen session={myTasksSession} onOpenTask={(task) => openPersonalTask(task, "myTasks")}
+              onScrollToSection={(y) => contentScroll.current?.scrollTo({ y, animated: true })}
+              onRegisterRefresh={pullToRefresh.registerScreenRefresh} />
           )}
           {mainView === "calendar" && (
             <FeedNotice
