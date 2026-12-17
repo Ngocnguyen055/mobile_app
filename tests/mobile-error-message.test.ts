@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { errorMessage } from "../src/mobile/utils/errors.ts";
+import { errorMessage } from "../frontend/utils/errors.ts";
 
 describe("errorMessage", () => {
   it("uses the message of an Error", () => {

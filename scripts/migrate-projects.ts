@@ -9,12 +9,12 @@ import {
   Document,
   Comment,
   Notification,
-} from "../src/api/models.ts";
+} from "../backend/models.ts";
 import {
   idOf,
   projectMemberIds,
   type ProjectRole,
-} from "../src/api/projectAccess.ts";
+} from "../backend/projectAccess.ts";
 
 // Dry run is the default. Run with --apply only after taking a database backup.
 const apply = process.argv.includes("--apply");

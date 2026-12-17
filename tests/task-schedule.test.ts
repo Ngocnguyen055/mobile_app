@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeProjectSchedule, findScheduleConflicts, planScheduleChange, type ScheduleTask } from "../src/shared/taskSchedule.ts";
+import { analyzeProjectSchedule, findScheduleConflicts, planScheduleChange, type ScheduleTask } from "../shared/taskSchedule.ts";
 
 const at = (hour: number, minute = 0) => new Date(Date.UTC(2028, 0, 3, hour, minute)).toISOString();
 const task = (id: string, start: number, finish: number, dependencies: ScheduleTask["dependencies"] = []): ScheduleTask => ({

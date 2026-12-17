@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Project } from "../src/mobile/services/api.ts";
+import type { Project } from "../frontend/services/api.ts";
 import {
   filterProjects,
   orderProjectsNewestFirst,
   projectPageCount,
   projectsForPage,
-} from "../src/mobile/utils/projectList.ts";
+} from "../frontend/utils/projectList.ts";
 
 const project = (id: string, createdAt: string) =>
   ({ _id: id, createdAt }) as Project;

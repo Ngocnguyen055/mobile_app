@@ -3,7 +3,7 @@ import {
   taskProgressBlocks,
   type TaskDependency,
   type TaskWorkflowStatus,
-} from "../src/shared/taskDependencyProgress.ts";
+} from "../shared/taskDependencyProgress.ts";
 
 const predecessorId = "task-a";
 const now = Date.parse("2026-12-02T10:00:00Z");

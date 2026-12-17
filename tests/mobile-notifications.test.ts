@@ -8,9 +8,9 @@ import {
   notificationProjectContext,
   notificationTaskStatus,
   notificationVisual,
-} from "../src/mobile/domain/notifications.ts";
-import { setUiLanguage } from "../src/mobile/services/language.ts";
-import type { InboxNotification } from "../src/mobile/types/api.ts";
+} from "../frontend/domain/notifications.ts";
+import { setUiLanguage } from "../frontend/services/language.ts";
+import type { InboxNotification } from "../frontend/types/api.ts";
 
 type Project = NonNullable<InboxNotification["project"]>;
 const project = (overrides: Partial<Project> = {}) =>

@@ -7,9 +7,9 @@ import mongoose, { type ClientSession } from "mongoose";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ChatChannelPin, ChatGroupRecord, Project } from "../src/api/models.ts";
-import * as accessModule from "../src/api/projectAccess.ts";
-import { installProjectRoutes } from "../src/api/projectRoutes.ts";
+import { ChatChannelPin, ChatGroupRecord, Project } from "../backend/models.ts";
+import * as accessModule from "../backend/projectAccess.ts";
+import { installProjectRoutes } from "../backend/projectRoutes.ts";
 
 const owner = "100000000000000000000001";
 const member = "100000000000000000000002";

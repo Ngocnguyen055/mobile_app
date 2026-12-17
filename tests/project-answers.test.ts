@@ -1,20 +1,20 @@
 import type { Express, Request, RequestHandler, Response } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installProjectAnswerRoutes } from "../src/api/projects/answerRoutes.ts";
-vi.mock("../src/api/projects/assistantAccess.ts", async (original) => ({
-  ...await original<typeof import("../src/api/projects/assistantAccess.ts")>(), readAssistantLevel: async () => "confirm",
+import { installProjectAnswerRoutes } from "../backend/projects/answerRoutes.ts";
+vi.mock("../backend/projects/assistantAccess.ts", async (original) => ({
+  ...await original<typeof import("../backend/projects/assistantAccess.ts")>(), readAssistantLevel: async () => "confirm",
 }));
-import { projectContentPattern, rankProjectSources } from "../src/api/projects/answerSearch.ts";
-import { answerDayMateHelp } from "../src/api/projects/dayMateHelp.ts";
-import { groundedAssistantFlow, type ProjectAnswer, type ProjectAnswerExchange } from "../src/shared/projectAnswers.ts";
-import { permissionsForProject } from "../src/api/projectAccess.ts";
+import { projectContentPattern, rankProjectSources } from "../backend/projects/answerSearch.ts";
+import { answerDayMateHelp } from "../backend/projects/dayMateHelp.ts";
+import { groundedAssistantFlow, type ProjectAnswer, type ProjectAnswerExchange } from "../shared/projectAnswers.ts";
+import { permissionsForProject } from "../backend/projectAccess.ts";
 
 const models = vi.hoisted(() => ({
   access: vi.fn(), aggregate: vi.fn(), findTasks: vi.fn(), countTasks: vi.fn(), findPosts: vi.fn(), visiblePosts: vi.fn(),
   findUsers: vi.fn(), findEvents: vi.fn(), findFiles: vi.fn(), findComments: vi.fn(), findGroups: vi.fn(),
   findProjects: vi.fn(), findMemberships: vi.fn(), accessibleProjectIds: vi.fn(), readCalendar: vi.fn(), findMessages: vi.fn(),
 }));
-vi.mock("../src/api/models.ts", () => ({
+vi.mock("../backend/models.ts", () => ({
   Task: { aggregate: models.aggregate, find: models.findTasks, countDocuments: models.countTasks },
   Discussion: { find: models.findPosts, distinct: models.visiblePosts },
   User: { find: models.findUsers }, Event: { find: models.findEvents }, Comment: { find: models.findComments },
@@ -22,12 +22,12 @@ vi.mock("../src/api/models.ts", () => ({
   ProjectMember: { find: models.findMemberships },
   ChatGroupRecord: { find: models.findGroups }, ChatMessageRecord: { find: models.findMessages }, Document: { find: models.findFiles },
 }));
-vi.mock("../src/api/projectAccess.ts", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../src/api/projectAccess.ts")>(),
+vi.mock("../backend/projectAccess.ts", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../backend/projectAccess.ts")>(),
   projectAccess: models.access,
   accessibleProjectIds: models.accessibleProjectIds,
 }));
-vi.mock("../src/api/calendar/readFeed.ts", () => ({ readCalendarFeed: models.readCalendar }));
+vi.mock("../backend/calendar/readFeed.ts", () => ({ readCalendarFeed: models.readCalendar }));
 
 const projectId = "507f1f77bcf86cd799439011";
 const project = {

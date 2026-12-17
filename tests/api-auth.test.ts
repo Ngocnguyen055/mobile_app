@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createApi } from "../src/api/index.ts";
-import { fitsNewPassword } from "../src/shared/accountValidation.ts";
+import { createApi } from "../backend/index.ts";
+import { fitsNewPassword } from "../shared/accountValidation.ts";
 import type { AddressInfo } from "node:net";
 
 describe("API guards without a database connection", () => {

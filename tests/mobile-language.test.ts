@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { projectChannelLabel } from "../src/mobile/domain/chat.ts";
-import { dependencyCondition } from "../src/mobile/domain/taskDependencies.ts";
-import { formatCopy, setUiLanguage, translateSystemCopy } from "../src/mobile/services/language.ts";
+import { projectChannelLabel } from "../frontend/domain/chat.ts";
+import { dependencyCondition } from "../frontend/domain/taskDependencies.ts";
+import { formatCopy, setUiLanguage, translateSystemCopy } from "../frontend/services/language.ts";
 
 describe("DayMate interface language", () => {
   it("switches interface text while keeping user-entered values unchanged", () => {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { InboxNotification } from "../src/mobile/types/api.ts";
+import type { InboxNotification } from "../frontend/types/api.ts";
 
 // A tiny stand-in for React: keeps hook state between "renders" so the hook
 // can be driven without a device or a renderer.
@@ -38,9 +38,9 @@ vi.mock("react", async (importOriginal) => ({
   },
 }));
 vi.mock("react-native", () => ({ AppState: appState }));
-vi.mock("../src/mobile/services/api.ts", () => api);
+vi.mock("../frontend/services/api.ts", () => api);
 
-import { useNotificationInbox } from "../src/mobile/hooks/useNotificationInbox.ts";
+import { useNotificationInbox } from "../frontend/hooks/useNotificationInbox.ts";
 
 const notification = (id: string, readAt: string | null = null): InboxNotification => ({
   _id: id,

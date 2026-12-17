@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 import jwt from "jsonwebtoken";
-import { createApi } from "../src/api/index.ts";
-import { Project, Task } from "../src/api/models.ts";
-import * as projectAccess from "../src/api/projectAccess.ts";
-import * as notifications from "../src/api/notifications.ts";
-import { ProjectActivity } from "../src/api/projects/trackingModels.ts";
+import { createApi } from "../backend/index.ts";
+import { Project, Task } from "../backend/models.ts";
+import * as projectAccess from "../backend/projectAccess.ts";
+import * as notifications from "../backend/notifications.ts";
+import { ProjectActivity } from "../backend/projects/trackingModels.ts";
 import { Types, type ClientSession } from "mongoose";
 
 const userId = "000000000000000000000001";

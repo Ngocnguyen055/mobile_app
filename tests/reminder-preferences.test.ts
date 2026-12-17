@@ -10,13 +10,13 @@ vi.mock("expo-secure-store", () => ({
 }));
 
 vi.mock("expo-notifications", () => ({}));
-vi.mock("../src/mobile/services/storage/database.ts", () => ({}));
+vi.mock("../frontend/services/storage/database.ts", () => ({}));
 
 import {
   loadReminderPreferences,
   saveReminderPreference,
-} from "../src/mobile/services/reminderPreferences.ts";
-import { loadAppPreferences, saveAppPreference } from "../src/mobile/services/appPreferences.ts";
+} from "../frontend/services/reminderPreferences.ts";
+import { loadAppPreferences, saveAppPreference } from "../frontend/services/appPreferences.ts";
 
 describe("mobile reminder preferences", () => {
   beforeEach(() => stored.clear());

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CalendarEvent } from "../src/mobile/types/api.ts";
+import type { CalendarEvent } from "../frontend/types/api.ts";
 
 const notificationMocks = vi.hoisted(() => ({
   cancel: vi.fn(async (_id: string) => undefined),
@@ -19,14 +19,14 @@ vi.mock("expo-notifications", () => ({
   scheduleNotificationAsync: notificationMocks.schedule,
 }));
 
-vi.mock("../src/mobile/services/storage/database.ts", () => ({
+vi.mock("../frontend/services/storage/database.ts", () => ({
   db: async () => ({
     getFirstAsync: databaseMocks.getFirst,
     runAsync: databaseMocks.run,
   }),
 }));
 
-import { syncEventReminder } from "../src/mobile/services/reminders.ts";
+import { syncEventReminder } from "../frontend/services/reminders.ts";
 
 type ScheduledRequest = {
   content: { title: string };

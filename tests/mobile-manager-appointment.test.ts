@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Project, ProjectChildSummary, User } from "../src/mobile/types/api.ts";
+import type { Project, ProjectChildSummary, User } from "../frontend/types/api.ts";
 
 const mocks = vi.hoisted(() => ({
   state: [] as unknown[],
@@ -19,14 +19,14 @@ vi.mock("react", async (importOriginal) => ({
   },
   useEffect: vi.fn(),
 }));
-vi.mock("../src/mobile/services/api.ts", () => ({
+vi.mock("../frontend/services/api.ts", () => ({
   appointProjectManager: mocks.appoint,
   addProjectMember: vi.fn(),
   getProject: vi.fn(),
   removeProjectMember: vi.fn(),
 }));
 
-import { useProjectManagement } from "../src/mobile/hooks/useProjectManagement.ts";
+import { useProjectManagement } from "../frontend/hooks/useProjectManagement.ts";
 
 const an: User = { _id: "an", name: "An", email: "an@example.test" };
 const chi: User = { _id: "chi", name: "Chi", email: "chi@example.test" };

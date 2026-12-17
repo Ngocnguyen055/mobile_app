@@ -8,7 +8,7 @@ import {
   Task,
   Event,
   Discussion,
-} from "../src/api/models.ts";
+} from "../backend/models.ts";
 
 await mongoose.connect(
   process.env.MONGO_URL || "mongodb://127.0.0.1:27017/student_planner",

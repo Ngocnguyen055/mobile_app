@@ -2,6 +2,14 @@
 
 DayMate là ứng dụng Android quản lý lịch, công việc và dự án nhóm. Repository gồm ứng dụng mobile, API và các script phát triển.
 
+## Cấu trúc dự án
+
+- `frontend/` chứa ứng dụng React Native/Expo, giao diện, điều hướng và các hàm gọi API.
+- `backend/` chứa API Express, xác thực, kiểm tra quyền và truy cập MongoDB.
+- `shared/` chứa các kiểu dữ liệu và quy tắc nghiệp vụ dùng chung.
+
+Xem cách lần theo một chức năng trong [Bản đồ mã nguồn](docs/code-map.md).
+
 ## Công nghệ
 
 - Mobile: React Native + Expo development build + TypeScript.
@@ -169,11 +177,11 @@ Với Medium Phone đang chạy, kết quả `devices -l` phải có dòng `emul
 Nếu chỉ cần tạo APK debug mà không cài lên emulator:
 
 ```powershell
-cd src/mobile/android
+cd frontend/android
 .\gradlew.bat app:assembleDebug -x lint -x test
 ```
 
-APK nằm tại `src/mobile/android/app/build/outputs/apk/debug/app-debug.apk`. Đây là bản debug/development, không phải APK release đã ký để phát hành.
+APK nằm tại `frontend/android/app/build/outputs/apk/debug/app-debug.apk`. Đây là bản debug/development, không phải APK release đã ký để phát hành.
 
 ### JDK và Android SDK trên Windows
 
@@ -184,7 +192,7 @@ $env:JAVA_HOME = "C:\Java\jdk-17"
 $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 ```
 
-Nếu Gradle không thấy SDK, tạo `src/mobile/android/local.properties` trên máy cá nhân:
+Nếu Gradle không thấy SDK, tạo `frontend/android/local.properties` trên máy cá nhân:
 
 ```properties
 sdk.dir=C:\\Users\\TEN_BAN\\AppData\\Local\\Android\\Sdk
@@ -192,7 +200,7 @@ sdk.dir=C:\\Users\\TEN_BAN\\AppData\\Local\\Android\\Sdk
 
 `local.properties` là cấu hình riêng của máy và không nên commit.
 
-Nếu `src/mobile/android/gradle.properties` có `org.gradle.java.home`, giá trị đó phải trỏ tới JDK 17 phù hợp; nó có thể ghi đè JDK chọn qua `JAVA_HOME`. JBR đi kèm Android Studio mới có thể là Java 24/25. Với cấu hình build hiện tại, dùng JDK 17 để tránh lỗi Prefab/CMake kèm thông báo `A restricted method in java.lang.System has been called`.
+Nếu `frontend/android/gradle.properties` có `org.gradle.java.home`, giá trị đó phải trỏ tới JDK 17 phù hợp; nó có thể ghi đè JDK chọn qua `JAVA_HOME`. JBR đi kèm Android Studio mới có thể là Java 24/25. Với cấu hình build hiện tại, dùng JDK 17 để tránh lỗi Prefab/CMake kèm thông báo `A restricted method in java.lang.System has been called`.
 
 Nếu SDK nằm ở ổ khác, dùng đúng thư mục có `platform-tools/adb.exe` cho cả `ANDROID_HOME` và `sdk.dir`. Ví dụ với SDK tại `F:\Downloads\AndroidSdk`:
 

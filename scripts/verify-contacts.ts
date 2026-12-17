@@ -2,8 +2,8 @@ import "dotenv/config";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import mongoose from "mongoose";
-import { createApi } from "../src/api/index.ts";
-import { Project } from "../src/api/models.ts";
+import { createApi } from "../backend/index.ts";
+import { Project } from "../backend/models.ts";
 
 const mongoUrl = process.env.MONGO_URL;
 if (!mongoUrl) throw new Error("Thiếu MONGO_URL trong .env");

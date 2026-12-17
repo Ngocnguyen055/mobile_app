@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { lastWorkloadWeek, summarizeDraftWorkload, summarizeWorkload, workloadWeekMs, workloadWeekStart } from "../src/shared/projectWorkload.ts";
-import { compareScheduleBaseline } from "../src/shared/scheduleBaseline.ts";
-import { taskInput, taskPatchInput } from "../src/api/tasks/schemas.ts";
+import { lastWorkloadWeek, summarizeDraftWorkload, summarizeWorkload, workloadWeekMs, workloadWeekStart } from "../shared/projectWorkload.ts";
+import { compareScheduleBaseline } from "../shared/scheduleBaseline.ts";
+import { taskInput, taskPatchInput } from "../backend/tasks/schemas.ts";
 
 const member = { _id: "member" };
 const sunday = "2026-12-06T09:00:00+07:00";

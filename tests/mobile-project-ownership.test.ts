@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { Project, User } from "../src/mobile/services/api.ts";
+import type { Project, User } from "../frontend/services/api.ts";
 import {
   filterProjects,
   formatProjectDatePeriod,
   moveProjectDatePeriod,
   projectOwnerDetails,
-} from "../src/mobile/utils/projectList.ts";
+} from "../frontend/utils/projectList.ts";
 
 const me: User = {
   _id: "000000000000000000000001",

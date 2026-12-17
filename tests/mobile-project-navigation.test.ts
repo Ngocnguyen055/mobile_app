@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Project } from "../src/mobile/types/api.ts";
-import type { MainView } from "../src/mobile/types/index.ts";
+import type { Project } from "../frontend/types/api.ts";
+import type { MainView } from "../frontend/types/index.ts";
 
-vi.mock("../src/mobile/services/api.ts", () => ({ ApiError: class extends Error {} }));
-vi.mock("../src/mobile/services/local.ts", () => ({ clearAllReminders: vi.fn() }));
+vi.mock("../frontend/services/api.ts", () => ({ ApiError: class extends Error {} }));
+vi.mock("../frontend/services/local.ts", () => ({ clearAllReminders: vi.fn() }));
 
-import { useAppActions } from "../src/mobile/hooks/useAppActions.ts";
-import { useProjectCoordinator } from "../src/mobile/hooks/useProjectCoordinator.ts";
+import { useAppActions } from "../frontend/hooks/useAppActions.ts";
+import { useProjectCoordinator } from "../frontend/hooks/useProjectCoordinator.ts";
 
 type ActionOptions = Parameters<typeof useAppActions>[0];
 

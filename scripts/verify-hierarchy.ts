@@ -3,14 +3,14 @@ import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { TokenVerifier } from "livekit-server-sdk";
-import type { CrossProjectLinks, CrossProjectTask } from "../src/shared/crossProjectLinks.ts";
-import type { ProjectAnswer } from "../src/shared/projectAnswers.ts";
-import type { ActivityRow, CursorPage, WorkLogPage } from "../src/shared/projectTracking.ts";
-import type { ProjectEffort } from "../src/shared/projectTracking.ts";
-import type { DayMateSearchResults } from "../src/shared/dayMateSearch.ts";
-import { ProjectActivity, TaskWorkLog } from "../src/api/projects/trackingModels.ts";
-import type { SchedulePreview, ScheduleRevisionRow } from "../src/shared/taskSchedule.ts";
-import { createApi } from "../src/api/index.ts";
+import type { CrossProjectLinks, CrossProjectTask } from "../shared/crossProjectLinks.ts";
+import type { ProjectAnswer } from "../shared/projectAnswers.ts";
+import type { ActivityRow, CursorPage, WorkLogPage } from "../shared/projectTracking.ts";
+import type { ProjectEffort } from "../shared/projectTracking.ts";
+import type { DayMateSearchResults } from "../shared/dayMateSearch.ts";
+import { ProjectActivity, TaskWorkLog } from "../backend/projects/trackingModels.ts";
+import type { SchedulePreview, ScheduleRevisionRow } from "../shared/taskSchedule.ts";
+import { createApi } from "../backend/index.ts";
 import {
   User,
   Project,
@@ -25,8 +25,8 @@ import {
   Document,
   Comment,
   Notification,
-} from "../src/api/models.ts";
-import { runDeadlineNotifications } from "../src/api/notifications.ts";
+} from "../backend/models.ts";
+import { runDeadlineNotifications } from "../backend/notifications.ts";
 
 // Use an isolated database on the configured cluster. Never migrate or alter the app database.
 const uri = process.env.MONGO_URL;

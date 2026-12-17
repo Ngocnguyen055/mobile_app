@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { Types } from "mongoose";
 import { afterEach, expect, it, vi } from "vitest";
-import { Event } from "../src/api/models.ts";
+import { Event } from "../backend/models.ts";
 import {
   googleAuthorizationUrl,
   GoogleCalendarError,
@@ -14,15 +14,15 @@ import {
   readGoogleCalendarConfig,
   seal,
   unseal,
-} from "../src/api/calendar/googleClient.ts";
-import * as googleItems from "../src/api/calendar/googleItems.ts";
-import { assignedGoogleEvent, personalGoogleEvent } from "../src/api/calendar/googleItems.ts";
-import { parseGoogleEvent, toCalendarPreview } from "../src/api/calendar/googleInbound.ts";
-import { runNextGoogleCalendarSync, writeGoogleEvent } from "../src/api/calendar/googleSync.ts";
-import { GoogleCalendarConnection, GoogleCalendarEventLink, GoogleCalendarPreview, queueGoogleCalendarSync } from "../src/api/calendar/googleModels.ts";
-import { installGoogleEventRoutes } from "../src/api/calendar/googleEventRoutes.ts";
-import { errorHandler } from "../src/api/http/errorHandler.ts";
-import { datedGoogleTask, listDatedGoogleTasks, syncGoogleTaskPreview } from "../src/api/calendar/googleTasks.ts";
+} from "../backend/calendar/googleClient.ts";
+import * as googleItems from "../backend/calendar/googleItems.ts";
+import { assignedGoogleEvent, personalGoogleEvent } from "../backend/calendar/googleItems.ts";
+import { parseGoogleEvent, toCalendarPreview } from "../backend/calendar/googleInbound.ts";
+import { runNextGoogleCalendarSync, writeGoogleEvent } from "../backend/calendar/googleSync.ts";
+import { GoogleCalendarConnection, GoogleCalendarEventLink, GoogleCalendarPreview, queueGoogleCalendarSync } from "../backend/calendar/googleModels.ts";
+import { installGoogleEventRoutes } from "../backend/calendar/googleEventRoutes.ts";
+import { errorHandler } from "../backend/http/errorHandler.ts";
+import { datedGoogleTask, listDatedGoogleTasks, syncGoogleTaskPreview } from "../backend/calendar/googleTasks.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();

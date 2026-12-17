@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { summarizeEffort } from "../src/shared/projectTracking.ts";
+import { summarizeEffort } from "../shared/projectTracking.ts";
 
 it("separates missing estimates, zero estimates and removed tasks from overrun ranking", () => {
   const tasks = Array.from({ length: 8 }, (_, i) => ({

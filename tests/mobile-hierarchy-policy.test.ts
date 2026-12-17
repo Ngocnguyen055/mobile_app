@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Project, Task } from "../src/mobile/services/api.ts";
+import type { Project, Task } from "../frontend/services/api.ts";
 import {
   canChangeTaskStatus,
   canCreateTask,
@@ -7,7 +7,7 @@ import {
   effectiveTaskStatus,
   managedProjectsForMember,
   orderedProjectMembers,
-} from "../src/mobile/domain/projectPolicy.ts";
+} from "../frontend/domain/projectPolicy.ts";
 
 describe("mobile hierarchical project policy", () => {
   const project = {

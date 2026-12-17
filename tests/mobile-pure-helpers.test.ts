@@ -1,18 +1,18 @@
 // The app resolves its own copy of livekit-client; build errors from that same copy.
-import { ConnectionError, ConnectionErrorReason } from "../src/mobile/node_modules/livekit-client";
+import { ConnectionError, ConnectionErrorReason } from "../frontend/node_modules/livekit-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("expo-file-system/legacy", () => ({ getInfoAsync: vi.fn() }));
 import * as FileSystem from "expo-file-system/legacy";
 
-import { describeCallConnectionError, isCallTransportFailure } from "../src/mobile/domain/callFeedback.ts";
-import { chatGroupForProject } from "../src/mobile/domain/projectChat.ts";
-import { formatScheduleDuration } from "../src/mobile/domain/taskSchedule.ts";
-import { formatHours, hoursInput, parseHours } from "../src/mobile/domain/workload.ts";
-import type { Project } from "../src/mobile/types/api.ts";
-import { selectedAttachmentValidationError } from "../src/mobile/utils/attachments.ts";
-import { parseResourceAmount, projectResourceValues, sameResourceValues } from "../src/mobile/utils/projectResources.ts";
-import { adjustableMemberPermissions, inheritedMemberPermissions, projectRoleLabels } from "../src/shared/memberPermissions.ts";
+import { describeCallConnectionError, isCallTransportFailure } from "../frontend/domain/callFeedback.ts";
+import { chatGroupForProject } from "../frontend/domain/projectChat.ts";
+import { formatScheduleDuration } from "../frontend/domain/taskSchedule.ts";
+import { formatHours, hoursInput, parseHours } from "../frontend/domain/workload.ts";
+import type { Project } from "../frontend/types/api.ts";
+import { selectedAttachmentValidationError } from "../frontend/utils/attachments.ts";
+import { parseResourceAmount, projectResourceValues, sameResourceValues } from "../frontend/utils/projectResources.ts";
+import { adjustableMemberPermissions, inheritedMemberPermissions, projectRoleLabels } from "../shared/memberPermissions.ts";
 
 const project = (overrides: Partial<Project> = {}) => ({
   _id: "project-1",

@@ -7,11 +7,11 @@ import mongoose, { type ClientSession } from "mongoose";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { Project, ProjectInvitation, ProjectMember, Task, User } from "../src/api/models.ts";
-import * as accessModule from "../src/api/projectAccess.ts";
-import * as notifications from "../src/api/notifications.ts";
-import * as tracking from "../src/api/projects/trackingModels.ts";
-import { installProjectRoutes } from "../src/api/projectRoutes.ts";
+import { Project, ProjectInvitation, ProjectMember, Task, User } from "../backend/models.ts";
+import * as accessModule from "../backend/projectAccess.ts";
+import * as notifications from "../backend/notifications.ts";
+import * as tracking from "../backend/projects/trackingModels.ts";
+import { installProjectRoutes } from "../backend/projectRoutes.ts";
 
 const director = "100000000000000000000001";
 const manager = "100000000000000000000002";

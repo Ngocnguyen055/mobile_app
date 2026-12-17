@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import type {
   ChatMessage,
   StoredMessage,
-} from "../src/mobile/domain/chat.ts";
+} from "../frontend/domain/chat.ts";
 import {
   canSendDirect,
   directMessageStatusLabel,
   directMessagesForContact,
   hasNewDirectIncomingMessage,
   latestDirectMessagesByContact,
-} from "../src/mobile/domain/directChatPolicy.ts";
+} from "../frontend/domain/directChatPolicy.ts";
 
 const CURRENT = "peer-a";
 const CONTACT = "peer-b";

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { pullRefreshAction, type PullSources } from "../src/mobile/hooks/usePullToRefresh.ts";
-import type { ChatContact } from "../src/mobile/types/api.ts";
-import { formatWeekdayDate } from "../src/mobile/utils/calendar.ts";
-import { matchesMyTaskFilter, taskFilterCounts, taskProjectSource } from "../src/mobile/utils/myTasks.ts";
+import { pullRefreshAction, type PullSources } from "../frontend/hooks/usePullToRefresh.ts";
+import type { ChatContact } from "../frontend/types/api.ts";
+import { formatWeekdayDate } from "../frontend/utils/calendar.ts";
+import { matchesMyTaskFilter, taskFilterCounts, taskProjectSource } from "../frontend/utils/myTasks.ts";
 
 describe("calendar weekday heading", () => {
   it("names the Vietnamese weekday before the date", () => {

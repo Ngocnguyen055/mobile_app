@@ -14,7 +14,7 @@ import {
 import type {
   ChatMessage,
   StoredMessage,
-} from "../src/mobile/domain/chat.ts";
+} from "../frontend/domain/chat.ts";
 
 const sqliteState = vi.hoisted(() => ({
   database: null as DatabaseSync | null,
@@ -153,13 +153,13 @@ function seedLegacyMessages(database: DatabaseSync) {
 }
 
 describe("MobileStore direct-message migration", () => {
-  let MobileStore: typeof import("../src/mobile/services/local.ts").MobileStore;
+  let MobileStore: typeof import("../frontend/services/local.ts").MobileStore;
 
   beforeAll(async () => {
     const database = new DatabaseSync(":memory:");
     sqliteState.database = database;
     seedLegacyMessages(database);
-    ({ MobileStore } = await import("../src/mobile/services/local.ts"));
+    ({ MobileStore } = await import("../frontend/services/local.ts"));
   });
 
   afterAll(() => {

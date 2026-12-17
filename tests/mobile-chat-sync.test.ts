@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { StoredMessage } from "../src/mobile/domain/chat.ts";
-import type { ChatOutboxItem } from "../src/mobile/services/storage/types.ts";
+import type { StoredMessage } from "../frontend/domain/chat.ts";
+import type { ChatOutboxItem } from "../frontend/services/storage/types.ts";
 import {
   ApiError,
   persistDirectChatMessage,
   persistGroupChatMessage,
   syncStoredChatMessages,
-} from "../src/mobile/services/api.ts";
-import { flushChatOutbox, pullChatMessages } from "../src/mobile/services/chat/persistence.ts";
+} from "../frontend/services/api.ts";
+import { flushChatOutbox, pullChatMessages } from "../frontend/services/chat/persistence.ts";
 
-vi.mock("../src/mobile/services/api.ts", () => ({
+vi.mock("../frontend/services/api.ts", () => ({
   ApiError: class extends Error {
     constructor(message: string, public status: number, public path: string) {
       super(message);

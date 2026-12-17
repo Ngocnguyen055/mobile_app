@@ -1,13 +1,13 @@
 import type { Express, Request, RequestHandler, Response } from "express";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { config as loadEnvironment } from "dotenv";
-import type { ProjectAnswer } from "../src/shared/projectAnswers.ts";
+import type { ProjectAnswer } from "../shared/projectAnswers.ts";
 import { daymateEval } from "./daymate-eval-cases.ts";
-import { installProjectAnswerRoutes } from "../src/api/projects/answerRoutes.ts";
-vi.mock("../src/api/projects/assistantAccess.ts", async (original) => ({
-  ...await original<typeof import("../src/api/projects/assistantAccess.ts")>(), readAssistantLevel: async () => "confirm",
+import { installProjectAnswerRoutes } from "../backend/projects/answerRoutes.ts";
+vi.mock("../backend/projects/assistantAccess.ts", async (original) => ({
+  ...await original<typeof import("../backend/projects/assistantAccess.ts")>(), readAssistantLevel: async () => "confirm",
 }));
-import { normalizeQuestion } from "../src/api/projects/answerFacts.ts";
+import { normalizeQuestion } from "../backend/projects/answerFacts.ts";
 
 const data = vi.hoisted(() => {
   const own = "viewer";
@@ -53,7 +53,7 @@ const data = vi.hoisted(() => {
   return { own, program, projects, visible, people, tasks, calls, match, rows };
 });
 
-vi.mock("../src/api/models.ts", () => {
+vi.mock("../backend/models.ts", () => {
   const empty = { find: () => data.rows([]), distinct: async () => [] };
   return {
     Project: { find: (filter: Record<string, unknown>) => data.rows(data.projects.filter((row) => data.match(row, filter))) },
@@ -75,9 +75,9 @@ vi.mock("../src/api/models.ts", () => {
     Event: empty, Document: empty, Discussion: empty, Comment: empty, ChatGroupRecord: empty, ChatMessageRecord: empty,
   };
 });
-vi.mock("../src/api/calendar/readFeed.ts", () => ({ readCalendarFeed: async () => ({ events: [], tasks: [] }) }));
-vi.mock("../src/api/projectAccess.ts", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../src/api/projectAccess.ts")>();
+vi.mock("../backend/calendar/readFeed.ts", () => ({ readCalendarFeed: async () => ({ events: [], tasks: [] }) }));
+vi.mock("../backend/projectAccess.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../backend/projectAccess.ts")>();
   return {
     ...real,
     accessibleProjectIds: async () => data.visible,

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { CalendarEvent, Task } from "../src/mobile/types/api.ts";
-import { agendaNowIndex, agendaSlot, calendarAgenda, calendarTaskEntries } from "../src/mobile/utils/calendarAgenda.ts";
-import { parseViDateTime } from "../src/mobile/utils/calendar.ts";
-import { compareMyTasksNewestFirst, groupMyTasks, myTasksForPage } from "../src/mobile/utils/myTasks.ts";
-import { groupProjectTasksByStatus } from "../src/mobile/utils/projectWork.ts";
+import type { CalendarEvent, Task } from "../frontend/types/api.ts";
+import { agendaNowIndex, agendaSlot, calendarAgenda, calendarTaskEntries } from "../frontend/utils/calendarAgenda.ts";
+import { parseViDateTime } from "../frontend/utils/calendar.ts";
+import { compareMyTasksNewestFirst, groupMyTasks, myTasksForPage } from "../frontend/utils/myTasks.ts";
+import { groupProjectTasksByStatus } from "../frontend/utils/projectWork.ts";
 
 const at = (value: string) => parseViDateTime(value).toISOString();
 const task = (id: string, status: Task["status"], startsAt: string | null, dueAt: string | null) =>

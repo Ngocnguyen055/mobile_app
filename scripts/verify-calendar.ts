@@ -2,7 +2,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import mongoose from "mongoose";
-import { createApi } from "../src/api/index.ts";
+import { createApi } from "../backend/index.ts";
 
 const mongoUrl = process.env.MONGO_URL;
 if (!mongoUrl) throw new Error("Thiếu MONGO_URL trong .env");

@@ -3,18 +3,18 @@ import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import jwt from "jsonwebtoken";
 
-import { createApi } from "../src/api/index.ts";
+import { createApi } from "../backend/index.ts";
 import {
   ChatMessageRecord,
   Project,
   User,
   UserBlock,
-} from "../src/api/models.ts";
+} from "../backend/models.ts";
 import {
   persistDirectMessage,
   persistGroupMessage,
   syncChatMessages,
-} from "../src/api/chatPersistenceService.ts";
+} from "../backend/chatPersistenceService.ts";
 
 const me = "000000000000000000000001";
 const an = "000000000000000000000002";

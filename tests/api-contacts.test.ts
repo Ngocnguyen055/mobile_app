@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 import jwt from "jsonwebtoken";
-import { createApi } from "../src/api/index.ts";
-import { Project, User } from "../src/api/models.ts";
-import { listContactsForUser } from "../src/api/contactService.ts";
+import { createApi } from "../backend/index.ts";
+import { Project, User } from "../backend/models.ts";
+import { listContactsForUser } from "../backend/contactService.ts";
 
 const requesterId = "000000000000000000000001";
 const anId = "000000000000000000000002";

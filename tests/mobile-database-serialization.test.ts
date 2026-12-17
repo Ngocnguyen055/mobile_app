@@ -62,7 +62,7 @@ describe("mobile SQLite access", () => {
   });
 
   it("serializes concurrent statements without changing journal mode", async () => {
-    const { db } = await import("../src/mobile/services/storage/database.ts");
+    const { db } = await import("../frontend/services/storage/database.ts");
     const connection = await db();
 
     expect(sqliteState.statements).toContain("PRAGMA busy_timeout = 2000");
@@ -81,7 +81,7 @@ describe("mobile SQLite access", () => {
 
   it("retries temporary database locks during initialization", async () => {
     sqliteState.lockedFailures = 2;
-    const { db } = await import("../src/mobile/services/storage/database.ts");
+    const { db } = await import("../frontend/services/storage/database.ts");
 
     await expect(db()).resolves.toBeDefined();
 
@@ -94,7 +94,7 @@ describe("mobile SQLite access", () => {
 
   it("does not cache a failed initialization forever", async () => {
     sqliteState.fatalFailures = 1;
-    const { db } = await import("../src/mobile/services/storage/database.ts");
+    const { db } = await import("../frontend/services/storage/database.ts");
 
     await expect(db()).rejects.toThrow("synthetic initialization failure");
     await expect(db()).resolves.toBeDefined();
@@ -102,7 +102,7 @@ describe("mobile SQLite access", () => {
 
   it("shares one queue and connection across Fast Refresh reloads", async () => {
     const firstModule = await import(
-      "../src/mobile/services/storage/database.ts"
+      "../frontend/services/storage/database.ts"
     );
     const firstConnection = await firstModule.db();
     sqliteState.active = 0;
@@ -113,7 +113,7 @@ describe("mobile SQLite access", () => {
     await new Promise((resolve) => setTimeout(resolve, 1));
     vi.resetModules();
     const secondModule = await import(
-      "../src/mobile/services/storage/database.ts"
+      "../frontend/services/storage/database.ts"
     );
     const secondConnection = await secondModule.db();
     const secondOperation = secondConnection.runAsync("UPDATE second");

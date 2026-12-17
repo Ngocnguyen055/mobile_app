@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Event } from "../src/api/models.ts";
+import { Event } from "../backend/models.ts";
 
 const userId = "100000000000000000000001";
 const validOffsets = [604800000, 86400000, 3600000, 1800000, 300000, 0];

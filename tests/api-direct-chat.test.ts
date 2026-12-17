@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 import jwt from "jsonwebtoken";
-import { createApi } from "../src/api/index.ts";
-import { ChatAttachment, ChatMessageRecord, Project, User, UserBlock } from "../src/api/models.ts";
+import { createApi } from "../backend/index.ts";
+import { ChatAttachment, ChatMessageRecord, Project, User, UserBlock } from "../backend/models.ts";
 import {
   canDirectChat,
   canReadChatAttachment,
@@ -10,11 +10,11 @@ import {
   safeChatAttachmentName,
   searchChatUsersByEmail,
   validChatAttachmentMime,
-} from "../src/api/directChatService.ts";
+} from "../backend/directChatService.ts";
 
 const gridFsFileId = "507f1f77bcf86cd799439099";
-vi.mock("../src/api/gridFsStorage.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/api/gridFsStorage.ts")>()),
+vi.mock("../backend/gridFsStorage.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../backend/gridFsStorage.ts")>()),
   uploadTemporaryFile: async () => "507f1f77bcf86cd799439099",
   deleteGridFsFiles: vi.fn().mockResolvedValue(undefined),
   pipeGridFsFile: vi.fn().mockResolvedValue(undefined),

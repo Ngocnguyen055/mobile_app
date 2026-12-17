@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { MessageStatus, StoredMessage } from "../src/mobile/domain/chat.ts";
-import { groupDeliveryLabel } from "../src/mobile/utils/groupMessages.ts";
+import type { MessageStatus, StoredMessage } from "../frontend/domain/chat.ts";
+import { groupDeliveryLabel } from "../frontend/utils/groupMessages.ts";
 
 function deliveries(...statuses: MessageStatus[]): StoredMessage[] {
   return statuses.map((status, index) => ({

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Project, Task } from "../src/mobile/services/api.ts";
-import { filterProjectWork, workDraftFromMessage } from "../src/mobile/utils/projectWork.ts";
+import type { Project, Task } from "../frontend/services/api.ts";
+import { filterProjectWork, workDraftFromMessage } from "../frontend/utils/projectWork.ts";
 import {
   compareTasksForDisplay,
   filterTaskMembers,
@@ -8,7 +8,7 @@ import {
   orderTaskAssignees,
   orderTaskPeople,
   taskAssigneeRole,
-} from "../src/mobile/utils/taskGroups.ts";
+} from "../frontend/utils/taskGroups.ts";
 
 const task = (id: string, assignee?: Task["assignee"]) =>
   ({ _id: id, title: id, assignee }) as Task;

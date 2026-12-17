@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_ATTACHMENT_BYTES,
   attachmentValidationError,
-} from "../src/mobile/domain/attachmentPolicy.ts";
+} from "../frontend/domain/attachmentPolicy.ts";
 
 describe("mobile attachment policy", () => {
   it("accepts up to three files at or below 5 MiB", () => {

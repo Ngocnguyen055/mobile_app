@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CalendarEvent, Task } from "../src/mobile/types/api.ts";
+import type { CalendarEvent, Task } from "../frontend/types/api.ts";
 import {
   calendarAgenda,
   calendarEventTimeLabel,
@@ -7,7 +7,7 @@ import {
   calendarTaskEntries,
   hasCalendarOverlap,
   taskOccursBetween,
-} from "../src/mobile/utils/calendarAgenda.ts";
+} from "../frontend/utils/calendarAgenda.ts";
 import {
   WEEKDAY_LABELS,
   buildMonthGrid,
@@ -23,7 +23,7 @@ import {
   parseViDateTime,
   sameDay,
   toViDateTimeInput,
-} from "../src/mobile/utils/calendar.ts";
+} from "../frontend/utils/calendar.ts";
 
 describe("Vietnamese calendar helpers", () => {
   it("builds September 2026 in Monday-first columns with complete weeks", () => {

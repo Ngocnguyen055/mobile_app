@@ -41,12 +41,12 @@ vi.mock("expo-file-system/legacy", () => ({
   },
 }));
 
-vi.mock("../src/mobile/services/api.ts", () => ({
+vi.mock("../frontend/services/api.ts", () => ({
   chatAttachmentUrl: (id: string) => `https://api.test/chat/${id}`,
   getToken: () => "token",
 }));
 
-vi.mock("../src/mobile/services/local.ts", () => ({
+vi.mock("../frontend/services/local.ts", () => ({
   MobileStore: class {
     async getAttachmentCache(id: string) {
       return state.rows.get(id) ?? null;
@@ -75,7 +75,7 @@ vi.mock("../src/mobile/services/local.ts", () => ({
 import {
   clearAttachmentCache,
   ensureCachedChatAttachment,
-} from "../src/mobile/services/attachmentCache.ts";
+} from "../frontend/services/attachmentCache.ts";
 
 const userId = "000000000000000000000001";
 const attachment = {

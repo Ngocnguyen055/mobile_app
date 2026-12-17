@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { calendarRefreshQueue } from "../src/mobile/domain/calendarRefresh.ts";
+import { calendarRefreshQueue } from "../frontend/domain/calendarRefresh.ts";
 
 describe("calendar refresh on Google status changes", () => {
   it("refreshes once more if Google is disconnected while the feed is loading", async () => {

@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import jwt from "jsonwebtoken";
-import { createApi } from "../src/api/app.ts";
-import { Discussion, Document, Event, Project, Task } from "../src/api/models.ts";
-import * as access from "../src/api/projectAccess.ts";
+import { createApi } from "../backend/app.ts";
+import { Discussion, Document, Event, Project, Task } from "../backend/models.ts";
+import * as access from "../backend/projectAccess.ts";
 
 const viewer = "000000000000000000000001";
 const projectId = "000000000000000000000002";

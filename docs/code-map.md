@@ -1,14 +1,23 @@
 # Bản đồ mã nguồn và quy ước bảo trì
 
-Repository là monorepo với hai workspace: `src/mobile` là ứng dụng React Native/Expo, `src/api` là backend Express. Hai phần giao tiếp bằng HTTP; MongoDB thuộc backend, SQLite và notification thuộc thiết bị.
+Repository có hai workspace npm. `frontend/` là ứng dụng React Native/Expo và `backend/` cung cấp API Express. Hai phần giao tiếp qua HTTP và dùng chung kiểu dữ liệu, quy tắc nghiệp vụ trong `shared/`. MongoDB thuộc backend. SQLite và notification thuộc thiết bị.
 
 ## Bắt đầu đọc từ đâu?
 
-1. `src/mobile/App.tsx` ghép các controller, phiên đăng nhập và lifecycle.
-2. `src/mobile/screens/AppRouter.tsx` chọn màn hình và nối props với controller.
+1. `frontend/App.tsx` ghép các controller, phiên đăng nhập và lifecycle.
+2. `frontend/screens/AppRouter.tsx` chọn màn hình và nối props với controller.
 3. Mở screen/component của chức năng cần tìm, sau đó lần theo callback đến hook.
 4. Hook dùng hàm có tên theo chức năng trong `services/api/` để gọi server.
-5. `src/api/app.ts` cho biết nhóm route nào nhận request; mở module route, schema và policy tương ứng.
+5. `backend/app.ts` cho biết nhóm route nào nhận request; mở module route, schema và policy tương ứng.
+
+## Luồng Việc của tôi
+
+```text
+frontend/screens/MyTasksScreen.tsx
+  → frontend/services/api/tasks.ts → GET /my-tasks
+  → backend/tasks/routes.ts → MongoDB
+  → phản hồi → lọc, sắp xếp và phân trang trên màn hình
+```
 
 ## Luồng tạo hoặc sửa task
 
@@ -17,7 +26,7 @@ TaskEditor → ProjectTasksTab → ProjectDetailScreen
   → useTasks.saveTask
   → services/api/tasks.ts
   → services/api/client.ts: HTTP + JWT
-  → api/tasks/routes.ts + schemas.ts
+  → backend/tasks/routes.ts + schemas.ts
   → projectAccess.withWritableProject: quyền + transaction
   → models.Task → MongoDB
   → response → cập nhật reminder và tải lại dự án/lịch
@@ -31,7 +40,7 @@ TaskEditor → ProjectTasksTab → ProjectDetailScreen
 - `CalendarGrid`: lưới ngày/tuần/tháng/năm.
 - `useCalendarEventEditor` và `EventEditorModal`: trạng thái, kiểm tra form và giao diện tạo/sửa sự kiện.
 - `useCalendarEvents`: lưu/xóa, tải lại dữ liệu và đối soát nhắc việc.
-- `services/api/calendar.ts` → `src/api/calendar/`: request, schema và xử lý server.
+- `services/api/calendar.ts` → `backend/calendar/`: request, schema và xử lý server.
 - `useGoogleCalendar` theo dõi kết nối, yêu cầu đồng bộ khi mở lịch và tải lại khi có dữ liệu mới. API xử lý OAuth trong `calendar/googleRoutes.ts`, đồng bộ trong `calendar/googleSync.ts`, thao tác trên sự kiện Google trong `calendar/googleEventRoutes.ts`.
 
 ## Luồng chat
@@ -59,12 +68,12 @@ Khi nhận, mỗi trang sync được ghi vào SQLite đầy đủ rồi mới l
 | --- | --- |
 | Danh sách dự án | `ProjectListScreen`, `CreateProjectModal`, `ProjectDateFilter`, `useProjects`, `utils/projectList.ts` |
 | Thành viên/quản lý | `ProjectManagementPanel`, `ProjectMembersPanel`, `MemberManagementModals`, `useProjectManagement` |
-| Dự án phân cấp | `ProjectHierarchyHub`, `services/api/projects.ts`, `api/projects/routes.ts` |
-| Quyền và transaction | `api/projectAccess.ts`, `api/projects/mutations.ts` |
-| Tải việc và kế hoạch gốc | `ProjectWorkloadPanel`, `ProjectScheduleTimeline`, `api/projects/planningRoutes.ts`, `shared/projectWorkload.ts`, `shared/scheduleBaseline.ts` |
-| Gọi nhóm | `ProjectCallRoom`, `ProjectCallButton`, `api/projects/chatCallRoutes.ts` |
+| Dự án phân cấp | `ProjectHierarchyHub`, `services/api/projects.ts`, `backend/projects/routes.ts` |
+| Quyền và transaction | `backend/projectAccess.ts`, `backend/projects/mutations.ts` |
+| Tải việc và kế hoạch gốc | `ProjectWorkloadPanel`, `ProjectScheduleTimeline`, `backend/projects/planningRoutes.ts`, `shared/projectWorkload.ts`, `shared/scheduleBaseline.ts` |
+| Gọi nhóm | `ProjectCallRoom`, `ProjectCallButton`, `backend/projects/chatCallRoutes.ts` |
 | Bài thảo luận | `DiscussionPanel`, `PostEditorModal`, `useDiscussion`, `services/api/discussions.ts` |
-| Backend thảo luận | `api/discussions/postRoutes.ts`, `commentRoutes.ts`, `documentRoutes.ts`, `policy.ts`, `postService.ts` |
+| Backend thảo luận | `backend/discussions/postRoutes.ts`, `commentRoutes.ts`, `documentRoutes.ts`, `policy.ts`, `postService.ts` |
 
 Các hàm HTTP của dự án nằm trong `services/api/projects.ts`; task, lịch, auth, thảo luận, thông báo và chat có file service riêng. UI không cần tự ghép URL hay biết request dùng JSON hay multipart.
 

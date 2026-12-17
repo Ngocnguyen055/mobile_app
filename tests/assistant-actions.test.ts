@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readCalendarFeed } from "../src/api/calendar/readFeed.ts";
-import type { ProjectAccess } from "../src/api/projectAccess.ts";
-import { calendarProposal, conflictWindow, parseEventText } from "../src/api/projects/assistantCalendar.ts";
-import { directAssistantAction } from "../src/api/projects/assistantActions.ts";
-import { prepareAssistantTurn } from "../src/api/projects/answerConversation.ts";
-import { answerAgenda } from "../src/api/projects/answerAgenda.ts";
-import { formatInsight, insightTopic } from "../src/api/projects/assistantInsights.ts";
-import { assistantBudget, assistantFetch } from "../src/api/projects/assistantProvider.ts";
-import { answerWithGrounding } from "../src/api/projects/groundedAssistant.ts";
-import { projectAssistantTools } from "../src/api/projects/answerTools.ts";
+import { readCalendarFeed } from "../backend/calendar/readFeed.ts";
+import type { ProjectAccess } from "../backend/projectAccess.ts";
+import { calendarProposal, conflictWindow, parseEventText } from "../backend/projects/assistantCalendar.ts";
+import { directAssistantAction } from "../backend/projects/assistantActions.ts";
+import { prepareAssistantTurn } from "../backend/projects/answerConversation.ts";
+import { answerAgenda } from "../backend/projects/answerAgenda.ts";
+import { formatInsight, insightTopic } from "../backend/projects/assistantInsights.ts";
+import { assistantBudget, assistantFetch } from "../backend/projects/assistantProvider.ts";
+import { answerWithGrounding } from "../backend/projects/groundedAssistant.ts";
+import { projectAssistantTools } from "../backend/projects/answerTools.ts";
 
-vi.mock("../src/api/calendar/readFeed.ts", () => ({ readCalendarFeed: vi.fn() }));
+vi.mock("../backend/calendar/readFeed.ts", () => ({ readCalendarFeed: vi.fn() }));
 const now = new Date("2026-12-14T17:30Z"); // 15 December in Vietnam
 const project = { id: "a", name: "Atlas" };
 const access = { project: { ...project, _id: "a" }, permissions: { manageTasks: true } } as unknown as ProjectAccess;

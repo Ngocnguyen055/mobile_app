@@ -7,12 +7,12 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import multer from "multer";
-import { installDiscussionRoutes } from "../src/api/discussionRoutes.ts";
-import { Comment, Discussion, Document } from "../src/api/models.ts";
-import { HttpError, projectAccess } from "../src/api/projectAccess.ts";
-import { emitNotification } from "../src/api/notifications.ts";
+import { installDiscussionRoutes } from "../backend/discussionRoutes.ts";
+import { Comment, Discussion, Document } from "../backend/models.ts";
+import { HttpError, projectAccess } from "../backend/projectAccess.ts";
+import { emitNotification } from "../backend/notifications.ts";
 
-vi.mock("../src/api/models.ts", () => ({
+vi.mock("../backend/models.ts", () => ({
   Discussion: {
     findOne: vi.fn(),
     findOneAndUpdate: vi.fn(),
@@ -26,15 +26,15 @@ vi.mock("../src/api/models.ts", () => ({
   Project: {},
   Task: {},
 }));
-vi.mock("../src/api/notifications.ts", () => ({ emitNotification: vi.fn() }));
+vi.mock("../backend/notifications.ts", () => ({ emitNotification: vi.fn() }));
 const gridFsFileId = "507f1f77bcf86cd799439099";
-vi.mock("../src/api/gridFsStorage.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/api/gridFsStorage.ts")>()),
+vi.mock("../backend/gridFsStorage.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../backend/gridFsStorage.ts")>()),
   uploadTemporaryFile: async () => "507f1f77bcf86cd799439099",
   deleteGridFsFiles: vi.fn().mockResolvedValue(undefined),
   pipeGridFsFile: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../src/api/projectAccess.ts", () => {
+vi.mock("../backend/projectAccess.ts", () => {
   class HttpError extends Error {
     constructor(
       public status: number,

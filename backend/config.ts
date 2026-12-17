@@ -1,6 +1,6 @@
 import { config as loadEnv } from "dotenv";
 import { fileURLToPath } from "node:url";
-loadEnv({ path: fileURLToPath(new URL("../../.env", import.meta.url)) });
+loadEnv({ path: fileURLToPath(new URL("../.env", import.meta.url)) });
 if (
   process.env.NODE_ENV === "production" &&
   (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)

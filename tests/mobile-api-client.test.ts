@@ -1,6 +1,6 @@
 import { fetch as expoFetch } from "expo/fetch";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { API_URL, ApiError, api, json, setToken } from "../src/mobile/services/api/client.ts";
+import { API_URL, ApiError, api, json, setToken } from "../frontend/services/api/client.ts";
 
 vi.mock("expo/fetch", () => ({ fetch: vi.fn() }));
 vi.mock("expo-secure-store", () => ({ setItemAsync: vi.fn(), deleteItemAsync: vi.fn() }));

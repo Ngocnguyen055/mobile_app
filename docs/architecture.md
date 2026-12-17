@@ -16,7 +16,7 @@ flowchart LR
 
 ## Ranh giới module
 
-### `src/mobile`
+### `frontend`
 
 - `screens/`: màn hình cấp cao và điều hướng theo state.
 - `components/`: UI lịch, task, dự án, thảo luận và chat.
@@ -31,7 +31,7 @@ flowchart LR
 
 UI không truy cập MongoDB. API service không điều khiển component. Chính sách quyền hiển thị trong Mobile chỉ phục vụ trải nghiệm; API luôn kiểm tra lại quyền.
 
-### `src/api`
+### `backend`
 
 - `index.ts` kết nối MongoDB, khởi động API và tiến trình xử lý nhắc hạn, đồng bộ Google Calendar.
 - `app.ts`: lắp middleware và các nhóm route qua `createApi()`, dùng được trong test mà không mở kết nối MongoDB hay worker.
@@ -46,6 +46,11 @@ UI không truy cập MongoDB. API service không điều khiển component. Chí
 - `chatPersistenceService.ts`: kiểm tra message, fan-out nhóm, cursor và delivery state.
 - `directChatRoutes.ts` / `directChatService.ts`: tìm user, block và ẩn hội thoại.
 - `notifications.ts`: hộp thư thông báo dự án/task/thảo luận.
+
+### `shared`
+
+- Chứa các kiểu dữ liệu, quy tắc quyền theo dự án và phép tính lịch công việc mà cả hai workspace dùng chung.
+- Các module dùng chung có thể chạy riêng trong kiểm thử TypeScript.
 
 Hướng dẫn lần theo từng luồng và quy ước bảo trì: [Bản đồ mã nguồn](code-map.md).
 

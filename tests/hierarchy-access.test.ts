@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Project, ProjectMember } from "../src/api/models.ts";
+import { Project, ProjectMember } from "../backend/models.ts";
 import mongoose, { type ClientSession } from "mongoose";
 import {
   accessibleProjectIds,
@@ -10,7 +10,7 @@ import {
   projectMemberIds,
   requireWritable,
   withWritableProject,
-} from "../src/api/projectAccess.ts";
+} from "../backend/projectAccess.ts";
 
 const director = "100000000000000000000001";
 const manager = "100000000000000000000002";

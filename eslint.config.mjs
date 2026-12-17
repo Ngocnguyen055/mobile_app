@@ -17,13 +17,13 @@ export default [
     },
   },
   {
-    files: ["src/**/*.{ts,tsx}"],
+    files: ["{backend,frontend,shared}/**/*.{ts,tsx}"],
     rules: {
       "max-lines": ["warn", { max: 500, skipBlankLines: true, skipComments: true }],
     },
   },
   {
-    files: ["src/mobile/{components,screens,hooks}/**/*.{ts,tsx}"],
+    files: ["frontend/{components,screens,hooks}/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": ["error", {
         patterns: [{

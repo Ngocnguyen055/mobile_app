@@ -1,10 +1,10 @@
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import mongoose from "mongoose";
-import "../src/api/config.ts";
-import { createApi } from "../src/api/app.ts";
-import { readGoogleCalendarConfig } from "../src/api/calendar/googleClient.ts";
-import { groundedAssistantFlow } from "../src/shared/projectAnswers.ts";
+import "../backend/config.ts";
+import { createApi } from "../backend/app.ts";
+import { readGoogleCalendarConfig } from "../backend/calendar/googleClient.ts";
+import { groundedAssistantFlow } from "../shared/projectAnswers.ts";
 import { demoLogin, hierarchyDemo } from "./demo-workspace-data.ts";
 
 const flags = new Set(process.argv.slice(2));

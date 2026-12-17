@@ -12,14 +12,14 @@ import {
   notificationRecipients,
   runDeadlineNotifications,
   runProjectDeadlineNotifications,
-} from "../src/api/notifications.ts";
-import { Discussion, Event, Notification, Project, Task } from "../src/api/models.ts";
+} from "../backend/notifications.ts";
+import { Discussion, Event, Notification, Project, Task } from "../backend/models.ts";
 import {
   accessibleProjectIds,
   projectAccess,
-} from "../src/api/projectAccess.ts";
+} from "../backend/projectAccess.ts";
 
-vi.mock("../src/api/models.ts", () => ({
+vi.mock("../backend/models.ts", () => ({
   Project: { findById: vi.fn() },
   Task: { find: vi.fn() },
   Event: { find: vi.fn() },
@@ -32,7 +32,7 @@ vi.mock("../src/api/models.ts", () => ({
     find: vi.fn(),
   },
 }));
-vi.mock("../src/api/projectAccess.ts", () => {
+vi.mock("../backend/projectAccess.ts", () => {
   class HttpError extends Error {
     constructor(
       public status: number,
