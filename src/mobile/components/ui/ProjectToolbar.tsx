@@ -119,11 +119,6 @@ export default function ProjectWorkspace(props: Props) {
   const activeGroup = group?.projectId === project._id ? group : null;
   const currentThread = tab === "chat" && thread?.group.id === activeGroup?.id ? thread : null;
   const channels = groups.filter((item) => item.projectId === project._id);
-  // Project tree: top-level projects, with the open program's subprojects nested
-  // under it. Only projects returned for this user are listed.
-  const accessibleIds = new Set(projects.map((item) => item._id));
-  const roots = projects.filter((item) => !item.parentProject || !accessibleIds.has(item.parentProject));
-  const childrenOf = (rootId: string) => projects.filter((item) => item.parentProject === rootId);
   const parent = project.parentProject ? projects.find((item) => item._id === project.rootProject) : undefined;
   const unreadByChannel = new Map<string, number>();
   for (const row of messages) {
@@ -157,9 +152,13 @@ export default function ProjectWorkspace(props: Props) {
     (a.dueAt ? Date.parse(a.dueAt) : Infinity) - (b.dueAt ? Date.parse(b.dueAt) : Infinity)).slice(0, 3);
   const localeRole = projectRoleLabels[project.myRole]?.[language];
   const detailLabel = t("Chi tiết dự án", "Project details");
+  const searchLabel = rail ? t("Tìm kênh hoặc dự án", "Find a channel or project") : t("Tìm kênh trò chuyện", "Find a channel");
 
+  const sidebarProjects = rail ? projects : [];
+  const accessibleIds = new Set(sidebarProjects.map((item) => item._id));
+  const roots = sidebarProjects.filter((item) => !item.parentProject || !accessibleIds.has(item.parentProject));
   const projectRows = roots.flatMap((root) => {
-    const kids = childrenOf(root._id);
+    const kids = sidebarProjects.filter((item) => item.parentProject === root._id);
     const isOpenRoot = root._id === project.rootProject || kids.some((item) => item._id === project._id);
     const expanded = kids.length > 0 && (isOpenRoot ? !collapsedRoots.includes(root._id) : collapsedRoots.includes(`open:${root._id}`));
     const toggle = () => setCollapsedRoots((current) => {
@@ -186,13 +185,13 @@ export default function ProjectWorkspace(props: Props) {
     <View style={s.brand}>
       <BrandMark color={colors.taskBar} size={26} />
       <Text style={s.brandName}>DayMate</Text>
-      <IconButton dark compact icon={searchOpen ? "x" : "search"} label={searchOpen ? t("Đóng tìm kiếm", "Close search") : t("Tìm kênh hoặc dự án", "Find a channel or project")}
+      <IconButton dark compact icon={searchOpen ? "x" : "search"} label={searchOpen ? t("Đóng tìm kiếm", "Close search") : searchLabel}
         onPress={() => { if (searchOpen) setQuery(""); setSearchOpen(!searchOpen); }} />
     </View>
-    {searchOpen && <TextInput autoFocus value={query} onChangeText={setQuery} placeholder={t("Tìm kênh hoặc dự án", "Find a channel or project")}
-      placeholderTextColor={colors.onWorkspaceMuted} style={s.search} accessibilityLabel={t("Tìm trong menu dự án", "Search the project menu")} />}
+    {searchOpen && <TextInput autoFocus value={query} onChangeText={setQuery} placeholder={searchLabel}
+      placeholderTextColor={colors.onWorkspaceMuted} style={s.search} accessibilityLabel={searchLabel} />}
       <View style={s.sectionRow}>
-        <Text accessibilityRole="header" style={s.section}>{t("Dự án", "Projects")}</Text>
+        <Text accessibilityRole="header" numberOfLines={2} style={s.section}>{rail ? t("Dự án", "Projects") : project.name}</Text>
         <IconButton dark compact icon="grid" label={t("Tất cả dự án", "All projects")} onPress={() => go(onProjects)} />
       </View>
       {projectRows}
