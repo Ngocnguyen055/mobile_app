@@ -1,0 +1,5 @@
+// A classroom APK can coexist with the normal app and use adb reverse.
+if (project.hasProperty("daymateUsbDemo")) {
+    android.buildTypes.release.applicationIdSuffix = ".demo"
+    android.sourceSets.release.manifest.srcFile(new File(projectRoot, "demo/AndroidManifest.xml"))
+}

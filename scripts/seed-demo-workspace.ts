@@ -64,6 +64,11 @@ if (!health.mongo) throw new Error("Start the DayMate development API with Mongo
 const accounts = {} as Record<DemoPerson, Account>;
 for (const person of people) accounts[person] = await demoAccount(person);
 const director = accounts.an;
+const usbDemo = process.argv.includes("--usb");
+if (usbDemo) {
+  await request("/me/assistant-access", director.token, "PUT", { level: "confirm" });
+  await request("/me/assistant-access", accounts.dung.token, "PUT", { level: "read" });
+}
 
 async function rootProject(space: DemoSpace, kind: Project["kind"]) {
   const current = await request<Project[]>("/projects", director.token);
@@ -142,6 +147,7 @@ async function fillProject(project: Project, space: DemoSpace) {
     await request(`${path}/resources`, token, "PATCH", { plannedHours, actualHours, plannedBudget, spentBudget });
 
   type SampleTask = Titled & { dueAt?: string };
+  const planDemo = usbDemo && space === demoBranches[0];
   const currentTasks = await request<SampleTask[]>(`${path}/tasks`, token);
   const tasksByTitle = new Map(currentTasks.map((task) => [task.title, task]));
   for (const task of space.tasks) {
@@ -150,10 +156,15 @@ async function fillProject(project: Project, space: DemoSpace) {
     const start = Math.max(+new Date(at(task.start)), predecessor?.dueAt ? +new Date(predecessor.dueAt) + 15 * 60_000 : -Infinity);
     const saved = await request<SampleTask>(`${path}/tasks`, token, "POST", {
       title: task.title, description: task.description, status: task.status,
+      ...(planDemo && { estimatedMinutes: task.assignee === "dung" ? 300 : 90 }),
       assignee: accounts[task.assignee].user.id, startsAt: new Date(start).toISOString(), dueAt: new Date(start + (task.due - task.start) * hour).toISOString(),
       ...(predecessor && { dependencies: [{ predecessorId: predecessor._id, type: "FS", lagMinutes: 15 }] }),
     });
     tasksByTitle.set(task.title, saved);
+  }
+  if (planDemo) {
+    await request(`${path}/workload-capacity/${accounts.dung.user.id}`, director.token, "PUT", { minutes: 240 });
+    await request(`${path}/schedule-baseline`, director.token, "POST", {});
   }
 
   const events = await request<Titled[]>(`${path}/events`, token);
