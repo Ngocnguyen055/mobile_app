@@ -68,19 +68,15 @@ export function useAppActions({
   };
 
   const logout = async () => {
+    await clearAuth();
     chatController.resetChatState();
     workspaceController.resetProjectWorkspace();
     reminderController.resetReminders();
-    try {
-      await clearAllReminders();
-    } catch {
-      /* Logout must still clear the local session. */
-    }
-    await clearAuth();
     projectsController.resetProjects();
     calendarController.resetCalendar();
     tasksController.resetTaskWorkspace();
     setMainView("calendar");
+    await clearAllReminders().catch(() => undefined);
   };
 
   const openProjectList = () => {

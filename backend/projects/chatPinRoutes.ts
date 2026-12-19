@@ -67,6 +67,7 @@ export function installProjectChatPinRoutes(app: Express) {
       await ensureChannel(access, key.groupId, userId, session);
       const record = await ChatMessageRecord.findOne({
         ...key,
+        type: { $ne: "call" },
         recalledAt: null,
         $or: [{ sender: userId }, { receiver: userId }],
       }).select("_id").session(session);

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
-import jwt from "jsonwebtoken";
+import { mockActiveSession, signTestSession } from "./sessionFixture.ts";
 import { createApi } from "../backend/index.ts";
 import { ChatAttachment, ChatMessageRecord, Project, User, UserBlock } from "../backend/models.ts";
 import {
@@ -23,14 +23,8 @@ vi.mock("../backend/gridFsStorage.ts", async (importOriginal) => ({
 const me = "000000000000000000000001";
 const an = "000000000000000000000002";
 const binh = "000000000000000000000003";
-const token = jwt.sign(
-  { sub: me },
-  process.env.JWT_SECRET || "local-development-only-secret",
-);
-const outsiderToken = jwt.sign(
-  { sub: binh },
-  process.env.JWT_SECRET || "local-development-only-secret",
-);
+const token = signTestSession(me);
+const outsiderToken = signTestSession(binh);
 const groupId = "10000000-0000-4000-8000-000000000001";
 
 afterEach(() => vi.restoreAllMocks());
@@ -52,6 +46,7 @@ function mockBlockRows(rows: unknown[]) {
 }
 
 async function withApi(run: (baseUrl: string) => Promise<void>) {
+  mockActiveSession();
   const server = createApi().listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
   try {

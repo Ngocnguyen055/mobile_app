@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose, { type ClientSession } from "mongoose";
 import type { AddressInfo } from "node:net";
-import jwt from "jsonwebtoken";
+import { mockActiveSession, signTestSession } from "./sessionFixture.ts";
 import { createApi } from "../backend/index.ts";
 import { CrossProjectLink, Event, Project, Task } from "../backend/models.ts";
 import * as access from "../backend/projectAccess.ts";
@@ -14,10 +14,7 @@ const recordId = "300000000000000000000001";
 const otherId = "100000000000000000000002";
 const employeeId = "100000000000000000000003";
 const session = { transaction: true } as unknown as ClientSession;
-const token = jwt.sign(
-  { sub: userId },
-  process.env.JWT_SECRET || "local-development-only-secret",
-);
+const token = signTestSession(userId);
 const project = new Project({
   _id: projectId,
   name: "Child",
@@ -59,6 +56,7 @@ const remove = (path: string) =>
   });
 
 beforeEach(async () => {
+  mockActiveSession();
   scope.archived = false;
   scope.project.kind = "hierarchical";
   scope.project.parentProject = null;

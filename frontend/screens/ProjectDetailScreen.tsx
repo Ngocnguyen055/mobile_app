@@ -9,7 +9,6 @@ import type {
   Task,
 } from "../services/api.ts";
 import CalendarPanel from "../components/calendar/CalendarPanel.tsx";
-import GroupComposer from "../components/chat/GroupComposer.tsx";
 import DiscussionPanel from "../components/discussion/DiscussionPanel.tsx";
 import ProjectManagementPanel from "../components/projects/ProjectManagementPanel.tsx";
 import ProjectDocuments from "../components/projects/ProjectDocuments.tsx";
@@ -50,6 +49,9 @@ type Props = {
   error: string;
   tasksController: TaskController;
   chatController: ChatController;
+  composer: React.ReactNode;
+  unreadChannelIds: ReadonlySet<string>;
+  canMarkChatRead: boolean;
   runAction: (action: () => Promise<unknown>) => void;
   onClearPendingEvent: () => void;
   onSelectCalendarEvent: (event: CalendarEvent) => void;
@@ -90,6 +92,9 @@ export default function ProjectDetailScreen({
   error,
   tasksController,
   chatController,
+  composer,
+  unreadChannelIds,
+  canMarkChatRead,
   runAction,
   onClearPendingEvent,
   onSelectCalendarEvent,
@@ -294,18 +299,11 @@ export default function ProjectDetailScreen({
         canModerate={project.permissions.pinMessages ?? project.permissions.moderate}
         onCreateTaskFromMessage={canCreateTask(project) ? createFromMessage : undefined}
         conversationOpen={chatController.groupConversationOpen}
+        unreadChannelIds={unreadChannelIds}
+        canMarkRead={canMarkChatRead}
+        onMarkVisible={chatController.markVisible}
         onBack={onBackFromChat}
-        composer={chatController.group?.members.includes(currentUserId) && !project.archived && !chatController.group.archived && (
-          <GroupComposer
-            group={chatController.group}
-            body={chatController.messageBody}
-            uploading={chatController.groupUploading}
-            onBodyChange={chatController.setMessageBody}
-            onSend={() => runAction(chatController.sendChat)}
-            onAttach={() => runAction(chatController.pickAndSendGroupAttachments)}
-            onCreateTask={canCreateTask(project) ? () => tasksController.beginNewTask() : undefined}
-          />
-        )}
+        composer={composer}
         onRefreshGroup={() => runAction(chatController.ensureGroup)}
         onSelectGroup={(group) =>
           runAction(() => chatController.selectProjectGroup(group))

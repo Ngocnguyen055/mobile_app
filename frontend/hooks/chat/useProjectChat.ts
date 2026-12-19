@@ -11,7 +11,6 @@ import {
   createProjectChatGroup,
   deleteProjectChatGroup,
   loadProjectChatGroups,
-  markStoredChatMessagesRead,
   uploadGroupChatAttachments,
 } from "../../services/api.ts";
 import { createPersistentInput } from "../../services/chat/messageInput.ts";
@@ -50,20 +49,6 @@ export function useProjectChat({
   } = state;
 
   const { refreshChatViews, flushChatOutbox, syncPersistentChat } = sync;
-  const markGroupRead = async (selected: ChatGroup) => {
-    const local = store.current;
-    if (!local) return;
-    const unread = (await local.list())
-      .filter(
-        (row) =>
-          row.message.groupId === selected.id &&
-          row.message.senderId !== user?._id,
-      )
-      .map((row) => row.message.messageId);
-    for (let offset = 0; offset < unread.length; offset += 100)
-      await markStoredChatMessagesRead(unread.slice(offset, offset + 100));
-  };
-
   const selectProjectGroup = async (selected: ChatGroup) => {
     const currentProject = projectRef.current;
     if (!currentProject || selected.projectId !== currentProject._id)
@@ -72,7 +57,6 @@ export function useProjectChat({
     setGroupConversationOpen(true);
     try {
       await syncPersistentChat();
-      if (groupRef.current?.id === selected.id) await markGroupRead(selected);
     } catch {
       /* The selected group's SQLite history remains available offline. */
     }
@@ -101,7 +85,6 @@ export function useProjectChat({
     if (!currentGroup) return null;
     try {
       await syncPersistentChat();
-      await markGroupRead(currentGroup);
     } catch {
       /* Project chat can still display the SQLite cache. */
     }

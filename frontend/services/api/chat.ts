@@ -1,3 +1,4 @@
+import type { ChatUnread } from "../../../shared/chatUnread.ts";
 import type { ChannelPin, ChatAttachment, ChatGroup, ChatMessage, StoredMessage, ThreadReply } from "../../domain/chat.ts";
 import type { ChatContact } from "../../types/api.ts";
 import { API_URL, api, json } from "./client.ts";
@@ -10,8 +11,20 @@ export const getChannelReplies = (group: ChatGroup, message: ChatMessage) =>
 export const sendChannelReply = (group: ChatGroup, message: ChatMessage, body: string, clientId: string) =>
   api<ThreadReply>(threadPath(group, message), json("POST", { body, clientId }));
 
-export const requestChannelCall = (channelId: string) =>
-  api<{ url: string; token: string }>(`/chat/groups/${channelId}/call-token`, json("POST"));
+export type CallConversation = { kind: "group"; channelId: string } | { kind: "direct"; peerId: string };
+
+const callPath = (conversation: CallConversation) => conversation.kind === "group"
+  ? `/chat/groups/${encodeURIComponent(conversation.channelId)}`
+  : `/chat/direct/${encodeURIComponent(conversation.peerId)}`;
+
+export const requestChatCall = (conversation: CallConversation, callId?: string) =>
+  api<{ url: string; token: string }>(`${callPath(conversation)}/call-token`, json("POST", { callId }));
+
+export const updateChatCallPresence = (conversation: CallConversation, participantId: string, callId?: string) =>
+  api<{ callId: string }>(`${callPath(conversation)}/call-presence`, json("POST", { participantId, callId }));
+
+export const leaveChatCall = (conversation: CallConversation, participantId: string, callId?: string) =>
+  api(`${callPath(conversation)}/call-presence`, json("DELETE", { participantId, callId }));
 
 const channelPinsPath = (channel: ChatGroup) =>
   `/projects/${channel.projectId}/chat-groups/${channel.id}/pins`;
@@ -114,6 +127,7 @@ export type ChatSyncPage = {
   items: StoredMessage[];
   nextCursor: string | null;
   hasMore: boolean;
+  unread?: ChatUnread;
 };
 export async function syncStoredChatMessages(cursor?: string | null) {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";

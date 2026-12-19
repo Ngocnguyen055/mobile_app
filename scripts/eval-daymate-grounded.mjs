@@ -34,10 +34,12 @@ await mongoose.connect(process.env.MONGO_URL || "mongodb://127.0.0.1:27017/stude
 const server = createApi(readGoogleCalendarConfig()).listen(0, "127.0.0.1");
 const runId = Date.now().toString(36);
 let nextProviderUse = 0;
+let base;
+const testTokens = [];
 
 try {
   await once(server, "listening");
-  const base = `http://127.0.0.1:${server.address().port}`;
+  base = `http://127.0.0.1:${server.address().port}`;
   async function request(path, token, data, method) {
     const res = await providerFetch(base + path, {
       method: method ?? (data ? "POST" : "GET"),
@@ -50,8 +52,13 @@ try {
       tools: res.headers.get("x-daymate-tools")?.split(",") ?? [] };
   }
   const get = async (path, token, data, method) => (await request(path, token, data, method)).data;
-  const login = (user) => get("/auth/login", null, demoLogin(user));
-  const [{ token: viewer }, { token: director, user }] = await Promise.all([login("dung"), login("an")]);
+  const login = async (user) => {
+    const session = await get("/auth/login", null, demoLogin(user));
+    testTokens.push(session.token);
+    return session;
+  };
+  const { token: viewer } = await login("dung");
+  const { token: director, user } = await login("an");
   for (const [name, token] of [["dung", viewer], ["an", director]]) {
     const { level } = await get("/me/assistant-access", token);
     if (level === "guide") {
@@ -298,6 +305,9 @@ try {
     console.log(JSON.stringify({ lang, total: group.length, passed: full.length, stages }));
   }
 } finally {
+  await Promise.allSettled(testTokens.map((token) => providerFetch(base + "/auth/logout", {
+    method: "POST", headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000),
+  })));
   server.close();
   await mongoose.disconnect();
   globalThis.fetch = providerFetch;

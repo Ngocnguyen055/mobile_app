@@ -1,6 +1,7 @@
 import { StyleSheet } from "react-native";
 import { colors, spacing } from "../theme.ts";
 export const chatStyles = StyleSheet.create({
+  chatUnreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger, flexShrink: 0 },
   chatToolbarRow: { flexDirection: "row", alignItems: "center", gap: 7 },
   chatToolbarContact: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 7 },
   chatToolbarAvatar: {
@@ -130,6 +131,7 @@ export const chatStyles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.55)",
   },
   chatComposer: {
+    flexShrink: 0,
     flexDirection: "row",
     alignItems: "flex-end",
     gap: 8,

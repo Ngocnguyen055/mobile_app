@@ -1,3 +1,5 @@
+import type { ChatCallInfo } from "../../shared/channelCall.ts";
+
 export type ChatAttachment = {
   id: string;
   name: string;
@@ -11,7 +13,8 @@ export type ChatMessage = {
   senderId: string;
   receiverId: string;
   groupId?: string | null;
-  type: "text" | "attachment";
+  type: "text" | "attachment" | "call";
+  call?: ChatCallInfo;
   timestamp: number;
   body: string;
   attachments?: ChatAttachment[];
@@ -76,7 +79,7 @@ export function isDirectMessageBetween(
   otherUserId: string,
 ) {
   return (
-    (message.type === "text" || message.type === "attachment") &&
+    (message.type === "text" || message.type === "attachment" || message.type === "call") &&
     message.groupId == null &&
     ((message.senderId === currentUserId &&
       message.receiverId === otherUserId) ||

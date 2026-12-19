@@ -9,7 +9,6 @@ import {
   deleteStoredDirectConversation,
   loadBlockedChatUsers,
   loadChatUser,
-  markStoredChatMessagesRead,
   searchChatUsers,
   setChatUserBlocked,
   uploadChatAttachments,
@@ -216,13 +215,6 @@ export function useDirectChat({
       const history = await local.listDirect(contact.id);
       if (directOpenRequest.current !== request) return;
       setDirectMessages(history);
-      const unreadIds = history
-        .filter((row) => row.message.senderId === contact.id)
-        .map((row) => row.message.messageId);
-      if (unreadIds.length)
-        void markStoredChatMessagesRead(unreadIds).catch(() => {
-          /* Read receipts will be retried by a later conversation refresh. */
-        });
     } finally {
       if (directOpenRequest.current === request) setDirectOpening(false);
     }

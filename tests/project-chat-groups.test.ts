@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatChannelPin, ChatGroupRecord, Project, User } from "../backend/models.ts";
 import * as accessModule from "../backend/projectAccess.ts";
+import * as directChat from "../backend/directChatService.ts";
 import { installProjectRoutes } from "../backend/projectRoutes.ts";
 
 const owner = "100000000000000000000001";
@@ -184,6 +185,28 @@ describe("project chat group management routes", () => {
       vi.spyOn(accessModule, "getProjectChatGroup").mockResolvedValue({ ...group, members: [member] });
       expect((await issue()).status).toBe(404);
       expect(User.findById).not.toHaveBeenCalled();
+    });
+
+    it("issues a token limited to the pair's direct room", async () => {
+      const canCall = vi.spyOn(directChat, "canDirectChat").mockResolvedValue(true);
+      const response = await fetch(`${url}/chat/direct/${member}/call-token`, { method: "POST" });
+      expect(response.status).toBe(200);
+      expect(canCall).toHaveBeenCalledWith(owner, member);
+      const { token } = await response.json();
+      const claims = await new TokenVerifier("test-key", secret).verify(token);
+      expect(claims).toMatchObject({ sub: owner, video: { room: `daymate-direct-${owner}-${member}` } });
+    });
+
+    it("denies a direct call when the chat relationship does not allow it", async () => {
+      vi.spyOn(directChat, "canDirectChat").mockResolvedValue(false);
+      const path = `${url}/chat/direct/${member}`;
+      expect((await fetch(path + "/call-token", { method: "POST" })).status).toBe(403);
+      const response = await fetch(path + "/call-presence", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ participantId: defaultGroupId }),
+      });
+      expect(response.status).toBe(403);
     });
 
     it("limits a signed token to the member and the selected channel", async () => {

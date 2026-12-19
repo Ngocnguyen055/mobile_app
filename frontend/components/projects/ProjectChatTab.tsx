@@ -2,6 +2,7 @@ import { memo, useContext, useEffect, useMemo, useState, type ReactNode } from "
 import { BackHandler, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { projectChannelLabel, type ChatAttachment, type ChatGroup, type ChatMessage, type StoredMessage } from "../../domain/chat.ts";
+import { useVisibleChatRead } from "../../hooks/chat/useVisibleChatRead.ts";
 import { useChannelPins } from "../../hooks/chat/useChannelPins.ts";
 import { useLanguage, useUiCopy } from "../../services/language.ts";
 import { WorkspaceMenuContext, WorkspaceThreadContext } from "../ui/ProjectToolbar.tsx";
@@ -12,10 +13,11 @@ import type { User } from "../../types/api.ts";
 import { formatViDate, formatViDateTime, formatWeekdayDate } from "../../utils/calendar.ts";
 import { groupDeliveryLabel, groupMessagesForDisplay, latestGroupMessage, messagePreview, userName } from "../../utils/groupMessages.ts";
 import ChannelMessageAttachments from "../chat/ChannelMessageAttachments.tsx";
+import ChatCallLog from "../chat/ChatCallLog.tsx";
 import Icon from "../ui/Icon.tsx";
 import IconButton from "../ui/IconButton.tsx";
 import GroupInfoModal from "../chat/GroupInfoModal.tsx";
-import ProjectCallButton from "../chat/ProjectCallButton.tsx";
+import ChatCallButton from "../chat/ProjectCallButton.tsx";
 import { ProjectStamp } from "./ProjectCover.tsx";
 import { errorMessage } from "../../utils/errors.ts";
 import { DialogModal, useDialog } from "../ui/DialogProvider.tsx";
@@ -32,6 +34,9 @@ type Props = {
   canManageGroups: boolean;
   canModerate: boolean;
   conversationOpen: boolean;
+  canMarkRead: boolean;
+  unreadChannelIds: ReadonlySet<string>;
+  onMarkVisible: (messages: readonly StoredMessage[]) => void;
   composer: ReactNode;
   onBack: () => void;
   onRefreshGroup: () => void;
@@ -51,7 +56,7 @@ const avatarTones = [tones.leaf, tones.plum, tones.ochre, tones.clay];
 
 function ProjectChatTab({
   projectId, projectName, groups, group, members, currentUserId, messages,
-  readOnly, canManageGroups, canModerate, conversationOpen, composer,
+  readOnly, canManageGroups, canModerate, conversationOpen, canMarkRead, unreadChannelIds, onMarkVisible, composer,
   onBack, onRefreshGroup, onSelectGroup, onCreateGroup, onCreateTaskFromMessage, onDeleteGroup, onDownloadAttachment, onRecallMessage,
 }: Props) {
   const uiCopy = useUiCopy();
@@ -68,6 +73,7 @@ function ProjectChatTab({
   const [panel, setPanel] = useState<"messages" | "pins">("messages");
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
+  const [atLatest, setAtLatest] = useState(true);
   const [messageMenu, setMessageMenu] = useState<{ message: ChatMessage; canPin: boolean; canRecall: boolean; canThread: boolean; authorName: string } | null>(null);
   const channel = group?.projectId === projectId ? group : null;
   const channelLabel = channel ? projectChannelLabel(channel, language) : uiCopy("Kênh dự án");
@@ -80,11 +86,15 @@ function ProjectChatTab({
     () => joined ? groupMessagesForDisplay(messages, channel, currentUserId) : [],
     [messages, channel, currentUserId, joined],
   );
+  const visibleRows = useMemo(() => channelMessages.flat(), [channelMessages]);
+  useVisibleChatRead(canMarkRead && joined && conversationOpen && atLatest && panel === "messages" &&
+    !drawer && !searching && !creating && !filesVisible && !messageMenu, visibleRows, onMarkVisible);
   const keyword = searching ? searchText(query) : "";
   const matching = keyword ? channelMessages.filter(([row]) => {
     const message = row.message;
     return searchText([
       message.body,
+      message.call?.callerName,
       userName(members, message.senderId),
       ...(message.attachments?.map((file) => file.name) ?? []),
     ].join(" ")).includes(keyword);
@@ -94,7 +104,7 @@ function ProjectChatTab({
     const previous = matching[index - 1]?.[0].message;
     const day = formatViDate(message.timestamp);
     const newDay = !previous || formatViDate(previous.timestamp) !== day;
-    const compact = !keyword && !newDay && previous?.senderId === message.senderId &&
+    const compact = !keyword && !newDay && message.type !== "call" && previous?.type !== "call" && previous?.senderId === message.senderId &&
       message.timestamp - previous.timestamp < 5 * 60_000;
     return { rows, showDay: !keyword && newDay, compact };
   }).reverse();
@@ -123,6 +133,7 @@ function ProjectChatTab({
   }, [panel, searching, onBack]);
 
   const resetPanel = () => {
+    setAtLatest(true);
     setPanel("messages");
     setSearching(false);
     setQuery("");
@@ -195,7 +206,7 @@ function ProjectChatTab({
         {joined && (
           <>
             {!readOnly && !channel.archived && channel.members.includes(currentUserId) && (
-              <ProjectCallButton key={channel.id} channelId={channel.id} channelName={channelLabel} composer={composer} />
+              <ChatCallButton key={channel.id} target={{ kind: "group", channelId: channel.id, name: channelLabel }} />
             )}
             <Pressable
               accessibilityRole="button" accessibilityState={{ expanded: searching }} accessibilityLabel={uiCopy("Tìm tin nhắn trong kênh")}
@@ -245,6 +256,8 @@ function ProjectChatTab({
           contentContainerStyle={[groupStyles.timelineContent, !timeline.length ? groupStyles.emptyTimeline : !keyword && groupStyles.invertedTimeline]}
           data={timeline}
           inverted={!keyword && timeline.length > 0}
+          onScroll={(event) => setAtLatest(event.nativeEvent.contentOffset.y <= 64)}
+          scrollEventThrottle={32}
           maintainVisibleContentPosition={keyword ? undefined : { minIndexForVisible: 0, autoscrollToTopThreshold: 50 }}
           keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => messageKey(item.rows[0].message)}
@@ -280,31 +293,36 @@ function ProjectChatTab({
                 {item.showDay && <View style={groupStyles.dayDivider}>
                   <View style={groupStyles.dayLine} /><Text style={groupStyles.dayDividerText}>{formatWeekdayDate(message.timestamp, language)}</Text><View style={groupStyles.dayLine} />
                 </View>}
-                <View style={[groupStyles.channelMessage, item.compact && groupStyles.compactMessage]}>
-                  <View style={[groupStyles.senderAvatar, { backgroundColor: avatarTone.paper }, item.compact && groupStyles.hiddenAvatar]}>
-                    {!item.compact && <Text style={[groupStyles.senderName, { color: avatarTone.ink }]}>{name.charAt(0).toUpperCase() || "?"}</Text>}
-                  </View>
-                  <Pressable onLongPress={canShowActions && !pins.saving ? openMenu : undefined}
-                    style={[groupStyles.messageContent, item.rows.every(({ status }) => status === "failed") && styles.messageFailed]}>
-                    {(!item.compact || pinned) && (
-                      <View style={groupStyles.messageHeader}>
-                        {!item.compact && <Text style={groupStyles.senderName}>{name}</Text>}
-                        {!item.compact && <Text style={styles.messageMeta}>{formatViDateTime(message.timestamp).slice(-5)}</Text>}
-                        {pinned && <Text style={groupStyles.pinBadge}>{t("Đã ghim", "Pinned")}</Text>}
-                      </View>
-                    )}
-                    {!!message.recalledAt && <Text style={styles.muted}>{uiCopy("Tin nhắn đã thu hồi")}</Text>}
-                    {!!message.body && <Text selectable style={styles.messageBody}>{message.body}</Text>}
-                    <ChannelMessageAttachments attachments={message.attachments} currentUserId={currentUserId} onDownload={onDownloadAttachment} />
-                    {!!delivery && <Text style={styles.messageMeta}>{delivery}</Text>}
-                  </Pressable>
-                  {canShowActions && (
-                    <Pressable accessibilityRole="button" accessibilityLabel={pinned ? uiCopy("Tùy chọn tin đã ghim") : uiCopy("Tùy chọn tin nhắn")}
-                      disabled={pins.saving} onPress={openMenu} style={groupStyles.messageMenu}>
-                      <Icon name="more-horizontal" size={18} />
+                {message.type === "call" && message.call ? (
+                  <ChatCallLog call={message.call} timestamp={message.timestamp} outgoing={outgoing} />
+                ) : (
+                  <View style={[groupStyles.channelMessage, outgoing && groupStyles.outgoingMessage, item.compact && groupStyles.compactMessage]}>
+                    {!outgoing && <View style={[groupStyles.senderAvatar, { backgroundColor: avatarTone.paper }, item.compact && groupStyles.hiddenAvatar]}>
+                      {!item.compact && <Text style={[groupStyles.senderName, { color: avatarTone.ink }]}>{name.charAt(0).toUpperCase() || "?"}</Text>}
+                    </View>}
+                    <Pressable onLongPress={canShowActions && !pins.saving ? openMenu : undefined}
+                      style={[groupStyles.messageContent, outgoing && [styles.messageBubble, styles.messageOutgoing, groupStyles.outgoingContent],
+                        item.rows.every(({ status }) => status === "failed") && styles.messageFailed]}>
+                      {(!item.compact || pinned) && (
+                        <View style={[groupStyles.messageHeader, outgoing && groupStyles.outgoingHeader]}>
+                          {!item.compact && <Text style={groupStyles.senderName}>{name}</Text>}
+                          {!item.compact && <Text style={styles.messageMeta}>{formatViDateTime(message.timestamp).slice(-5)}</Text>}
+                          {pinned && <Text style={groupStyles.pinBadge}>{t("Đã ghim", "Pinned")}</Text>}
+                        </View>
+                      )}
+                      {!!message.recalledAt && <Text style={styles.muted}>{uiCopy("Tin nhắn đã thu hồi")}</Text>}
+                      {!!message.body && <Text selectable style={styles.messageBody}>{message.body}</Text>}
+                      <ChannelMessageAttachments attachments={message.attachments} currentUserId={currentUserId} onDownload={onDownloadAttachment} />
+                      {!!delivery && <Text style={[styles.messageMeta, outgoing && groupStyles.outgoingMeta]}>{delivery}</Text>}
                     </Pressable>
-                  )}
-                </View>
+                    {canShowActions && (
+                      <Pressable accessibilityRole="button" accessibilityLabel={pinned ? uiCopy("Tùy chọn tin đã ghim") : uiCopy("Tùy chọn tin nhắn")}
+                        disabled={pins.saving} onPress={openMenu} style={groupStyles.messageMenu}>
+                        <Icon name="more-horizontal" size={18} />
+                      </Pressable>
+                    )}
+                  </View>
+                )}
               </View>
             );
           }}
@@ -360,9 +378,11 @@ function ProjectChatTab({
             <ScrollView style={groupStyles.drawerScroll} keyboardShouldPersistTaps="handled">
               {orderedChannels.map((item) => {
                 const selected = item.id === channel?.id;
+                const unread = unreadChannelIds.has(item.id);
                 return (
                   <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected }}
-                    accessibilityLabel={uiCopy("Mở kênh {0}", projectChannelLabel(item, language))} onPress={() => selectChannel(item)}
+                    accessibilityLabel={uiCopy("Mở kênh {0}", projectChannelLabel(item, language)) +
+                      (unread ? t(", có tin nhắn chưa xem", ", unread messages") : "")} onPress={() => selectChannel(item)}
                     style={[groupStyles.drawerChannel, selected && groupStyles.selectedChannel]}>
                     <Icon name="hash" size={17} color={colors.highlight} />
                     <View style={styles.contactText}>
@@ -371,6 +391,7 @@ function ProjectChatTab({
                         {messagePreview(latestGroupMessage(messages, item.id), members, currentUserId)}
                       </Text>
                     </View>
+                    {unread && <View style={styles.chatUnreadDot} />}
                   </Pressable>
                 );
               })}

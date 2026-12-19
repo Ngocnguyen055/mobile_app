@@ -15,12 +15,14 @@ export function useDirectChatScroll(
   const rows = useMemo(() => contactId ? directMessagesForContact(messages, currentUserId, contactId) : [],
     [messages, currentUserId, contactId]);
   const [newMessagesContact, setNewMessagesContact] = useState<string>();
+  const [following, setFollowing] = useState(true);
   const position = useRef({ contactId, rows, following: true, positioned: false });
 
   useLayoutEffect(() => {
     const current = position.current;
     if (current.contactId !== contactId) {
       position.current = { contactId, rows, following: true, positioned: false };
+      setFollowing(true);
       setNewMessagesContact(undefined);
       return;
     }
@@ -42,17 +44,20 @@ export function useDirectChatScroll(
     if (contactId !== current.contactId || !current.positioned) return;
     const { contentSize, layoutMeasurement, contentOffset } = nativeEvent;
     current.following = contentSize.height - layoutMeasurement.height - contentOffset.y <= latestThreshold;
+    setFollowing(current.following);
     if (current.following) setNewMessagesContact(undefined);
   };
 
   const jumpToLatest = () => {
     position.current.following = true;
+    setFollowing(true);
     setNewMessagesContact(undefined);
     scrollToLatest();
   };
 
   return {
     rows,
+    following,
     onJumpToLatest: contactId && newMessagesContact === contactId ? jumpToLatest : undefined,
     scrollProps: contactId ? {
       maintainVisibleContentPosition: visiblePosition,

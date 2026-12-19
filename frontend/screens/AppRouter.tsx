@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, KeyboardAvoidingView, Linking, Platform, RefreshControl, ScrollView, StatusBar, useWindowDimensions, View } from "react-native";
 import { isProjectGroup } from "../../shared/projectHierarchy.ts";
 import TaskDeleteModal from "../components/tasks/TaskDeleteModal.tsx";
@@ -6,6 +6,8 @@ import TaskDeleteModal from "../components/tasks/TaskDeleteModal.tsx";
 import CalendarPanel, { type CalendarSession } from "../components/calendar/CalendarPanel.tsx";
 import ChatToolbar from "../components/chat/ChatToolbar.tsx";
 import DirectComposer from "../components/chat/DirectComposer.tsx";
+import GroupComposer from "../components/chat/GroupComposer.tsx";
+import { ChatCallProvider } from "../components/chat/ProjectCallButton.tsx";
 import DirectInfoModal from "../components/chat/DirectInfoModal.tsx";
 import ProjectChatDirectory from "../components/chat/ProjectChatDirectory.tsx";
 import DayMateAssistantModal from "../components/projects/DayMateAssistantModal.tsx";
@@ -26,6 +28,8 @@ import { useGoogleCalendar } from "../hooks/useGoogleCalendar.ts";
 import { styles } from "../styles/app.ts";
 import { colors } from "../styles/theme.ts";
 import { useLanguage, useUiCopy } from "../services/language.ts";
+import { loadChatUser, loadProjectChatGroups } from "../services/api/chat.ts";
+import { canCreateTask } from "../domain/projectPolicy.ts";
 import { isPlanTaskView } from "../utils/projectWork.ts";
 import AccountScreen, { accountPageEnglishTitles, accountPageTitles } from "./AccountScreen.tsx";
 import MessagesScreen from "./MessagesScreen.tsx";
@@ -92,6 +96,15 @@ export default function AppRouter({
   const projectTab = tab === "tasks" && project && isProjectGroup(project) &&
     tasksController.taskView !== "people" && !tasksController.taskEditorVisible ? "children" : tab;
   const projectChatActive = inProject && tab === "chat";
+  const unreadChats = useMemo(() => ({
+    direct: new Set(chatController.unread.directIds),
+    channels: new Set(chatController.unread.channels.map((channel) => channel.id)),
+    projects: new Set(chatController.unread.channels.map((channel) => channel.projectId)),
+  }), [chatController.unread]);
+  const unreadMessages = !!(unreadChats.direct.size || unreadChats.channels.size);
+  const unreadSections = new Set<"direct" | "projects">();
+  if (unreadChats.direct.size) unreadSections.add("direct");
+  if (unreadChats.channels.size) unreadSections.add("projects");
   useChatAlerts({
     userId: user._id, chat: chatController, projects: projectsController.projects,
     directId: directContact?.id, groupId: projectChatActive && !drawerVisible && chatController.groupConversationOpen
@@ -222,6 +235,33 @@ export default function AppRouter({
     />
   );
 
+  const chatGroup = chatController.group?.projectId === project?._id ? chatController.group : null;
+  const groupComposer = project && chatGroup && chatGroup.members.includes(user._id) && !project.archived && !chatGroup.archived && (
+    <GroupComposer group={chatGroup} body={chatController.messageBody} uploading={chatController.groupUploading}
+      onBodyChange={chatController.setMessageBody}
+      onSend={() => runAction(chatController.sendChat)}
+      onAttach={() => runAction(chatController.pickAndSendGroupAttachments)}
+      onCreateTask={canCreateTask(project) ? () => tasksController.beginNewTask() : undefined} />
+  );
+  const openCallChannel = async (projectId: string, channelId: string) => {
+    const group = chatGroup?.id === channelId ? chatGroup
+      : (await loadProjectChatGroups(projectId)).find((item) => item.id === channelId);
+    if (!group) throw new Error(t("Kênh họp không khả dụng.", "This call channel is unavailable."));
+    if (!inProject || project?._id !== projectId) await onOpenProject(projectId);
+    onDrawerVisibleChange(false);
+    chatController.setGroup(group);
+    onSelectProjectTab("chat");
+  };
+
+  const openDirectCall = async (peerId: string) => {
+    if (directContact?.id === peerId) return;
+    const contact = chatController.chatContacts.find((item) => item.id === peerId) ?? await loadChatUser(peerId);
+    onDrawerVisibleChange(false);
+    setChatSection("direct");
+    onSelectMainView("messages");
+    await chatController.openDirectConversation(contact);
+  };
+
   const projectDetailScreen = project && (
     <ProjectDetailScreen
       project={project}
@@ -242,6 +282,9 @@ export default function AppRouter({
       error={error}
       tasksController={tasksController}
       chatController={chatController}
+      composer={groupComposer}
+      unreadChannelIds={unreadChats.channels}
+      canMarkChatRead={!drawerVisible && !searchOpen}
       runAction={runAction}
       onClearPendingEvent={() => calendarController.setPendingCalendarEvent(null)}
       onSelectCalendarEvent={calendarController.setPendingCalendarEvent}
@@ -261,11 +304,12 @@ export default function AppRouter({
   );
 
   const projectLayout = inProject && project ? (
-    <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" || projectChatActive ? "padding" : undefined}>
+    <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" ? "padding" : Platform.OS === "android" && projectChatActive ? "height" : undefined}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
       <ProjectWorkspace key={project._id} project={project} projects={projectsController.projects}
         userId={user._id} userName={user.name} tab={projectTab} planView={isPlanTaskView(tasksController.taskView)} onPlanChange={tasksController.selectTaskArea} drawerVisible={drawerVisible} unread={hasUnreadNotifications}
-        groups={chatController.groups} group={chatController.group} messages={chatController.messages}
+        groups={chatController.groups} group={chatController.group}
+        unreadChannelIds={unreadChats.channels} unreadMessages={unreadMessages}
         tasks={tasksController.tasks} documents={workspaceController.documents} contentScroll={contentScroll}
         notice={<ErrorBanner message={error} onDismiss={onClearError} />}
         onDrawerChange={onDrawerVisibleChange} onTab={onSelectProjectTab}
@@ -294,10 +338,12 @@ export default function AppRouter({
     </KeyboardAvoidingView>
   ) : null;
 
-  return <>{projectLayout ?? (
+  return <ChatCallProvider key={user._id} userId={user._id} messages={chatController.messages} blockedUserIds={chatController.blockedUserIds}
+    channelId={chatGroup?.id} composer={groupComposer} onOpenChannel={openCallChannel} onOpenDirect={openDirectCall}>{projectLayout ?? (
     <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" || directContact ? "padding" : undefined}>
       {!directContact && <View pointerEvents="none" style={styles.topInsetBackdrop} />}
-      <WorkspaceFrame currentView={bottomView} onSelect={selectBottomTab} isLargeScreen={isLargeScreen} hideBottomNav={!!directContact || mainView === "notifications"}>
+      <WorkspaceFrame currentView={bottomView} onSelect={selectBottomTab} isLargeScreen={isLargeScreen}
+        unreadMessages={unreadMessages} hideBottomNav={!!directContact || mainView === "notifications"}>
         <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
         {!inProject && !directContact && !(mainView === "calendar" && calendarController.calendarStatus.ready) && (
           <Header
@@ -417,6 +463,7 @@ export default function AppRouter({
             <SegmentedControl
               label={uiCopy("Loại cuộc trò chuyện")}
               options={chatSections}
+              unreadOptions={unreadSections}
               value={chatSection}
               onChange={(section) => {
                 setChatSection(section);
@@ -430,6 +477,7 @@ export default function AppRouter({
           {mainView === "messages" && chatSection === "projects" && projectsController.projectStatus.ready && (
             <ProjectChatDirectory
               projects={projectsController.projects}
+              unreadProjectIds={unreadChats.projects}
               query={channelQuery}
               onQueryChange={setChannelQuery}
               onOpenProject={(projectId) => runAction(async () => {
@@ -452,6 +500,9 @@ export default function AppRouter({
               selectedContact={chatController.directContact}
               messages={chatController.messages}
               selectedMessages={directTimeline.rows}
+              unreadDirectIds={unreadChats.direct}
+              canMarkRead={directTimeline.following && !chatController.directInfoVisible && !searchOpen}
+              onMarkVisible={chatController.markVisible}
               opening={chatController.directOpening}
               onSearchChange={chatController.changeChatSearch}
               onSearch={() => void chatController.searchDirectUsers()}
@@ -520,5 +571,5 @@ export default function AppRouter({
       projectsController={projectsController} tasksController={tasksController} runAction={runAction}
       searchOpen={searchOpen} onClose={() => setSearchOpen(false)} onOpenProject={onOpenProject}
       onSelectProjectTab={onSelectProjectTab} onOpenCalendarEvent={onOpenCalendarEvent} />
-  </>;
+  </ChatCallProvider>;
 }

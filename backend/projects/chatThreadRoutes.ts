@@ -20,7 +20,7 @@ async function parentMessage(key: ReturnType<typeof threadKey>, userId: string, 
   if (!group || group.deleted || group.projectId !== key.project || !group.members.includes(userId))
     throw new HttpError(404, "Không tìm thấy cuộc thảo luận.");
   const parent = await ChatMessageRecord.findOne({
-    ...key, recalledAt: null, hiddenFor: { $ne: userId },
+    ...key, type: { $ne: "call" }, recalledAt: null, hiddenFor: { $ne: userId },
     $or: [{ sender: userId }, { receiver: userId }],
   }).select("_id").session(session ?? null).lean();
   if (!parent) throw new HttpError(404, "Tin nhắn này không còn khả dụng.");

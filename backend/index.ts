@@ -4,6 +4,7 @@ import { readGoogleCalendarConfig } from "./calendar/googleClient.ts";
 import { startGoogleCalendarSync } from "./calendar/googleSync.ts";
 import "./config.ts";
 import { startDeadlineNotifications } from "./notifications.ts";
+import { startChatCallCleanup } from "./projects/callPresence.ts";
 export { createApi } from "./app.ts";
 
 if (process.argv[1]?.endsWith("index.ts")) {
@@ -14,6 +15,9 @@ if (process.argv[1]?.endsWith("index.ts")) {
     maxPoolSize: 12,
   });
   const stopDeadlineNotifications = startDeadlineNotifications();
+  const stopChatCallCleanup = startChatCallCleanup();
+  process.once("SIGINT", stopChatCallCleanup);
+  process.once("SIGTERM", stopChatCallCleanup);
   const stopGoogleCalendarSync = startGoogleCalendarSync(googleCalendar);
   process.once("SIGINT", stopDeadlineNotifications);
   process.once("SIGTERM", stopDeadlineNotifications);

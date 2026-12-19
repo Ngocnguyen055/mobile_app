@@ -1,3 +1,4 @@
+import type { ChatUnread } from "../../../shared/chatUnread.ts";
 import type { StoredMessage } from "../../domain/chat.ts";
 import {
   ApiError,
@@ -66,6 +67,7 @@ export async function pullChatMessages(
   local: SyncStore,
   active = () => true,
   beforeSave?: (row: StoredMessage, initialHistory: boolean) => Promise<void>,
+  onUnread?: (unread: ChatUnread) => void,
 ) {
   let cursor = await local.getChatSyncCursor();
   const initialHistory = !cursor;
@@ -80,6 +82,7 @@ export async function pullChatMessages(
     }
     cursor = page.nextCursor;
     await local.setChatSyncCursor(cursor);
+    if (page.unread && active()) onUnread?.(page.unread);
     if (!page.hasMore) break;
   }
   return received;

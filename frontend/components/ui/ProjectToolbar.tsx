@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar
 import { SafeAreaView } from "react-native-safe-area-context";
 import { projectRoleLabels } from "../../../shared/memberPermissions.ts";
 import { isProjectGroup } from "../../../shared/projectHierarchy.ts";
-import { projectChannelLabel, type ChatGroup, type StoredMessage } from "../../domain/chat.ts";
+import { projectChannelLabel, type ChatGroup } from "../../domain/chat.ts";
 import { idOf } from "../../domain/projectPolicy.ts";
 import { useLanguage } from "../../services/language.ts";
 import { colors, spacing } from "../../styles/theme.ts";
@@ -41,7 +41,8 @@ type Props = {
   onPlanChange: (plan: boolean) => void;
   groups: ChatGroup[];
   group: ChatGroup | null;
-  messages: StoredMessage[];
+  unreadChannelIds: ReadonlySet<string>;
+  unreadMessages: boolean;
   tasks: Task[];
   documents: DocumentRow[];
   drawerVisible: boolean;
@@ -64,21 +65,22 @@ type Props = {
   children: ReactNode;
 };
 
-function RailRow({ icon, label, active, onPress, badge, nested, light, trailing }: {
-  icon: IconName; label: string; active?: boolean; onPress: () => void; badge?: number; nested?: number;
+function RailRow({ icon, label, active, onPress, unread, nested, light, trailing }: {
+  icon: IconName; label: string; active?: boolean; onPress: () => void; unread?: boolean; nested?: number;
   /** Rows in the light details panel; the workspace menu itself is dark. */
   light?: boolean; trailing?: ReactNode;
 }) {
+  const { t } = useLanguage();
   const iconColor = light ? (active ? colors.primaryDark : colors.textSoft) : active ? colors.onWorkspace : colors.onWorkspaceMuted;
   return <View style={[s.railItem, active && (light ? s.lightSelected : s.selected)]}>
     {!light && active && <View pointerEvents="none" style={s.selectionLine} />}
     {!!nested && <View pointerEvents="none" style={s.branchStem}><View style={s.branchArm} /></View>}
     <Pressable accessibilityRole="button" accessibilityState={{ selected: active }}
-    accessibilityLabel={badge ? `${label}, ${badge}` : label} onPress={onPress}
+    accessibilityLabel={label + (unread ? t(", có tin nhắn chưa xem", ", unread messages") : "")} onPress={onPress}
     style={({ pressed }) => [s.railRow, { paddingLeft: 20 + (nested ?? 0) * 20 }, pressed && s.pressed]}>
     <Icon name={icon} color={iconColor} size={20} />
     <Text numberOfLines={2} style={[light ? s.lightRowLabel : s.rowLabel, active && (light ? s.lightSelectedLabel : s.selectedLabel)]}>{label}</Text>
-    {!!badge && <Text style={light ? s.lightBadge : s.badge}>{badge > 99 ? "99+" : badge}</Text>}
+    {unread && <View style={appStyles.chatUnreadDot} />}
     </Pressable>
     {trailing}
   </View>;
@@ -103,7 +105,7 @@ function SideSheet({ visible, right, onClose, children, title, dark }: {
 }
 
 export default function ProjectWorkspace(props: Props) {
-  const { project, projects, userId, userName, tab, planView, onPlanChange, group, groups, messages, tasks, documents, drawerVisible,
+  const { project, projects, userId, userName, tab, planView, onPlanChange, group, groups, unreadChannelIds, unreadMessages, tasks, documents, drawerVisible,
     unread, onDrawerChange, onTab, onProject, onGroup, onOpenMessages, onProjects, onBack, onInbox, onAssistant, onProfile, onGlobalView, onTask, onFile, contentScroll, notice, children } = props;
   const { language, t } = useLanguage();
   const { width } = useWindowDimensions();
@@ -120,11 +122,7 @@ export default function ProjectWorkspace(props: Props) {
   const currentThread = tab === "chat" && thread?.group.id === activeGroup?.id ? thread : null;
   const channels = groups.filter((item) => item.projectId === project._id);
   const parent = project.parentProject ? projects.find((item) => item._id === project.rootProject) : undefined;
-  const unreadByChannel = new Map<string, number>();
-  for (const row of messages) {
-    if (!row.message.groupId || row.message.receiverId !== userId || row.message.recalledAt || row.status === "read" || row.message.senderId === userId) continue;
-    unreadByChannel.set(row.message.groupId, (unreadByChannel.get(row.message.groupId) ?? 0) + 1);
-  }
+  const hasUnreadChannel = channels.some((channel) => unreadChannelIds.has(channel.id));
   const matches = (name: string) => name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
   const workTab = projectGroup ? "children" : "tasks";
   // Projects get "Kế hoạch" (planning views of the tasks tab); "Tiến độ" stays reachable from the menu.
@@ -198,7 +196,7 @@ export default function ProjectWorkspace(props: Props) {
       <View style={s.divider} />
       <Text accessibilityRole="header" style={[s.section, s.sectionSpaced]}>{t("Kênh trò chuyện", "Channels")}</Text>
       {channels.filter((item) => matches(projectChannelLabel(item, language))).map((item) => <RailRow key={item.id}
-        icon={item.members.includes(userId) ? "hash" : "lock"} label={projectChannelLabel(item, language)} badge={unreadByChannel.get(item.id)}
+        icon={item.members.includes(userId) ? "hash" : "lock"} label={projectChannelLabel(item, language)} unread={unreadChannelIds.has(item.id)}
         active={tab === "chat" && item.id === activeGroup?.id} onPress={() => go(() => onGroup(item))} />)}
       {!channels.length && <Text style={s.emptyDark}>{t("Chưa có kênh", "No channels yet")}</Text>}
       <View style={s.divider} />
@@ -207,7 +205,7 @@ export default function ProjectWorkspace(props: Props) {
       {!permanentDetails && <RailRow icon="info" label={detailLabel} onPress={() => { closeDrawer(); setMobileDetails(true); }} />}
       <RailRow icon="robot" label={t("Trợ lý dự án", "Project assistant")} onPress={() => go(onAssistant)} />
       {tab === "chat" && <RailRow icon="bell" label={unread ? t("Thông báo chưa đọc", "Unread notifications") : t("Thông báo", "Notifications")} onPress={() => go(onInbox)} />}
-      <RailRow icon="message-circle" label={t("Mở tin nhắn", "Open messages")} onPress={() => go(onOpenMessages)} />
+      <RailRow icon="message-circle" label={t("Mở tin nhắn", "Open messages")} unread={unreadMessages} onPress={() => go(onOpenMessages)} />
     </ScrollView>
     <View style={s.profile}>
       <Avatar name={userName} size={36} />
@@ -258,9 +256,14 @@ export default function ProjectWorkspace(props: Props) {
           {rail && <IconButton icon="sidebar" label={detailLabel} onPress={() => permanentDetails ? setDetailsOpen(!detailsOpen) : setMobileDetails(true)} />}
         </View>}
         {tab !== "chat" && <View accessibilityRole="tablist" style={s.tabs}>
-          {mainTabs.map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityLabel={mainLabel(item)} accessibilityState={{ selected: isActiveTab(item) }}
+          {mainTabs.map((item) => <Pressable key={item} accessibilityRole="tab"
+            accessibilityLabel={mainLabel(item) + (item === "chat" && hasUnreadChannel ? t(", có tin nhắn chưa xem", ", unread messages") : "")}
+            accessibilityState={{ selected: isActiveTab(item) }}
             onPress={() => selectMain(item)} style={s.tab}>
-            <Text style={[s.tabText, isActiveTab(item) && s.activeTabText]}>{mainLabel(item)}</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+              <Text style={[s.tabText, isActiveTab(item) && s.activeTabText]}>{mainLabel(item)}</Text>
+              {item === "chat" && hasUnreadChannel && <View style={appStyles.chatUnreadDot} />}
+            </View>
             <View style={[s.tabIndicator, isActiveTab(item) && s.activeIndicator]} />
           </Pressable>)}
         </View>}
@@ -277,7 +280,7 @@ export default function ProjectWorkspace(props: Props) {
       </View>
       {permanentDetails && detailsOpen && <View style={s.detailRail}>{detailContent}</View>}
     </View>
-    {rail && <GlobalNavigation currentView="project" onSelect={onGlobalView} />}
+    {rail && <GlobalNavigation currentView="project" onSelect={onGlobalView} unreadMessages={unreadMessages} />}
     {!rail && <SideSheet dark visible={drawerVisible} title={t("Đóng menu", "Close menu")} onClose={closeDrawer}>{sidebar}</SideSheet>}
     {!permanentDetails && <SideSheet visible={mobileDetails} title={currentThread ? t("Luồng trả lời", "Thread") : detailLabel} right onClose={() => setMobileDetails(false)}>{detailContent}</SideSheet>}
   </SafeAreaView>;
@@ -309,8 +312,6 @@ const s = StyleSheet.create({
   selectedLabel: { fontWeight: "700" },
   lightRowLabel: { color: colors.text, fontSize: 15, lineHeight: 20, flex: 1 },
   lightSelectedLabel: { color: colors.primaryDark, fontWeight: "700" },
-  badge: { minWidth: 24, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 12, overflow: "hidden", backgroundColor: colors.workspaceBadge, textAlign: "center", color: colors.onWorkspace, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  lightBadge: { minWidth: 22, textAlign: "center", color: colors.primaryDark, fontWeight: "700" },
   section: { flex: 1, color: colors.onWorkspace, fontSize: 18, lineHeight: 24, fontWeight: "700", paddingLeft: 20, marginTop: 4 },
   sectionSpaced: { flex: 0, marginBottom: 4 },
   lightSection: { color: colors.textSoft, fontSize: 13, fontWeight: "600", marginTop: 16, marginBottom: 4 },

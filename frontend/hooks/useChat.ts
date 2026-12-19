@@ -107,6 +107,8 @@ export function useChat({ user, projectRef, onError, onPreviewFile }: UseChatOpt
 
   return {
     onIncoming: state.onIncoming,
+    unread: sync.unread,
+    markVisible: sync.markVisible,
     groups,
     group,
     setGroup,

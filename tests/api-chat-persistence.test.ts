@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
-import jwt from "jsonwebtoken";
+import { mockActiveSession, signTestSession } from "./sessionFixture.ts";
 
 import { createApi } from "../backend/index.ts";
 import {
@@ -11,6 +11,7 @@ import {
   UserBlock,
 } from "../backend/models.ts";
 import {
+  markChatMessagesRead,
   persistDirectMessage,
   persistGroupMessage,
   syncChatMessages,
@@ -21,10 +22,7 @@ const an = "000000000000000000000002";
 const binh = "000000000000000000000003";
 const projectId = "000000000000000000000010";
 const groupId = "10000000-0000-4000-8000-000000000010";
-const token = jwt.sign(
-  { sub: me },
-  process.env.JWT_SECRET || "local-development-only-secret",
-);
+const token = signTestSession(me);
 
 const input = () => ({
   messageId: randomUUID(),
@@ -54,6 +52,7 @@ const row = (
 afterEach(() => vi.restoreAllMocks());
 
 async function withApi(run: (baseUrl: string) => Promise<void>) {
+  mockActiveSession();
   const server = createApi().listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
   try {
@@ -213,6 +212,7 @@ describe("persistent offline chat", () => {
       .spyOn(ChatMessageRecord, "updateMany")
       .mockResolvedValue({ modifiedCount: 1 } as never);
 
+    vi.spyOn(ChatMessageRecord, "aggregate").mockResolvedValue([]);
     const page = await syncChatMessages(an, undefined, 100);
 
     expect(page.items).toEqual([
@@ -230,6 +230,44 @@ describe("persistent offline chat", () => {
         $set: expect.objectContaining({ status: "delivered" }),
       }),
     );
+  });
+
+  it("reports unread conversations and preserves the read state for the receiver", async () => {
+    const read = { ...row(input()), status: "read" };
+    vi.spyOn(ChatMessageRecord, "find").mockReturnValue({
+      populate: () => ({ sort: () => ({ limit: () => ({ lean: async () => [read] }) }) }),
+    } as never);
+    vi.spyOn(Project, "findOne").mockResolvedValue({
+      _id: projectId,
+      owner: me,
+      members: [me, an, binh],
+      chatGroupId: groupId,
+    } as never);
+    const aggregate = vi.spyOn(ChatMessageRecord, "aggregate").mockResolvedValue([
+      { _id: { groupId: null, sender: binh } },
+      { _id: { groupId, sender: null } },
+    ]);
+    const result = await syncChatMessages(an, undefined, 100);
+    expect(result.items[0].status).toBe("read");
+    expect(result.unread).toEqual({ directIds: [binh], channels: [{ id: groupId, projectId }] });
+    expect(aggregate).toHaveBeenCalledWith(expect.arrayContaining([{
+      $match: expect.objectContaining({
+        type: { $in: ["text", "attachment"] },
+        status: { $in: ["queued", "delivered"] },
+        recalledAt: null,
+      }),
+    }]));
+  });
+
+  it("only marks unread messages received by the requesting user", async () => {
+    const messageId = randomUUID();
+    const update = vi.spyOn(ChatMessageRecord, "updateMany").mockResolvedValue({ modifiedCount: 1 } as never);
+    await expect(markChatMessagesRead(an, [messageId])).resolves.toEqual({ updated: 1 });
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({
+      messageId: { $in: [messageId] }, receiver: an,
+      status: { $in: ["queued", "delivered"] },
+      type: { $in: ["text", "attachment"] },
+    }), expect.objectContaining({ $set: expect.objectContaining({ status: "read" }) }));
   });
 
   it("marks a queued group delivery failed after its recipient leaves the group", async () => {
@@ -256,6 +294,7 @@ describe("persistent offline chat", () => {
       .spyOn(ChatMessageRecord, "updateMany")
       .mockResolvedValue({ modifiedCount: 1 } as never);
 
+    vi.spyOn(ChatMessageRecord, "aggregate").mockResolvedValue([]);
     const page = await syncChatMessages(me, undefined, 100);
 
     expect(page.items).toEqual([

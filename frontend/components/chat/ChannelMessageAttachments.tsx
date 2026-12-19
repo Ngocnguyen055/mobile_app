@@ -25,7 +25,7 @@ export default function ChannelMessageAttachments({
             accessibilityRole="button"
             accessibilityLabel={`${image ? uiCopy("Mở ảnh") : uiCopy("Mở tệp")} ${attachment.name}`}
             onPress={() => onDownload(attachment)}
-            style={image ? undefined : styles.fileAttachment}
+            style={image ? undefined : [styles.fileAttachment, { minWidth: 0 }]}
           >
             {image ? (
               <>
@@ -33,7 +33,7 @@ export default function ChannelMessageAttachments({
                   attachment={attachment}
                   currentUserId={currentUserId}
                   resizeMode="cover"
-                  style={styles.chatImage}
+                  style={[styles.chatImage, { maxWidth: "100%" }]}
                 />
                 <Text numberOfLines={1} style={styles.attachmentName}>{attachment.name}</Text>
               </>

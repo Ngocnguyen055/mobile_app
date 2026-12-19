@@ -46,6 +46,7 @@ function DayMateApp() {
   const [appPreferences, setAppPreferences] = useState(defaultAppPreferences);
   const [languageReady, setLanguageReady] = useState(false);
   const preferenceSave = useRef(Promise.resolve());
+  const loggingOut = useRef(false);
   useEffect(() => {
     let active = true;
     void loadAppPreferences().catch(() => defaultAppPreferences).then((preferences) => {
@@ -257,10 +258,14 @@ function DayMateApp() {
       onOpenCalendarEvent={openEventFromCalendar}
       onOpenNotification={openNotification}
       onLogout={async () => {
-        clearDialogs();
-        setPreviewFile(null);
-        setInvitation(null);
-        await logout();
+        if (loggingOut.current) return;
+        loggingOut.current = true;
+        await run(async () => {
+          await logout();
+          clearDialogs();
+          setPreviewFile(null);
+          setInvitation(null);
+        }).finally(() => { loggingOut.current = false; });
       }}
     />
     {previewFile?.userId === user._id && <AttachmentPreview key={previewFile.uri} file={previewFile} onClose={() => setPreviewFile(null)} />}

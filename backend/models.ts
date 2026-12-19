@@ -4,11 +4,18 @@ import { assistantLevels } from "../shared/assistantAccess.ts";
 import { taskDependencyTypes, taskWorkflowStatuses as taskStatuses } from "../shared/taskDependencyProgress.ts";
 import { defaultTaskPriority, maxTaskChecklistTitle, taskPriorities } from "../shared/taskDetails.ts";
 
+const activeSessionSchema = new Schema({
+  id: { type: String, required: true },
+  deviceId: { type: String, required: true },
+  expiresAt: { type: Date, required: true },
+}, { _id: false });
+
 const userSchema = new Schema(
   {
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true },
     passwordHash: { type: String, required: true },
+    activeSession: { type: activeSessionSchema, select: false },
     assistantLevel: { type: String, enum: assistantLevels, default: "guide", select: false },
   },
   { timestamps: true },
@@ -308,6 +315,20 @@ chatAttachmentSchema.pre("validate", function () {
 chatAttachmentSchema.index({ sender: 1, receiver: 1, createdAt: -1 });
 chatAttachmentSchema.index({ receiver: 1, sender: 1, createdAt: -1 });
 chatAttachmentSchema.index({ groupId: 1, createdAt: -1 });
+function hasChannelCallDetails(this: { kind?: string }) {
+  return this.kind !== "direct";
+}
+const chatCallInfoSchema = new Schema({
+  kind: { type: String, enum: ["group", "direct"] },
+  projectId: { type: String, required: hasChannelCallDetails },
+  projectName: { type: String, required: hasChannelCallDetails },
+  channelName: { type: String, required: hasChannelCallDetails },
+  isDefaultChannel: { type: Boolean, required: hasChannelCallDetails },
+  callerName: { type: String, required: true },
+  answeredAt: Number,
+  endedAt: Number,
+}, { _id: false });
+
 const chatMessageSchema = new Schema(
   {
     messageId: { type: String, required: true },
@@ -318,11 +339,12 @@ const chatMessageSchema = new Schema(
     project: { type: Schema.Types.ObjectId, ref: "Project", default: null },
     type: {
       type: String,
-      enum: ["text", "attachment"],
+      enum: ["text", "attachment", "call"],
       required: true,
     },
     body: { type: String, default: "", maxlength: 4000 },
     attachments: [{ type: Schema.Types.ObjectId, ref: "ChatAttachment" }],
+    call: chatCallInfoSchema,
     timestamp: { type: Number, required: true },
     sequence: { type: Number, required: true, min: 0 },
     status: {
@@ -340,6 +362,7 @@ const chatMessageSchema = new Schema(
 chatMessageSchema.index({ messageId: 1, receiver: 1 }, { unique: true });
 chatMessageSchema.index({ sender: 1, updatedAt: 1, _id: 1 });
 chatMessageSchema.index({ receiver: 1, updatedAt: 1, _id: 1 });
+chatMessageSchema.index({ receiver: 1, status: 1 });
 chatMessageSchema.index({ groupId: 1, updatedAt: 1, _id: 1 });
 chatMessageSchema.index({ attachments: 1, recalledAt: 1 });
 

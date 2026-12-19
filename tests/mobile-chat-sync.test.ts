@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { StoredMessage } from "../frontend/domain/chat.ts";
+import { incomingCallQueue, isIncomingChat } from "../frontend/domain/chatAlerts.ts";
+import { channelCallRingMs } from "../shared/channelCall.ts";
 import type { ChatOutboxItem } from "../frontend/services/storage/types.ts";
 import {
   ApiError,
@@ -51,6 +53,45 @@ function store(items: ChatOutboxItem[] = [queued]) {
 }
 
 beforeEach(() => vi.resetAllMocks());
+
+
+describe("incoming calls", () => {
+  const now = 20_000;
+  const recipient = "recipient";
+  const options = { userId: recipient, dismissed: new Set<string>(), now };
+  const first: StoredMessage = {
+    status: "received",
+    message: {
+      ...delivery(recipient, "group-call").message, type: "call", timestamp: now - 1000,
+      call: { projectId: "project", projectName: "DayMate", channelName: "Chung", isDefaultChannel: true, callerName: "An" },
+    },
+  };
+  const second: StoredMessage = {
+    status: "received",
+    message: {
+      ...delivery(recipient, "direct-call").message, groupId: null, type: "call", timestamp: now,
+      senderId: "direct-caller", call: { kind: "direct", callerName: "Bình" },
+    },
+  };
+
+  it("rings only for an active call addressed to this account", () => {
+    expect(incomingCallQueue([first], options)[0]?.messageId).toBe("group-call");
+    expect(isIncomingChat(first, recipient, now - 1000)).toBe(false);
+    expect(incomingCallQueue([first], { ...options, userId: first.message.senderId })).toEqual([]);
+    expect(incomingCallQueue([first], { ...options, now: now + channelCallRingMs })).toEqual([]);
+    const ended: StoredMessage = { ...second, message: { ...second.message, call: { kind: "direct", callerName: "Bình", endedAt: now } } };
+    expect(incomingCallQueue([ended], options)).toEqual([]);
+  });
+
+  it("queues direct and group calls by arrival and keeps the displayed invitation in place", () => {
+    expect(incomingCallQueue([second, first], options).map((call) => call.messageId)).toEqual(["group-call", "direct-call"]);
+    expect(incomingCallQueue([first, second], { ...options, presentedId: "direct-call" })[0]?.messageId).toBe("direct-call");
+    expect(incomingCallQueue([first, second], { ...options, presentedId: "group-call", dismissed: new Set(["group-call"]) })[0]?.messageId)
+      .toBe("direct-call");
+    expect(incomingCallQueue([first, second], { ...options, blockedUserIds: ["direct-caller"] }).map((call) => call.messageId))
+      .toEqual(["group-call"]);
+  });
+});
 
 describe("mobile chat retry and synchronization", () => {
   it.each([
@@ -134,6 +175,21 @@ describe("mobile chat retry and synchronization", () => {
     expect(local.put.mock.invocationCallOrder[0]).toBeLessThan(
       local.removeChatOutbox.mock.invocationCallOrder[0],
     );
+  });
+
+  it("updates unread dots after a completed sync, even when the final page is empty", async () => {
+    const local = store([]);
+    const onUnread = vi.fn();
+    const unread = { directIds: ["sender"], channels: [{ id: "group", projectId: "project" }] };
+    vi.mocked(syncStoredChatMessages)
+      .mockResolvedValueOnce({ items: [delivery("receiver")], nextCursor: "page-1", hasMore: true })
+      .mockResolvedValueOnce({ items: [], nextCursor: "page-1", hasMore: false, unread })
+      .mockResolvedValueOnce({ items: [], nextCursor: "page-1", hasMore: false, unread: { directIds: [], channels: [] } });
+    await pullChatMessages(local, undefined, undefined, onUnread);
+    expect(onUnread).toHaveBeenCalledExactlyOnceWith(unread);
+    expect(local.setChatSyncCursor).toHaveBeenLastCalledWith("page-1");
+    await pullChatMessages(local, undefined, undefined, onUnread);
+    expect(onUnread).toHaveBeenLastCalledWith({ directIds: [], channels: [] });
   });
 
   it("keeps the cursor at the last fully persisted page when local storage fails", async () => {

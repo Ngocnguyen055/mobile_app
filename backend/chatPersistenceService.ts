@@ -1,4 +1,6 @@
 import mongoose from "mongoose";
+import type { ChatCallInfo } from "../shared/channelCall.ts";
+import type { ChatUnread } from "../shared/chatUnread.ts";
 
 import {
   ChatAttachment,
@@ -34,7 +36,8 @@ type MessageRow = {
   sender: unknown;
   receiver: unknown;
   groupId?: string | null;
-  type: "text" | "attachment";
+  type: "text" | "attachment" | "call";
+  call?: ChatCallInfo;
   body: string;
   attachments?: AttachmentRow[];
   timestamp: number;
@@ -68,16 +71,17 @@ function storedMessage(row: MessageRow, userId: string) {
       attachments: row.recalledAt ? [] : row.attachments?.map(chatAttachmentMetadata),
       recalledAt: row.recalledAt?.toISOString(),
       sequence: row.sequence,
+      ...(row.call && { call: row.call }),
     },
-    status: outgoing ? row.status : ("received" as const),
+    status: outgoing || row.status === "read" ? row.status : ("received" as const),
   };
 }
 
 export async function recallMessage(senderId: string, messageId: string) {
   const key = { sender: senderId, messageId };
   await mongoose.connection.transaction(async (session) => {
-    const row = await ChatMessageRecord.findOne(key).select("groupId recalledAt").session(session);
-    if (!row) throw new HttpError(404, "Không tìm thấy tin nhắn đã gửi của bạn.");
+    const row = await ChatMessageRecord.findOne(key).select("type groupId recalledAt").session(session);
+    if (!row || row.type === "call") throw new HttpError(404, "Không tìm thấy tin nhắn đã gửi của bạn.");
     if (row.recalledAt) return;
     if (row.groupId) {
       const group = await getProjectChatGroup(row.groupId);
@@ -233,6 +237,40 @@ function encodeCursor(row: MessageRow) {
   return `${new Date(row.updatedAt).getTime()}:${idOf(row._id)}`;
 }
 
+type GroupAccess = Awaited<ReturnType<typeof getProjectChatGroup>>;
+
+async function unreadChats(userId: string, groupAccess: Map<string, GroupAccess>): Promise<ChatUnread> {
+  const receiver = new mongoose.Types.ObjectId(userId);
+  const rows = await ChatMessageRecord.aggregate<{ _id: { sender?: mongoose.Types.ObjectId; groupId?: string } }>([
+    { $match: {
+      receiver, sender: { $ne: receiver }, hiddenFor: { $ne: receiver }, recalledAt: null,
+      type: { $in: ["text", "attachment"] }, status: { $in: ["queued", "delivered"] },
+    } },
+    { $group: { _id: {
+      groupId: "$groupId",
+      sender: { $cond: ["$groupId", null, "$sender"] },
+    } } },
+  ]);
+  const directIds: string[] = [];
+  const channels: ChatUnread["channels"] = [];
+  const added = new Set<string>();
+  for (const { _id } of rows) {
+    if (!_id.groupId) {
+      if (_id.sender) directIds.push(idOf(_id.sender));
+      continue;
+    }
+    if (added.has(_id.groupId)) continue;
+    added.add(_id.groupId);
+    if (!groupAccess.has(_id.groupId)) groupAccess.set(_id.groupId, await getProjectChatGroup(_id.groupId));
+    const group = groupAccess.get(_id.groupId);
+    if (group && !group.deleted && group.members.includes(userId)) channels.push({ id: group.id, projectId: group.projectId });
+  }
+  return {
+    directIds: [...new Set(directIds)].sort(),
+    channels: channels.sort((a, b) => a.id.localeCompare(b.id)),
+  };
+}
+
 export async function syncChatMessages(
   userId: string,
   cursorValue: string | undefined,
@@ -258,14 +296,13 @@ export async function syncChatMessages(
     .limit(limit + 1)
     .lean<MessageRow[]>();
   const page = raw.slice(0, limit);
-  const groupAccess = new Map<
-    string,
-    Awaited<ReturnType<typeof getProjectChatGroup>>
-  >();
+  const groupAccess = new Map<string, GroupAccess>();
   const visible: MessageRow[] = [];
   const staleGroupDeliveries: unknown[] = [];
   for (const row of page) {
     if (!row.groupId) {
+      if (row.call?.kind === "direct" && row.call.endedAt === undefined && idOf(row.receiver) === userId &&
+        !await canDirectChat(idOf(row.sender), userId)) continue;
       visible.push(row);
       continue;
     }
@@ -283,6 +320,7 @@ export async function syncChatMessages(
       row.status = "failed";
       staleGroupDeliveries.push(row._id);
     }
+    if (row.type === "call" && !row.call?.endedAt && (group.archived || group.deleted)) continue;
     visible.push(row);
   }
   if (staleGroupDeliveries.length)
@@ -298,10 +336,12 @@ export async function syncChatMessages(
       { _id: { $in: receivedIds }, receiver: userId, status: "queued" },
       { $set: { status: "delivered", deliveredAt: new Date() } },
     );
+  const hasMore = raw.length > limit;
   return {
     items: visible.map((row) => storedMessage(row, userId)),
     nextCursor: page.length ? encodeCursor(page.at(-1)!) : cursorValue || null,
-    hasMore: raw.length > limit,
+    hasMore,
+    ...(hasMore ? {} : { unread: await unreadChats(userId, groupAccess) }),
   };
 }
 
@@ -311,7 +351,8 @@ export async function markChatMessagesRead(
 ) {
   if (!messageIds.length) return { updated: 0 };
   const result = await ChatMessageRecord.updateMany(
-    { messageId: { $in: messageIds }, receiver: userId },
+    { messageId: { $in: messageIds }, receiver: userId, hiddenFor: { $ne: userId }, recalledAt: null,
+      status: { $in: ["queued", "delivered"] }, type: { $in: ["text", "attachment"] } },
     {
       $set: {
         status: "read",

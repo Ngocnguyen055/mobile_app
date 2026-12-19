@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
-import jwt from "jsonwebtoken";
+import { mockActiveSession, signTestSession } from "./sessionFixture.ts";
 import { createApi } from "../backend/index.ts";
 import { Project, User } from "../backend/models.ts";
 import { listContactsForUser } from "../backend/contactService.ts";
@@ -9,14 +9,12 @@ const requesterId = "000000000000000000000001";
 const anId = "000000000000000000000002";
 const binhId = "000000000000000000000003";
 const outsiderId = "000000000000000000000004";
-const token = jwt.sign(
-  { sub: requesterId },
-  process.env.JWT_SECRET || "local-development-only-secret",
-);
+const token = signTestSession(requesterId);
 
 afterEach(() => vi.restoreAllMocks());
 
 async function withApi(run: (baseUrl: string) => Promise<void>) {
+  mockActiveSession();
   const server = createApi().listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
   try {

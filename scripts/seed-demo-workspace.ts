@@ -62,15 +62,10 @@ const health = await request<{ mongo: boolean }>("/health");
 if (!health.mongo) throw new Error("Start the DayMate development API with MongoDB connected.");
 
 const accounts = {} as Record<DemoPerson, Account>;
-for (const person of people) accounts[person] = await demoAccount(person);
-const director = accounts.an;
 const usbDemo = process.argv.includes("--usb");
-if (usbDemo) {
-  await request("/me/assistant-access", director.token, "PUT", { level: "confirm" });
-  await request("/me/assistant-access", accounts.dung.token, "PUT", { level: "read" });
-}
 
 async function rootProject(space: DemoSpace, kind: Project["kind"]) {
+  const director = accounts.an;
   const current = await request<Project[]>("/projects", director.token);
   // Earlier demo sessions included a "Demo · " prefix on the two root projects.
   const existing = current.find((project) =>
@@ -80,6 +75,7 @@ async function rootProject(space: DemoSpace, kind: Project["kind"]) {
 }
 
 async function joinProject(project: Project, names: readonly DemoPerson[]) {
+  const director = accounts.an;
   if (project.parentProject) {
     const userIds = names.map((name) => accounts[name].user.id).filter((id) => !project.members.some((member) => member._id === id));
     if (userIds.length) await request(`/projects/${project._id}/members`, director.token, "POST", { userIds });
@@ -138,6 +134,7 @@ async function sendConversation(projectId: string, channel: Group, config: DemoS
 }
 
 async function fillProject(project: Project, space: DemoSpace) {
+  const director = accounts.an;
   if (project.archived) {
     console.log(`Skipped archived sample ${project.name}`);
     return;
@@ -195,50 +192,65 @@ async function fillProject(project: Project, space: DemoSpace) {
   console.log(`Demo ready · ${project.name} (${space.tasks.length} tasks, ${space.events.length} calendar entries, ${space.channels.length} channels)`);
 }
 
-const independent = await rootProject(independentDemo, "independent");
-if (!independent.archived) {
-  await joinProject(independent, independentDemo.members);
-  if (!independent.members.some((member) => member._id === accounts.binh.user.id))
-    await request(`/projects/${independent._id}/invitations`, director.token, "POST", { userId: accounts.binh.user.id });
-}
-await fillProject(independent, independentDemo);
+async function seedWorkspace() {
+  for (const person of people) accounts[person] = await demoAccount(person);
+  const director = accounts.an;
+  if (usbDemo) {
+    await request("/me/assistant-access", director.token, "PUT", { level: "confirm" });
+    await request("/me/assistant-access", accounts.dung.token, "PUT", { level: "read" });
+  }
 
-const root = await rootProject(hierarchyDemo, "hierarchical");
-if (!root.archived) {
-  await joinProject(root, hierarchyDemo.members);
-  const current = await request<Project>(`/projects/${root._id}`, director.token);
-  for (const space of demoBranches) {
-    const saved = current.children?.find((child) => child.name === space.name);
-    const child = saved ? await request<Project>(`/projects/${saved._id}`, director.token) :
-      await request<Project>(`/projects/${root._id}/children`, director.token, "POST", {
-        name: space.name, description: space.description,
-        managerId: accounts[space.lead].user.id, memberIds: space.members.map((name) => accounts[name].user.id),
-      });
-    if (!child.archived) {
-      await joinProject(child, [...new Set<DemoPerson>(["an", space.lead, ...space.members])]);
-      const joined = await request<Project>(`/projects/${child._id}`, director.token);
-      if (!joined.manager) {
-        await request(`/projects/${child._id}/manager`, director.token, "PUT", { userId: accounts[space.lead].user.id });
+  const independent = await rootProject(independentDemo, "independent");
+  if (!independent.archived) {
+    await joinProject(independent, independentDemo.members);
+    if (!independent.members.some((member) => member._id === accounts.binh.user.id))
+      await request(`/projects/${independent._id}/invitations`, director.token, "POST", { userId: accounts.binh.user.id });
+  }
+  await fillProject(independent, independentDemo);
+
+  const root = await rootProject(hierarchyDemo, "hierarchical");
+  if (!root.archived) {
+    await joinProject(root, hierarchyDemo.members);
+    const current = await request<Project>(`/projects/${root._id}`, director.token);
+    for (const space of demoBranches) {
+      const saved = current.children?.find((child) => child.name === space.name);
+      const child = saved ? await request<Project>(`/projects/${saved._id}`, director.token) :
+        await request<Project>(`/projects/${root._id}/children`, director.token, "POST", {
+          name: space.name, description: space.description,
+          managerId: accounts[space.lead].user.id, memberIds: space.members.map((name) => accounts[name].user.id),
+        });
+      if (!child.archived) {
+        await joinProject(child, [...new Set<DemoPerson>(["an", space.lead, ...space.members])]);
+        const joined = await request<Project>(`/projects/${child._id}`, director.token);
+        if (!joined.manager) {
+          await request(`/projects/${child._id}/manager`, director.token, "PUT", { userId: accounts[space.lead].user.id });
+        }
       }
+      await fillProject(child, space);
     }
-    await fillProject(child, space);
+  }
+  await fillProject(root, hierarchyDemo);
+
+  const directConversation = [
+    ["dung", "an", "Minh Anh ơi, cậu còn ở trường không?"],
+    ["an", "dung", "Có, tớ đang ở phòng in. Sao thế?"],
+    ["dung", "an", "In hộ tớ thêm hai tờ chỉ đường ra cửa thư viện với. Sáng nay có mấy bạn đi nhầm sang nhà B."],
+    ["an", "dung", "Khổ A3 như hôm qua à?"],
+    ["dung", "an", "Ừ, đen trắng thôi cũng được. Tớ qua lấy luôn."],
+    ["an", "dung", "Đợi 5 phút nhé, đang có người in cả tập đề cương 😅"],
+  ] as const;
+  const directSession = stableUuid(`${director.user.id}/direct/dung`);
+  for (const [sequence, [from, to, body]] of directConversation.entries()) {
+    await request("/chat/messages/direct", accounts[from].token, "POST", {
+      receiverId: accounts[to].user.id, sessionId: directSession, messageId: stableUuid(`${directSession}/${sequence}`),
+      sequence, body, timestamp: now - (directConversation.length - sequence) * 4 * 60_000,
+    });
   }
 }
-await fillProject(root, hierarchyDemo);
 
-const directConversation = [
-  ["dung", "an", "Minh Anh ơi, cậu còn ở trường không?"],
-  ["an", "dung", "Có, tớ đang ở phòng in. Sao thế?"],
-  ["dung", "an", "In hộ tớ thêm hai tờ chỉ đường ra cửa thư viện với. Sáng nay có mấy bạn đi nhầm sang nhà B."],
-  ["an", "dung", "Khổ A3 như hôm qua à?"],
-  ["dung", "an", "Ừ, đen trắng thôi cũng được. Tớ qua lấy luôn."],
-  ["an", "dung", "Đợi 5 phút nhé, đang có người in cả tập đề cương 😅"],
-] as const;
-const directSession = stableUuid(`${director.user.id}/direct/dung`);
-for (const [sequence, [from, to, body]] of directConversation.entries()) {
-  await request("/chat/messages/direct", accounts[from].token, "POST", {
-    receiverId: accounts[to].user.id, sessionId: directSession, messageId: stableUuid(`${directSession}/${sequence}`),
-    sequence, body, timestamp: now - (directConversation.length - sequence) * 4 * 60_000,
-  });
+try {
+  await seedWorkspace();
+} finally {
+  await Promise.allSettled(Object.values(accounts).map(({ token }) => request("/auth/logout", token, "POST")));
 }
 console.log("Sign in as an.demo@example.test for the director or dung.demo@example.test for work across several branches.");

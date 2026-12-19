@@ -1,4 +1,4 @@
-import { useUiCopy } from "../../services/language.ts";
+import { useLanguage, useUiCopy } from "../../services/language.ts";
 import { Pressable, Text, TextInput, View } from "react-native";
 import EmptyState from "../ui/EmptyState.tsx";
 import Icon from "../ui/Icon.tsx";
@@ -10,16 +10,19 @@ import { filterProjects } from "../../utils/projectList.ts";
 
 export default function ProjectChatDirectory({
   projects,
+  unreadProjectIds,
   query,
   onQueryChange,
   onOpenProject,
 }: {
   projects: Project[];
+  unreadProjectIds: ReadonlySet<string>;
   query: string;
   onQueryChange: (value: string) => void;
   onOpenProject: (projectId: string) => void;
 }) {
   const uiCopy = useUiCopy();
+  const { t } = useLanguage();
   const sorted = filterProjects(projects, query).sort((a, b) =>
     Number(a.archived) - Number(b.archived) || a.name.localeCompare(b.name, "vi"),
   );
@@ -50,7 +53,8 @@ export default function ProjectChatDirectory({
         <Pressable
           key={project._id}
           accessibilityRole="button"
-          accessibilityLabel={uiCopy("Mở kênh chat dự án {0}", project.name)}
+          accessibilityLabel={uiCopy("Mở kênh chat dự án {0}", project.name) +
+            (unreadProjectIds.has(project._id) ? t(", có tin nhắn chưa xem", ", unread messages") : "")}
           onPress={() => onOpenProject(project._id)}
           style={({ pressed }) => [styles.contactCard, pressed && styles.pressed]}
         >
@@ -61,6 +65,7 @@ export default function ProjectChatDirectory({
             <Text style={styles.strong}>{project.name}</Text>
             <Text style={styles.muted}>{project.archived ? uiCopy("Đã lưu trữ · Chỉ xem") : project.myRole === "OWNER" ? uiCopy("Dự án của bạn") : uiCopy("Dự án bạn tham gia")}</Text>
           </View>
+          {unreadProjectIds.has(project._id) && <View style={styles.chatUnreadDot} />}
           <Icon name="chevron-right" size={18} />
         </Pressable>
       ))}

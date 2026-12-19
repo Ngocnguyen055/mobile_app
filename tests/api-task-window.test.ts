@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
-import jwt from "jsonwebtoken";
+import { mockActiveSession, signTestSession } from "./sessionFixture.ts";
 import { createApi } from "../backend/index.ts";
 import { Project, Task } from "../backend/models.ts";
 import * as projectAccess from "../backend/projectAccess.ts";
@@ -13,12 +13,10 @@ const projectId = "000000000000000000000002";
 const taskId = "000000000000000000000003";
 const firstPredecessorId = "00000000000000000000000a";
 const secondPredecessorId = "00000000000000000000000b";
-const token = jwt.sign(
-  { sub: userId },
-  process.env.JWT_SECRET || "local-development-only-secret",
-);
+const token = signTestSession(userId);
 
 beforeEach(() => {
+  mockActiveSession();
   vi.spyOn(ProjectActivity, "create").mockImplementation(async () => []);
 });
 afterEach(() => vi.restoreAllMocks());

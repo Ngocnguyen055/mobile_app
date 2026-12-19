@@ -1,4 +1,4 @@
-import { useUiCopy } from "../../services/language.ts";
+import { useLanguage, useUiCopy } from "../../services/language.ts";
 import { AudioSession, LiveKitRoom, VideoTrack, registerGlobals, useConnectionState, useLocalParticipant, useParticipants, useTracks } from "@livekit/react-native";
 import { ConnectionState, Track } from "livekit-client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -15,11 +15,13 @@ registerGlobals();
 export type ProjectCallRoomProps = {
   url: string;
   token: string;
-  channelName: string;
+  title: string;
+  isDirect: boolean;
   attempt: number;
   retrying: boolean;
   retryError: string;
   composer: ReactNode;
+  onConnectionChange: (connected: boolean) => void;
   onRetry: () => void;
   onLeave: () => void;
 };
@@ -37,8 +39,9 @@ function CallControl({ label, icon, active, danger, disabled, onPress }: {
   );
 }
 
-function CallMedia({ composer, onLeave }: { composer: ReactNode; onLeave: () => void }) {
+function CallMedia({ composer, isDirect, onConnectionChange, onLeave }: Pick<ProjectCallRoomProps, "composer" | "isDirect" | "onConnectionChange" | "onLeave">) {
   const uiCopy = useUiCopy();
+  const { t } = useLanguage();
   const { show: showDialog } = useDialog();
   const connection = useConnectionState();
   const participants = useParticipants();
@@ -47,6 +50,10 @@ function CallMedia({ composer, onLeave }: { composer: ReactNode; onLeave: () => 
   const [working, setWorking] = useState(false);
   const changing = useRef(false);
   const connected = connection === ConnectionState.Connected;
+  useEffect(() => {
+    onConnectionChange(connected);
+    return () => onConnectionChange(false);
+  }, [connected, onConnectionChange]);
   const active = useRef(false);
   useEffect(() => {
     active.current = connected;
@@ -116,7 +123,7 @@ function CallMedia({ composer, onLeave }: { composer: ReactNode; onLeave: () => 
             );
           })}
         </View>
-        {connected && participants.length === 1 && <Text style={s.status}>{uiCopy("Thành viên có thể vào từ cùng kênh.")}</Text>}
+        {connected && participants.length === 1 && <Text style={s.status}>{isDirect ? t("Đang chờ người kia nghe máy…", "Waiting for the other person to answer…") : uiCopy("Thành viên có thể vào từ cùng kênh.")}</Text>}
       </ScrollView>
       {composer}
       <View style={s.controls}>
@@ -132,8 +139,9 @@ function CallMedia({ composer, onLeave }: { composer: ReactNode; onLeave: () => 
   );
 }
 
-export default function ProjectCallRoom({ url, token, channelName, attempt, retrying, retryError, composer, onRetry, onLeave }: ProjectCallRoomProps) {
+export default function ProjectCallRoom({ url, token, title, isDirect, attempt, retrying, retryError, composer, onConnectionChange, onRetry, onLeave }: ProjectCallRoomProps) {
   const uiCopy = useUiCopy();
+  const { t } = useLanguage();
   const [audioReady, setAudioReady] = useState(false);
   const [audioError, setAudioError] = useState(false);
   const [failure, setFailure] = useState<{ attempt: number; message: string } | null>(null);
@@ -157,11 +165,11 @@ export default function ProjectCallRoom({ url, token, channelName, attempt, retr
   return (
     <DialogModal visible animationType="slide" onRequestClose={onLeave} statusBarTranslucent>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-        <KeyboardAvoidingView style={s.page} behavior="padding" enabled={composerOpen}>
+        <KeyboardAvoidingView style={s.page} behavior={Platform.OS === "android" ? "height" : "padding"} enabled={composerOpen}>
         <SafeAreaView style={s.page}>
           <View style={s.header}>
-            <Icon name="hash" size={18} color={colors.highlight} />
-            <Text accessibilityRole="header" numberOfLines={1} style={s.heading}>{channelName}</Text>
+            <Icon name={isDirect ? "phone" : "hash"} size={18} color={colors.highlight} />
+            <Text accessibilityRole="header" numberOfLines={1} style={s.heading}>{title}</Text>
             {!!composer && <Pressable accessibilityRole="button" accessibilityLabel={uiCopy("Nhắn tin hoặc gửi tệp vào kênh")}
               accessibilityState={{ expanded: composerOpen }} onPress={() => setComposerOpen(!composerOpen)} style={s.close}>
               <Icon name="message-square" color={composerOpen ? colors.highlight : colors.onWorkspace} />
@@ -177,13 +185,13 @@ export default function ProjectCallRoom({ url, token, channelName, attempt, retr
                 <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={s.errorTitle}>{retrying ? uiCopy("Đang mở lại phòng…") : uiCopy("Cuộc gọi bị gián đoạn")}</Text>
                 {!retrying && <Text style={s.errorCopy}>{error}</Text>}
                 {!retrying && !audioError && <Button label={uiCopy("Thử kết nối lại")} icon="refresh-cw" onPress={onRetry} />}
-                <Button label={uiCopy("Về kênh chat")} secondary onPress={onLeave} />
+                <Button label={isDirect ? t("Về cuộc trò chuyện", "Back to conversation") : uiCopy("Về kênh chat")} secondary onPress={onLeave} />
               </View>
             </ScrollView>
           ) : audioReady ? (
             <LiveKitRoom key={attempt} serverUrl={url} token={token} audio={false} video={false}
               onConnected={onConnected} onDisconnected={onDisconnected} onError={onConnectionError}>
-              <CallMedia composer={composerOpen ? composer : null} onLeave={onLeave} />
+              <CallMedia isDirect={isDirect} composer={composerOpen ? composer : null} onConnectionChange={onConnectionChange} onLeave={onLeave} />
             </LiveKitRoom>
           ) : <View style={s.preparation}><ActivityIndicator color={colors.highlight} /><Text style={s.status} accessibilityLiveRegion="polite">{uiCopy("Đang chuẩn bị âm thanh…")}</Text></View>}
         </SafeAreaView>

@@ -6,6 +6,7 @@ import type { ChatContact } from "../../services/api.ts";
 import { styles } from "../../styles/app.ts";
 import IconButton from "../ui/IconButton.tsx";
 import NotificationBell from "../ui/NotificationBell.tsx";
+import ChatCallButton from "./ProjectCallButton.tsx";
 
 type ChatToolbarProps = {
   contact: ChatContact;
@@ -51,7 +52,7 @@ function ChatToolbar({
         </Pressable>
         <IconButton icon="refresh-cw" label={uiCopy("Làm mới tin nhắn")} onPress={onRefresh} busy={refreshing} />
         <NotificationBell unread={hasUnreadNotifications} onPress={onOpenNotifications} />
-        <IconButton icon="info" label={uiCopy("Thông tin cuộc trò chuyện")} onPress={onOpenInfo} />
+        {!blocked && <ChatCallButton target={{ kind: "direct", peerId: contact.id, name: contact.name }} />}
       </View>
     </View>
   );

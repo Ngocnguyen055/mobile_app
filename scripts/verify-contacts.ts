@@ -12,9 +12,11 @@ const password = process.env.CONTACTS_TEST_PASSWORD || "StudentDemo123!";
 
 await mongoose.connect(mongoUrl, { serverSelectionTimeoutMS: 10_000 });
 const server = createApi().listen(0, "127.0.0.1");
+let url = "";
+let sessionToken = "";
 try {
   await new Promise<void>((resolve) => server.once("listening", resolve));
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const unauthenticated = await fetch(`${url}/contacts`);
   assert.equal(unauthenticated.status, 401);
   const loginResponse = await fetch(`${url}/auth/login`, {
@@ -24,12 +26,14 @@ try {
   });
   assert(
     loginResponse.ok,
-    "Đăng nhập kiểm thử thất bại; seed hoặc đặt CONTACTS_TEST_EMAIL/CONTACTS_TEST_PASSWORD",
+    loginResponse.status === 409 ? "Hãy đăng xuất tài khoản kiểm thử trên thiết bị hiện tại." :
+      "Đăng nhập kiểm thử thất bại; seed hoặc đặt CONTACTS_TEST_EMAIL/CONTACTS_TEST_PASSWORD",
   );
   const login = (await loginResponse.json()) as {
     token: string;
     user: { id: string };
   };
+  sessionToken = login.token;
   const response = await fetch(`${url}/contacts`, {
     headers: { Authorization: `Bearer ${login.token}` },
   });
@@ -59,9 +63,12 @@ try {
     assert.equal(typeof contact.email, "string");
   }
   console.log(
-    `Contacts API integration passed: JWT, shared-project directory, no self/duplicates/private fields (${contacts.length} contacts). No database writes.`,
+    `Contacts API integration passed: JWT, shared-project directory, no self/duplicates/private fields (${contacts.length} contacts).`,
   );
 } finally {
+  if (sessionToken) await fetch(`${url}/auth/logout`, {
+    method: "POST", headers: { Authorization: `Bearer ${sessionToken}` }, signal: AbortSignal.timeout(10_000),
+  }).catch(() => undefined);
   await new Promise<void>((resolve, reject) =>
     server.close((error) => (error ? reject(error) : resolve())),
   );

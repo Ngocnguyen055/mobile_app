@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
-import { authenticate, getCurrentUser } from "../services/api.ts";
-
-import { restoreToken, setToken } from "../services/api.ts";
+import { ApiError, authenticate, getCurrentUser, logoutSession, restoreToken, setToken } from "../services/api.ts";
 import { clearAttachmentCache } from "../services/attachmentCache.ts";
 import type { User } from "../types/api.ts";
 import type { AuthMode } from "../types/index.ts";
@@ -52,6 +50,11 @@ export function useAuth({ onAuthenticated }: UseAuthOptions) {
   };
 
   const clearAuth = async () => {
+    try {
+      await logoutSession();
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) throw error;
+    }
     if (user?._id)
       await clearAttachmentCache(user._id).catch(() => undefined);
     await setToken("");

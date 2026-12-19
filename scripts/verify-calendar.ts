@@ -14,6 +14,7 @@ const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 let token = "";
 let eventId = "";
 let ownerToken = "";
+let memberToken = "";
 
 async function request(path: string, method = "GET", body?: unknown) {
   const response = await fetch(`${baseUrl}${path}`, {
@@ -41,7 +42,8 @@ try {
   });
   assert(
     login.response.ok,
-    `Đăng nhập seed thất bại (${login.response.status}); hãy chạy npm run seed trước`,
+    login.response.status === 409 ? "Hãy đăng xuất tài khoản Bình trên thiết bị hiện tại." :
+      `Đăng nhập seed thất bại (${login.response.status}); hãy chạy npm run seed trước`,
   );
   token = String((login.payload as { token?: string }).token || "");
   assert(token, "API không trả token");
@@ -86,9 +88,12 @@ try {
   });
   assert(
     secondLogin.response.ok,
-    `Đăng nhập user thứ hai thất bại: ${secondLogin.response.status}`,
+    secondLogin.response.status === 409 ? "Hãy đăng xuất tài khoản An trên thiết bị hiện tại." :
+      `Đăng nhập user thứ hai thất bại: ${secondLogin.response.status}`,
   );
-  token = String((secondLogin.payload as { token?: string }).token || "");
+  memberToken = String((secondLogin.payload as { token?: string }).token || "");
+  assert(memberToken, "API không trả token của thành viên");
+  token = memberToken;
   const otherCalendar = await request("/calendar");
   const otherRows =
     (otherCalendar.payload as { events?: { _id: string }[] }).events || [];
@@ -137,7 +142,7 @@ try {
     `Người tạo không chuyển được event vào dự án: ${movedToProject.response.status}`,
   );
 
-  token = String((secondLogin.payload as { token?: string }).token || "");
+  token = memberToken;
   const memberEdit = await request(`/events/${eventId}`, "PATCH", {
     note: "Thành viên dự án đã sửa nội dung",
   });
@@ -199,6 +204,11 @@ try {
   token = ownerToken || token;
   if (eventId && token)
     await request(`/events/${eventId}`, "DELETE").catch(() => undefined);
+  for (const sessionToken of [memberToken, ownerToken]) {
+    if (!sessionToken) continue;
+    token = sessionToken;
+    await request("/auth/logout", "POST").catch(() => undefined);
+  }
   await new Promise<void>((resolve) => server.close(() => resolve()));
   await mongoose.disconnect();
 }

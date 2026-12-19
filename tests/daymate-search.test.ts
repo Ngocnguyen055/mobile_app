@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
-import jwt from "jsonwebtoken";
+import { mockActiveSession, signTestSession } from "./sessionFixture.ts";
 import { createApi } from "../backend/app.ts";
 import { Discussion, Document, Event, Project, Task } from "../backend/models.ts";
 import * as access from "../backend/projectAccess.ts";
 
 const viewer = "000000000000000000000001";
 const projectId = "000000000000000000000002";
-const token = jwt.sign({ sub: viewer }, process.env.JWT_SECRET || "local-development-only-secret");
+const token = signTestSession(viewer);
 
 const query = (rows: unknown[]) => ({ select: () => ({ sort: () => ({ skip: () => ({
   limit: () => ({ maxTimeMS: () => ({ lean: async () => rows }) }),
@@ -17,6 +17,7 @@ const query = (rows: unknown[]) => ({ select: () => ({ sort: () => ({ skip: () =
 afterEach(() => vi.restoreAllMocks());
 
 async function search(queryText: string, authorized = true) {
+  mockActiveSession();
   const server = createApi().listen(0, "127.0.0.1");
   await once(server, "listening");
   try {

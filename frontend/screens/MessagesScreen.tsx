@@ -1,4 +1,4 @@
-import { useUiCopy } from "../services/language.ts";
+import { useLanguage, useUiCopy } from "../services/language.ts";
 import { memo, useMemo } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 
@@ -11,6 +11,8 @@ import {
 } from "../domain/directChatPolicy.ts";
 import { styles } from "../styles/app.ts";
 import CachedChatImage from "../components/chat/CachedChatImage.tsx";
+import ChatCallLog from "../components/chat/ChatCallLog.tsx";
+import { useVisibleChatRead } from "../hooks/chat/useVisibleChatRead.ts";
 import Button from "../components/ui/Button.tsx";
 import EmptyState from "../components/ui/EmptyState.tsx";
 import { CardGrid } from "../components/ui/Dashboard.tsx";
@@ -30,6 +32,9 @@ type MessagesScreenProps = {
   selectedContact: ChatContact | null;
   messages: StoredMessage[];
   selectedMessages: StoredMessage[];
+  unreadDirectIds: ReadonlySet<string>;
+  canMarkRead: boolean;
+  onMarkVisible: (messages: readonly StoredMessage[]) => void;
   opening: boolean;
   onSearchChange: (value: string) => void;
   onSearch: () => void;
@@ -54,6 +59,9 @@ function MessagesScreen({
   selectedContact,
   messages,
   selectedMessages,
+  unreadDirectIds,
+  canMarkRead,
+  onMarkVisible,
   opening,
   onSearchChange,
   onSearch,
@@ -64,6 +72,8 @@ function MessagesScreen({
   onDownloadAttachment,
 }: MessagesScreenProps) {
   const uiCopy = useUiCopy();
+  const { t } = useLanguage();
+  useVisibleChatRead(!!selectedContact && !opening && canMarkRead, selectedMessages, onMarkVisible);
   const query = search.trim();
   const searching = searchStatus === "loading";
   const submitSearch = () => {
@@ -146,10 +156,13 @@ function MessagesScreen({
         {!!conversations.length && <CardGrid columns={3} mobileColumns={1} minCardWidth={245}>{conversations.map((contact) => {
           const latest = latestByContact?.get(contact.id);
           const blocked = blockedUserIds.includes(contact.id);
+          const unread = unreadDirectIds.has(contact.id);
           const preview = latest
-            ? latest.message.type === "attachment"
-              ? uiCopy("Tệp · {0}", latest.message.attachments?.[0]?.name || uiCopy("Tệp đính kèm"))
-              : `${latest.message.senderId === currentUserId ? uiCopy("Bạn: ") : ""}${latest.message.recalledAt ? uiCopy("Tin nhắn đã thu hồi") : latest.message.body}`
+            ? latest.message.type === "call"
+              ? t("Cuộc gọi", "Call")
+              : latest.message.type === "attachment"
+                ? uiCopy("Tệp · {0}", latest.message.attachments?.[0]?.name || uiCopy("Tệp đính kèm"))
+                : `${latest.message.senderId === currentUserId ? uiCopy("Bạn: ") : ""}${latest.message.recalledAt ? uiCopy("Tin nhắn đã thu hồi") : latest.message.body}`
             : blocked
               ? uiCopy("Đã chặn")
               : contact.email;
@@ -157,7 +170,7 @@ function MessagesScreen({
             <View key={contact.id} style={styles.conversationCard}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={uiCopy("Mở chat với {0}", contact.name)}
+                accessibilityLabel={uiCopy("Mở chat với {0}", contact.name) + (unread ? t(", có tin nhắn chưa xem", ", unread messages") : "")}
                 style={({ pressed }) => [styles.conversationOpen, pressed && styles.pressed]}
                 onPress={() => onOpenContact(contact)}
                 onLongPress={() => onShowContactActions(contact)}
@@ -171,6 +184,7 @@ function MessagesScreen({
                 <View style={styles.contactText}>
                   <View style={styles.contactTitleRow}>
                     <Text numberOfLines={1} style={[styles.strong, styles.contactText]}>{contact.name}</Text>
+                    {unread && <View style={styles.chatUnreadDot} />}
                     {latest && <Text style={styles.muted}>
                       {sameDay(new Date(latest.message.timestamp), new Date())
                         ? formatViTime(latest.message.timestamp)
@@ -217,7 +231,10 @@ function MessagesScreen({
         <EmptyState icon="message-circle" title={uiCopy("Chưa có tin nhắn với ") + selectedContact.name} />
       )}
       {selectedMessages.map((row) => {
-        const outgoing = row.message.senderId === currentUserId;
+        const { message } = row;
+        const outgoing = message.senderId === currentUserId;
+        if (message.type === "call" && message.call)
+          return <ChatCallLog key={message.messageId} call={message.call} timestamp={message.timestamp} outgoing={outgoing} />;
         const status = directMessageStatusLabel(row.status, outgoing);
         return (
           <View
