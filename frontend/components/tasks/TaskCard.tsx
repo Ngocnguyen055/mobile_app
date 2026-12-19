@@ -160,7 +160,7 @@ function TaskCard({
         </Text>
       )}
       {expanded && task.estimatedMinutes != null && <Text style={styles.taskTimeText}>{uiCopy("Ước tính") + " "}{formatHours(task.estimatedMinutes)}</Text>}
-      <TaskWorkLog key={task._id} projectId={project._id} taskId={task._id} userId={currentUserId}
+      <TaskWorkLog projectId={project._id} taskId={task._id} userId={currentUserId}
         estimate={task.estimatedMinutes} canAdd={!project.archived && (manager || isMine)} readOnly={project.archived} />
       {expanded && !!task.dependencies?.length && (
         <View style={styles.dependencySummary}>
@@ -196,7 +196,7 @@ function TaskCard({
         </View>
       )}
       {expanded && project.parentProject && project.allowCrossProjectLinks &&
-        <TaskCrossProjectLinks key={task._id} projectId={project._id} taskId={task._id} />}
+        <TaskCrossProjectLinks projectId={project._id} taskId={task._id} />}
       {expanded && !!task.submission && <>
         <Text style={styles.strong}>{uiCopy("Kết quả bàn giao")}</Text>
         <Text selectable style={styles.taskDescription}>{task.submission}</Text>
