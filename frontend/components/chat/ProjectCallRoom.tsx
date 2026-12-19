@@ -2,7 +2,7 @@ import { useUiCopy } from "../../services/language.ts";
 import { AudioSession, LiveKitRoom, VideoTrack, registerGlobals, useConnectionState, useLocalParticipant, useParticipants, useTracks } from "@livekit/react-native";
 import { ConnectionState, Track } from "livekit-client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
 import { colors, displayFont } from "../../styles/theme.ts";
 import { describeCallConnectionError, isCallTransportFailure } from "../../domain/callFeedback.ts";
@@ -95,7 +95,7 @@ function CallMedia({ composer, onLeave }: { composer: ReactNode; onLeave: () => 
         {connected ? uiCopy("{0} người tham gia", participants.length) :
           connection === ConnectionState.Reconnecting || connection === ConnectionState.SignalReconnecting ? uiCopy("Đang kết nối lại…") : uiCopy("Đang kết nối tới phòng…")}
       </Text>
-      <ScrollView style={s.media} contentContainerStyle={s.mediaContent}>
+      <ScrollView style={s.media} contentContainerStyle={s.mediaContent} removeClippedSubviews={false}>
         {shares.map((track) => (
           <View key={track.participant.identity + track.source} style={s.shareTile}>
             <VideoTrack trackRef={track} objectFit="contain" style={s.video} />
@@ -157,6 +157,7 @@ export default function ProjectCallRoom({ url, token, channelName, attempt, retr
   return (
     <DialogModal visible animationType="slide" onRequestClose={onLeave} statusBarTranslucent>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <KeyboardAvoidingView style={s.page} behavior="padding" enabled={composerOpen}>
         <SafeAreaView style={s.page}>
           <View style={s.header}>
             <Icon name="hash" size={18} color={colors.highlight} />
@@ -186,6 +187,7 @@ export default function ProjectCallRoom({ url, token, channelName, attempt, retr
             </LiveKitRoom>
           ) : <View style={s.preparation}><ActivityIndicator color={colors.highlight} /><Text style={s.status} accessibilityLiveRegion="polite">{uiCopy("Đang chuẩn bị âm thanh…")}</Text></View>}
         </SafeAreaView>
+        </KeyboardAvoidingView>
       </SafeAreaProvider>
     </DialogModal>
   );
@@ -204,10 +206,11 @@ const s = StyleSheet.create({
   errorTitle: { color: colors.onWorkspace, fontSize: 19, fontWeight: "800" },
   errorCopy: { color: colors.onWorkspaceMuted, fontSize: 15, lineHeight: 22 },
   mediaContent: { gap: 10, padding: 12 },
-  participants: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tile: { width: "47.5%", flexGrow: 1, maxWidth: "50%", aspectRatio: 1.2, borderRadius: 13, overflow: "hidden", backgroundColor: colors.workspaceRaised, alignItems: "center", justifyContent: "center" },
-  shareTile: { aspectRatio: 1.55, borderRadius: 13, overflow: "hidden", backgroundColor: "#0B1120" },
-  video: { position: "absolute", inset: 0 },
+  participants: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },
+  tile: { width: "49%", aspectRatio: 1.2, minHeight: 128, borderRadius: 13, overflow: "hidden", backgroundColor: colors.workspaceRaised, alignItems: "center", justifyContent: "center" },
+  shareTile: { width: "100%", aspectRatio: 1.55, borderRadius: 13, overflow: "hidden", backgroundColor: "#0B1120" },
+  // The legacy Android renderer needs explicit dimensions for the native RTC surface.
+  video: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
   tileName: { position: "absolute", bottom: 7, left: 7, right: 7, color: colors.onWorkspace, fontSize: 12, fontWeight: "700", padding: 4, backgroundColor: "rgba(17, 24, 39, 0.78)" },
   shareName: { position: "absolute", bottom: 8, left: 10, color: colors.onWorkspace, backgroundColor: "rgba(17, 24, 39, 0.78)", padding: 5 },
   initial: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.workspaceBorder, alignItems: "center", justifyContent: "center" },

@@ -115,6 +115,8 @@ Google Calendar tích hợp qua OAuth. API đồng bộ hai chiều sự kiện 
 
 Local dùng API `:4000`, MongoDB `:27017` và Metro `:8081`. Emulator truy cập host qua `10.0.2.2`. Khi hai thiết bị không cùng mạng, đưa API ra HTTPS bằng reverse proxy/tunnel rồi build app với `EXPO_PUBLIC_API_URL` tương ứng. Caddy mẫu chỉ expose API; MongoDB không nên mở trực tiếp ra Internet.
 
+Bản DayMate Online dùng HTTPS để gọi API Node.js trên Render. Máy chủ truy cập MongoDB Atlas, giữ khóa của các dịch vụ tích hợp và cấp mã vào phòng sau khi kiểm tra quyền. Ứng dụng kết nối trực tiếp với LiveKit Cloud để truyền âm thanh, video và màn hình. Caddy là một phương án tự triển khai riêng.
+
 ## Giới hạn kiến trúc
 
 - Chat polling 3 giây khi app ở foreground; khi app ở nền thì các vòng polling tạm dừng, và app chỉ đọc lại SQLite khi có tin gửi đi hoặc tin mới về. Vẫn chưa có push nên chưa tối ưu pin/băng thông cho sản phẩm lớn.

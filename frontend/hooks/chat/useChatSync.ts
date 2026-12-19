@@ -1,4 +1,6 @@
 import { AppState } from "react-native";
+import { useEffect, useRef } from "react";
+import { isIncomingChat } from "../../domain/chatAlerts.ts";
 import { uiCopy } from "../../services/language.ts";
 import {
   type StoredMessage
@@ -14,6 +16,7 @@ type Options = {
   user: User | null
 };
 export function useChatSync({ state, user }: Options) {
+  const sessionStart = useRef(0);
   const {
     setMessages,
     setLogs,
@@ -103,8 +106,13 @@ export function useChatSync({ state, user }: Options) {
         throw caught;
       }
       if (store.current !== local) return;
-      const received = await pullChatMessages(local, () => store.current === local);
+      const incoming: StoredMessage[] = [];
+      const received = await pullChatMessages(local, () => store.current === local, async (row, initialHistory) => {
+        if (!user || !isIncomingChat(row, user._id, initialHistory ? sessionStart.current : 0)) return;
+        if (!await local.has(row.message.messageId, row.message.senderId)) incoming.push(row);
+      });
       if (store.current !== local) return;
+      if (incoming.length) state.onIncoming.current(incoming);
       if (received.length) await rememberContactsFromMessages(received);
       if (store.current !== local) return;
       if (!quiet || flushed > 0 || received.length > 0) await refreshChatViews();
@@ -113,7 +121,16 @@ export function useChatSync({ state, user }: Options) {
     }
   };
 
+  useEffect(() => {
+    if (!user) return;
+    const listener = AppState.addEventListener("change", (next) => {
+      if (next === "active") void syncPersistentChat({ quiet: true }).catch(() => {});
+    });
+    return () => listener.remove();
+  }, [user?._id]);
+
   const initializeChat = async (me: User, isCancelled: () => boolean) => {
+    sessionStart.current = Date.now();
     const id = me._id || me.id!;
     const local = new MobileStore(id);
     store.current = local;

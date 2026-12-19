@@ -72,7 +72,10 @@ if (usbDemo) {
 
 async function rootProject(space: DemoSpace, kind: Project["kind"]) {
   const current = await request<Project[]>("/projects", director.token);
-  const existing = current.find((project) => project.name === space.name && project.kind === kind && project.owner === director.user.id);
+  // Earlier demo sessions included a "Demo · " prefix on the two root projects.
+  const existing = current.find((project) =>
+    project.kind === kind && project.owner === director.user.id &&
+    (project.name === space.name || project.name === `Demo · ${space.name}`));
   return existing ?? request<Project>("/projects", director.token, "POST", { name: space.name, description: space.description, kind });
 }
 
@@ -224,15 +227,18 @@ if (!root.archived) {
 await fillProject(root, hierarchyDemo);
 
 const directConversation = [
-  ["an", "dung", "Dũng ơi, bảng chỉ dẫn ở sảnh đã có bản in thử chưa?"],
-  ["dung", "an", "Có rồi. Mình mang hai bản đến buổi chạy thử, một A3 và một A4."],
-  ["an", "dung", "Cảm ơn Dũng. Mình sẽ ghi kích thước đã chốt vào thảo luận của nhóm."],
+  ["dung", "an", "Minh Anh ơi, cậu còn ở trường không?"],
+  ["an", "dung", "Có, tớ đang ở phòng in. Sao thế?"],
+  ["dung", "an", "In hộ tớ thêm hai tờ chỉ đường ra cửa thư viện với. Sáng nay có mấy bạn đi nhầm sang nhà B."],
+  ["an", "dung", "Khổ A3 như hôm qua à?"],
+  ["dung", "an", "Ừ, đen trắng thôi cũng được. Tớ qua lấy luôn."],
+  ["an", "dung", "Đợi 5 phút nhé, đang có người in cả tập đề cương 😅"],
 ] as const;
 const directSession = stableUuid(`${director.user.id}/direct/dung`);
 for (const [sequence, [from, to, body]] of directConversation.entries()) {
   await request("/chat/messages/direct", accounts[from].token, "POST", {
     receiverId: accounts[to].user.id, sessionId: directSession, messageId: stableUuid(`${directSession}/${sequence}`),
-    sequence, body, timestamp: now - (3 - sequence) * 22 * 60_000,
+    sequence, body, timestamp: now - (directConversation.length - sequence) * 4 * 60_000,
   });
 }
 console.log("Sign in as an.demo@example.test for the director or dung.demo@example.test for work across several branches.");

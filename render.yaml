@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: daymate-api
+    runtime: node
+    region: singapore
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev --no-audit --no-fund
+    startCommand: npm run start -w @daymate/api
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: ">=22.14.0 <23"
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      # Include the existing database name in the Atlas URI, before the query string.
+      - key: MONGO_URL
+        sync: false
+      - key: DAYMATE_LOCAL_AI
+        value: "off"
+      - key: DAYMATE_AI_PROVIDER
+        value: groq
+      - key: DAYMATE_GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: DAYMATE_AI_CALLS_PER_MINUTE
+        value: "12"
+      - key: GROQ_API_KEY
+        sync: false

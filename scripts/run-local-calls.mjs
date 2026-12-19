@@ -38,7 +38,7 @@ async function installWindowsBinary() {
   }
 }
 
-try {
+export async function startLocalCalls() {
   const binary = process.env.DAYMATE_LIVEKIT_BINARY || (process.platform === "win32" && process.arch === "x64"
     ? await installWindowsBinary() : "livekit-server");
   const url = new URL(process.env.LIVEKIT_URL || "ws://10.0.2.2:7880");
@@ -64,9 +64,16 @@ try {
     env: { ...process.env, ...(key && secret && { LIVEKIT_KEYS: `${key}: ${secret}` }) },
     stdio: "inherit",
   });
-  child.once("error", (error) => { console.error(`[calls] ${error.message}`); process.exitCode = 1; });
-  child.once("exit", (code) => { process.exitCode = code ?? 0; });
-} catch (error) {
-  console.error(`[calls] ${error.message}`);
-  process.exitCode = 1;
+  return child;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    const child = await startLocalCalls();
+    child.once("error", (error) => { console.error(`[calls] ${error.message}`); process.exitCode = 1; });
+    child.once("exit", (code) => { process.exitCode = code ?? 0; });
+  } catch (error) {
+    console.error(`[calls] ${error.message}`);
+    process.exitCode = 1;
+  }
 }

@@ -1,7 +1,15 @@
 import { fetch as expoFetch } from "expo/fetch";
 import * as SecureStore from "expo-secure-store";
-export const API_URL =
-  process.env.EXPO_PUBLIC_API_URL || "http://10.0.2.2:4000";
+import { classroomOrigin } from "../../../shared/onlineApi.ts";
+export const needsSetup = process.env.EXPO_PUBLIC_DAYMATE_SETUP === "1";
+export let API_URL = needsSetup ? "" : process.env.EXPO_PUBLIC_API_URL || "http://10.0.2.2:4000";
+export function bindClassroom(origin: string) {
+  if (!needsSetup || API_URL || classroomOrigin(origin) !== origin) throw new Error("Invalid server");
+  API_URL = origin;
+}
+function tokenKey() {
+  return API_URL.startsWith("https://") ? "api-token." + new URL(API_URL).hostname : "api-token";
+}
 let token = "";
 export class ApiError extends Error {
   constructor(
@@ -14,13 +22,13 @@ export class ApiError extends Error {
   }
 }
 export async function restoreToken() {
-  token = (await SecureStore.getItemAsync("api-token")) || "";
+  token = (await SecureStore.getItemAsync(tokenKey())) || "";
   return token;
 }
 export async function setToken(value: string) {
   token = value;
-  if (value) await SecureStore.setItemAsync("api-token", value);
-  else await SecureStore.deleteItemAsync("api-token");
+  if (value) await SecureStore.setItemAsync(tokenKey(), value);
+  else await SecureStore.deleteItemAsync(tokenKey());
 }
 export function getToken() {
   return token;

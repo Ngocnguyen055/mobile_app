@@ -62,13 +62,19 @@ async function drain(local: OutboxStore, active: () => boolean): Promise<number>
 }
 
 /** Advance each cursor only after its complete page has reached local storage. */
-export async function pullChatMessages(local: SyncStore, active = () => true) {
+export async function pullChatMessages(
+  local: SyncStore,
+  active = () => true,
+  beforeSave?: (row: StoredMessage, initialHistory: boolean) => Promise<void>,
+) {
   let cursor = await local.getChatSyncCursor();
+  const initialHistory = !cursor;
   const received: StoredMessage[] = [];
   for (let pageNumber = 0; pageNumber < 10 && active(); pageNumber++) {
     const page = await syncStoredChatMessages(cursor);
     if (!active()) break;
     for (const row of page.items) {
+      if (beforeSave) await beforeSave(row, initialHistory);
       await local.put(row);
       received.push(row);
     }

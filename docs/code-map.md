@@ -58,7 +58,7 @@ TaskEditor → ProjectTasksTab → ProjectDetailScreen
 | `services/storage/chatStore.ts` | Message, contact, block, outbox và cursor trong SQLite |
 | `services/api/chat.ts` | Giao tiếp với REST API chat |
 
-Khi gửi, app ghi tin và outbox vào SQLite trước. Lỗi mạng/5xx giữ outbox để thử lại. Lỗi HTTP dưới 500 đánh dấu các delivery liên quan là thất bại và bỏ khỏi outbox. Khi server trả lại delivery nhóm, dữ liệu optimistic được thay bằng danh sách người nhận server chấp nhận.
+Khi gửi tin văn bản, ứng dụng ghi tin và yêu cầu gửi vào SQLite trước. Ảnh và tệp cần được tải lên khi có mạng. Hàng đợi giữ yêu cầu nếu gặp lỗi mạng, lỗi 5xx hoặc mã 401, 408, 425, 429. Với các mã 4xx còn lại, ứng dụng đánh dấu giao nhận thất bại và loại yêu cầu khỏi hàng đợi. Khi máy chủ trả kết quả cho tin nhóm, ứng dụng thay danh sách người nhận tạm bằng danh sách đã được máy chủ xác nhận.
 
 Khi nhận, mỗi trang sync được ghi vào SQLite đầy đủ rồi mới lưu cursor. `tests/mobile-chat-sync.test.ts` kiểm tra lỗi tạm thời, từ chối quyền, thay đổi người nhận nhóm và lỗi lưu trữ giữa các trang.
 

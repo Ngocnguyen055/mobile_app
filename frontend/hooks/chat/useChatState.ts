@@ -37,6 +37,7 @@ export function useChatState() {
   const directOpenRequest = useRef(0);
   const chatSyncTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const chatSyncing = useRef(false);
+  const onIncoming = useRef<(messages: StoredMessage[]) => void>(() => {});
 
   const setDirectContact = (contact: ChatContact | null) => {
     if (contact?.id !== directContactRef.current?.id)
@@ -180,6 +181,7 @@ export function useChatState() {
     directOpenRequest,
     chatSyncTimer,
     chatSyncing,
+    onIncoming,
     setGroup,
     setProjectGroups,
     disposeChat,

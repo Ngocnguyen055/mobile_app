@@ -106,6 +106,7 @@ export function useChat({ user, projectRef, onError, onPreviewFile }: UseChatOpt
   );
 
   return {
+    onIncoming: state.onIncoming,
     groups,
     group,
     setGroup,

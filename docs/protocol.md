@@ -118,7 +118,7 @@ Metadata lưu trong `chat_attachments`; bytes nằm ở GridFS (`uploads.files`,
 - Trong hội thoại, Mobile sắp theo `timestamp`, `messageId`, sender và receiver để có thứ tự xác định.
 - Mobile ghi message và outbox SQLite trước khi gọi API.
 - Lỗi mạng/5xx giữ outbox để retry.
-- Lỗi 4xx do payload/quyền chuyển message sang failed và bỏ request không hợp lệ khỏi outbox.
+- Với HTTP 401, 408, 425 và 429, ứng dụng giữ yêu cầu trong hàng đợi để thử lại khi có thể. Với các mã 4xx còn lại, ứng dụng đánh dấu tin là `failed` và bỏ yêu cầu khỏi hàng đợi.
 
 Không có hàng đợi relay hoặc ACK từ peer. `delivered/read` là ACK ở cấp ứng dụng do API và thiết bị nhận cập nhật.
 

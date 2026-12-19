@@ -17,6 +17,7 @@ import FloatingAddButton from "../components/ui/FloatingAddButton.tsx";
 import ProjectWorkspace from "../components/ui/ProjectToolbar.tsx";
 import SegmentedControl from "../components/ui/SegmentedControl.tsx";
 import { useDirectChatScroll } from "../hooks/chat/useDirectChatScroll.ts";
+import { useChatAlerts } from "../hooks/chat/useChatAlerts.ts";
 import { useAccountNavigation } from "../hooks/useAccountNavigation.ts";
 import { useDayMateAssistant } from "../hooks/useDayMateAssistant.ts";
 import { useAssistantAccess } from "../hooks/useAssistantAccess.ts";
@@ -91,6 +92,19 @@ export default function AppRouter({
   const projectTab = tab === "tasks" && project && isProjectGroup(project) &&
     tasksController.taskView !== "people" && !tasksController.taskEditorVisible ? "children" : tab;
   const projectChatActive = inProject && tab === "chat";
+  useChatAlerts({
+    userId: user._id, chat: chatController, projects: projectsController.projects,
+    directId: directContact?.id, groupId: projectChatActive && !drawerVisible && chatController.groupConversationOpen
+      ? chatController.group?.id : undefined,
+    allowed: reminderController.notificationsReady === true,
+    openSection: (section) => {
+      onDrawerVisibleChange(false);
+      chatController.closeDirectConversation();
+      setChatSection(section);
+      onSelectMainView("messages");
+    },
+    onOpenProject, onSelectProjectTab, runAction,
+  });
   const { accountPage, backFromAccount, openAccountPage, notificationFilter, setNotificationFilter,
     hasUnreadNotifications, setHasUnreadNotifications, setHasPendingInvitations,
     openNotifications, openInboxSettings, closeNotifications, bottomView, selectBottomTab, openGuideScreen } =
@@ -247,7 +261,7 @@ export default function AppRouter({
   );
 
   const projectLayout = inProject && project ? (
-    <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" || projectChatActive ? "padding" : undefined}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
       <ProjectWorkspace key={project._id} project={project} projects={projectsController.projects}
         userId={user._id} userName={user.name} tab={projectTab} planView={isPlanTaskView(tasksController.taskView)} onPlanChange={tasksController.selectTaskArea} drawerVisible={drawerVisible} unread={hasUnreadNotifications}
@@ -281,7 +295,7 @@ export default function AppRouter({
   ) : null;
 
   return <>{projectLayout ?? (
-    <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" || directContact ? "padding" : undefined}>
       {!directContact && <View pointerEvents="none" style={styles.topInsetBackdrop} />}
       <WorkspaceFrame currentView={bottomView} onSelect={selectBottomTab} isLargeScreen={isLargeScreen} hideBottomNav={!!directContact || mainView === "notifications"}>
         <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />

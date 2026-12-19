@@ -6,7 +6,7 @@
 - Development build đã cài trên ít nhất một emulator. Phần chat offline nên có hai emulator/điện thoại.
 - Đặt `EXPO_PUBLIC_API_URL` theo thiết bị. Emulator dùng `http://10.0.2.2:4000`, điện thoại dùng IP LAN cùng mạng hoặc URL HTTPS của máy chủ.
 - Chạy `npm.cmd run seed` cho kịch bản An, Bình, Chi bên dưới. Xem tài khoản trong [README](../README.md#tạo-dữ-liệu-mẫu).
-- Có thể dùng `npm.cmd run seed:demo` để chuẩn bị sẵn dự án phân cấp **Demo · Trạm Đổi Sách** và dự án độc lập **Tạp chí Góc Sân**. Các tài khoản của bộ này có đuôi `@example.test` và phần tên chứa `.demo`.
+- Để trình diễn tình huống ở Phần 3 của báo cáo, dùng `npm.cmd run seed:demo` trên môi trường thử nghiệm. Bộ dữ liệu này gồm nhóm dự án **Trạm Đổi Sách** và dự án độc lập **Tạp chí Góc Sân**. Dùng các tài khoản có đuôi `.demo@example.test` trong README. Tài khoản của kịch bản kiểm thử ba người bên dưới thuộc bộ dữ liệu khác.
 - Xóa/ghi chú rõ dữ liệu thử cũ để demo có kết quả dễ quan sát.
 
 ## Phần 1 — đăng nhập và lịch cá nhân

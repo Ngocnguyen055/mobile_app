@@ -9,7 +9,9 @@
   "scripts": {
     "dev:api": "npm run dev -w @daymate/api",
     "demo:usb": "node --import tsx scripts/demo-usb.mjs",
+    "demo:meeting": "node --import tsx scripts/demo-meeting.mjs",
     "demo:apk": "scripts\\build-demo.cmd",
+    "online:apk": "node --import tsx scripts/build-online.mjs",
     "dev:calls": "node scripts/run-local-calls.mjs",
     "dev:ai": "node scripts/run-local-ai.mjs",
     "predev:mobile": "node scripts/forward-calendar-callback.mjs --optional",

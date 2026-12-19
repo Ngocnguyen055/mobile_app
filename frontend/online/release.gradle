@@ -1,0 +1,14 @@
+if (project.hasProperty("daymateOnline")) {
+    if (project.hasProperty("daymateUsbDemo")) throw new GradleException("Select only one DayMate build")
+    def signingPassword = System.getenv("DAYMATE_SIGNING_PASSWORD")
+    if (!signingPassword) throw new GradleException("Missing DayMate signing password")
+    def releaseKey = android.signingConfigs.create("daymateOnline") {
+        storeFile file(System.getenv("DAYMATE_SIGNING_FILE"))
+        storePassword signingPassword
+        keyAlias "daymate"
+        keyPassword signingPassword
+    }
+    android.buildTypes.release.signingConfig = releaseKey
+    android.buildTypes.release.applicationIdSuffix = ".online"
+    android.sourceSets.release.manifest.srcFile(new File(projectRoot, "online/AndroidManifest.xml"))
+}

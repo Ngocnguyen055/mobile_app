@@ -24,11 +24,13 @@ import { installTrackingRoutes } from "./projects/trackingRoutes.ts";
 /** Compose HTTP middleware and routes without opening a database or listening port. */
 export function createApi(googleCalendar?: GoogleCalendarConfig) {
   const app = express();
+  app.disable("x-powered-by");
   app.use(cors());
   app.use(express.json({ limit: "100kb" }));
-  app.get("/health", (_req, res) =>
-    res.json({ service: "api", mongo: mongoose.connection.readyState === 1 }),
-  );
+  app.get("/health", (_req, res) => {
+    const mongo = mongoose.connection.readyState === 1;
+    res.status(mongo ? 200 : 503).set("Cache-Control", "no-store").json({ service: "api", mongo });
+  });
   installAuthRoutes(app);
   installGoogleCalendarCallback(app, googleCalendar);
   installProjectInvitationLink(app);

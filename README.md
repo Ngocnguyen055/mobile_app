@@ -35,7 +35,7 @@ Tin nhắn dùng **store-and-forward qua REST API**. API lưu tin trong MongoDB 
 - Lịch ngày/tuần/tháng/năm theo định dạng Việt Nam, gồm sự kiện cá nhân và công việc từ các dự án. **Lịch của tôi** hiển thị công việc theo khoảng thực hiện và đánh dấu những việc được giao bị trùng giờ.
 - Kết nối Google Calendar để tự đồng bộ, xem sự kiện từ Google và sửa sự kiện đủ quyền ngay trong DayMate.
 - Trong **Dự án → Lịch → Thêm mục**, người có quyền quản lý công việc có thể lập sự kiện hoặc mốc deadline cho nhóm. Mốc xuất hiện trên lịch của thành viên có quyền truy cập. Lời nhắc xuất hiện trong hộp thông báo của DayMate. Thông báo hệ thống chạy trên thiết bị sau khi thành viên tải lịch và cấp quyền thông báo.
-- Trong **Cá nhân → Cài đặt → Thông báo và lời nhắc**, thành viên chọn thời gian báo trước cho sự kiện mới và công việc được giao. Nếu thời điểm báo trước cho công việc đã qua nhưng chưa đến hạn, DayMate đặt nhắc vào đúng hạn.
+- Trong **Ảnh đại diện → Cài đặt → Thông báo và lời nhắc**, thành viên chọn thời gian báo trước cho sự kiện mới và công việc được giao. Nếu thời điểm báo trước cho công việc đã qua nhưng chưa đến hạn, DayMate đặt nhắc vào đúng hạn.
 - Nhắc trước 1 tuần, 1 ngày, 1 giờ và các mốc ngắn hơn có trong giao diện.
 - Bảng thảo luận có bài viết, bình luận và tệp nhỏ.
 - Tab **Tin nhắn** có trò chuyện trực tiếp và thư mục kênh dự án. Màn chat dự án có ngăn đổi kênh, bản nháp riêng từng kênh, tìm trong lịch sử đã đồng bộ, tin nhắn ghim và tệp đã gửi.
@@ -43,7 +43,7 @@ Tin nhắn dùng **store-and-forward qua REST API**. API lưu tin trong MongoDB 
 - Người có quyền tạo việc có thể mở tùy chọn của tin nhắn dự án để chuẩn bị một công việc từ nội dung trao đổi.
 - Tin text, ảnh/tệp nhỏ, chặn người dùng, xóa hội thoại phía mình và trạng thái queued/delivered/read.
 - Hộp thông báo với bộ lọc chưa đọc và lối tắt đến cài đặt lời nhắc.
-- Trong **Cá nhân → Cài đặt**, bạn có thể chỉnh lời nhắc, kết nối Google Calendar, chọn màn mở đầu và kiểu xem mặc định của Lịch. Mục **Trợ giúp** giải thích các thao tác thường dùng trong dự án.
+- Trong **Ảnh đại diện → Cài đặt**, bạn có thể chỉnh lời nhắc, kết nối Google Calendar, chọn màn mở đầu và kiểu xem mặc định của Lịch. Mục **Trợ giúp** giải thích các thao tác thường dùng trong dự án.
 
 ## Yêu cầu môi trường
 
@@ -52,7 +52,18 @@ Tin nhắn dùng **store-and-forward qua REST API**. API lưu tin trong MongoDB 
 - JDK 17. Có thể dùng JBR đi kèm Android Studio.
 - MongoDB Atlas, hoặc Docker nếu muốn chạy MongoDB local.
 
-Expo Go không phù hợp vì ứng dụng dùng các module native như SQLite, notification và development client. Hãy dùng `expo run:android`.
+DayMate tích hợp LiveKit và WebRTC trong bản dựng Android riêng. Để phát triển và thử cuộc gọi, dùng `expo run:android`. Expo Go không có các thành phần cuộc gọi mà ứng dụng cần.
+
+### Cài bản trực tuyến trên Android
+
+Khi đã có APK kết nối đến API trên Render, người thử chỉ cần cài APK và có Internet. Các bước cài đặt môi trường bên dưới dành cho người phát triển.
+
+Trên Windows đã cấu hình JDK 17, Android SDK và cài các gói của dự án, chạy tại thư mục gốc một trong hai lệnh sau.
+
+- `npm.cmd run online:apk -- https://daymate-api.onrender.com` kiểm tra API và kết nối MongoDB qua `/health` trước khi tạo `DayMate-Online.apk` với địa chỉ cố định.
+- `npm.cmd run online:apk` tạo `DayMate-Setup.apk` để chọn máy chủ DayMate trên Render khi mở ứng dụng.
+
+APK nằm trong `.daymate-local/online/`. Chỉ cấu hình thông tin đăng nhập MongoDB, khóa AI và khóa bí mật LiveKit trên máy chủ. Không đưa các giá trị này vào APK hoặc Git.
 
 ## Cài đặt lần đầu
 
@@ -130,10 +141,10 @@ Khi API development đang chạy và kết nối MongoDB, chạy `npm.cmd run se
 
 | Tài khoản demo | Dùng để trình diễn |
 | --- | --- |
-| `an.demo@example.test` | Chủ dự án tổng Trạm Đổi Sách, chủ Tạp chí Góc Sân |
-| `binh.demo@example.test` | Phụ trách Mobile và một lời mời vào Tạp chí Góc Sân |
-| `chi.demo@example.test` | Phụ trách Dữ liệu & Backend |
-| `dung.demo@example.test` | Phụ trách Vận hành, nhận việc ở các nhánh khác |
+| `an.demo@example.test` | Nguyễn Minh Anh, chủ dự án tổng Trạm Đổi Sách và Tạp chí Góc Sân |
+| `binh.demo@example.test` | Khánh Linh, phụ trách Trải nghiệm Mobile, có lời mời vào Tạp chí Góc Sân |
+| `chi.demo@example.test` | Lê Tuấn Kiệt, phụ trách Dữ liệu & Backend |
+| `dung.demo@example.test` | Hoàng Phúc, phụ trách Vận hành, nhận việc ở các nhánh khác |
 
 Mật khẩu chung của bốn tài khoản demo là `DayMateDemo123!`. Chạy bộ mẫu trên môi trường development. Các mục đã tạo được nhận diện khi chạy lại, và thời gian công việc mới được đặt tương đối so với ngày tạo mẫu.
 
@@ -393,7 +404,7 @@ Khi app báo chưa kết nối được tới LiveKit, hãy kiểm tra `http://1
 
 ## Kết nối Google Calendar
 
-Mỗi người dùng có thể bật đồng bộ trong **Cá nhân → Cài đặt → Google Calendar**. Khi API đang chạy, máy chủ kiểm tra thay đổi trên Google khoảng hai phút một lần. Tạo, sửa hoặc xóa sự kiện cá nhân trong DayMate sẽ đưa lượt xử lý lên sớm. App cũng yêu cầu kiểm tra ngay khi bạn mở màn **Lịch** hoặc quay lại DayMate ở màn này. Màn **Lịch** tự tải lại khi lượt đồng bộ hoàn tất. Nút **Đồng bộ ngay** vẫn dùng được để yêu cầu thủ công.
+Mỗi người dùng có thể bật đồng bộ trong **Ảnh đại diện → Cài đặt → Google Calendar**. Khi API đang chạy, máy chủ kiểm tra thay đổi trên Google khoảng hai phút một lần. Tạo, sửa hoặc xóa sự kiện cá nhân trong DayMate sẽ đưa lượt xử lý lên sớm. App cũng yêu cầu kiểm tra ngay khi bạn mở màn **Lịch** hoặc quay lại DayMate ở màn này. Màn **Lịch** tự tải lại khi lượt đồng bộ hoàn tất. Nút **Đồng bộ ngay** vẫn dùng được để yêu cầu thủ công.
 
 - Sự kiện cá nhân do DayMate tạo được đưa lên lịch phụ **DayMate** trên Google. Đổi tên, đổi giờ hoặc xóa mục đã liên kết trong cửa sổ đồng bộ sẽ phản ánh về app. Nếu cùng sửa một mục trước lượt đồng bộ, thay đổi trong DayMate được ưu tiên.
 - Công việc được giao được xuất từ DayMate. DayMate quản lý trạng thái, mốc thời gian và các phụ thuộc của task.
@@ -414,7 +425,7 @@ Mỗi người dùng có thể bật đồng bộ trong **Cá nhân → Cài đ�
    ```
 
 4. Trong **Google Auth Platform → Data Access**, thêm `openid`, `https://www.googleapis.com/auth/calendar.app.created` và `https://www.googleapis.com/auth/calendar.events.owned.readonly`. Thêm `https://www.googleapis.com/auth/calendar.events.owned` nếu bật tính năng chỉnh sửa lịch chính từ DayMate. Khởi động lại API.
-5. Trong ứng dụng, mở **Cá nhân → Cài đặt → Google Calendar**, cấp quyền và chọn **Quay lại DayMate**. Tài khoản đã kết nối trước có thể bấm **Cho phép xem lịch Google chính** để cấp quyền xem.
+5. Trong ứng dụng, mở **Ảnh đại diện → Cài đặt → Google Calendar**, cấp quyền và chọn **Quay lại DayMate**. Tài khoản đã kết nối trước có thể bấm **Cho phép xem lịch Google chính** để cấp quyền xem.
 6. Để kiểm tra đồng bộ hai chiều, tạo một sự kiện cá nhân trong DayMate rồi đợi sự kiện xuất hiện ở lịch phụ **DayMate** trên Google. Đổi giờ sự kiện hoặc tạo một sự kiện trên lịch Google chính, rồi quay lại màn **Lịch** của DayMate và chờ lượt tự đồng bộ. Sự kiện nhập từ Google có nhãn **Google Calendar**.
 7. Để xem nhiệm vụ, bật **Google Tasks API** cho cùng dự án Google Cloud, thêm `https://www.googleapis.com/auth/tasks.readonly` trong **Google Auth Platform → Data Access**, rồi cấp quyền **Cho phép xem Google Tasks** trong DayMate.
 

@@ -3,11 +3,13 @@ import express, {
   type Request,
   type Response,
 } from "express";
+import { TokenVerifier } from "livekit-server-sdk";
 import mongoose, { type ClientSession } from "mongoose";
+import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ChatChannelPin, ChatGroupRecord, Project } from "../backend/models.ts";
+import { ChatChannelPin, ChatGroupRecord, Project, User } from "../backend/models.ts";
 import * as accessModule from "../backend/projectAccess.ts";
 import { installProjectRoutes } from "../backend/projectRoutes.ts";
 
@@ -152,6 +154,53 @@ describe("project chat group management routes", () => {
         server.close((error) => (error ? reject(error) : resolve())),
       ),
   );
+
+  describe("LiveKit call tokens", () => {
+    const secret = randomBytes(32).toString("hex");
+    const issue = () => fetch(`${url}/chat/groups/${defaultGroupId}/call-token`, { method: "POST" });
+
+    beforeEach(() => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("LIVEKIT_URL", "wss://calls.example.test");
+      vi.stubEnv("LIVEKIT_API_KEY", "test-key");
+      vi.stubEnv("LIVEKIT_API_SECRET", secret);
+      vi.spyOn(Project, "findOne").mockResolvedValue(project());
+      vi.spyOn(User, "findById").mockReturnValue({
+        select: () => ({ lean: async () => ({ name: "An" }) }),
+      } as never);
+    });
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    it.each(["", "ws://10.0.2.2:7880"])("rejects an unavailable production endpoint %j", async endpoint => {
+      vi.stubEnv("LIVEKIT_URL", endpoint);
+      const response = await issue();
+      expect(response.status).toBe(503);
+      expect(await response.json()).not.toHaveProperty("token");
+    });
+
+    it("denies non-members before looking up account details", async () => {
+      const group = await accessModule.getProjectChatGroup(defaultGroupId);
+      if (!group) throw new Error("Missing default test group");
+      vi.spyOn(accessModule, "getProjectChatGroup").mockResolvedValue({ ...group, members: [member] });
+      expect((await issue()).status).toBe(404);
+      expect(User.findById).not.toHaveBeenCalled();
+    });
+
+    it("limits a signed token to the member and the selected channel", async () => {
+      const response = await issue();
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      const body = await response.json();
+      expect(body.url).toBe("wss://calls.example.test");
+      const claims = await new TokenVerifier("test-key", secret).verify(body.token);
+      expect(claims).toMatchObject({ sub: owner });
+      expect(claims.video).toMatchObject({
+        room: `daymate-channel-${defaultGroupId}`,
+        roomJoin: true, canSubscribe: true, canPublish: true, canPublishData: false,
+        canPublishSources: ["microphone", "camera", "screen_share"],
+      });
+    });
+  });
 
   it("lets the project owner create an additional group", async () => {
     const created = new ChatGroupRecord({
