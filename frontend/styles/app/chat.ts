@@ -178,6 +178,7 @@ export const chatStyles = StyleSheet.create({
   },
   chatInfoBackdrop: { flex: 1 },
   chatInfoSheet: {
+    flexShrink: 1,
     maxHeight: "86%",
     minHeight: "55%",
     borderTopLeftRadius: 24,

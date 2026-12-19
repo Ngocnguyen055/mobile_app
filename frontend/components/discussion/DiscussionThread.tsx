@@ -1,5 +1,6 @@
+import KeyboardFrame from "../ui/KeyboardFrame.tsx";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { idOf } from "../../domain/projectPolicy.ts";
 import { getDiscussionComments, removeDiscussionComment, saveDiscussionComment } from "../../services/api/discussions.ts";
@@ -107,7 +108,7 @@ export default function DiscussionThread({ post, project, userId, onClose, onCou
 
   return <DialogModal animationType="slide" onRequestClose={close}>
     <SafeAreaView style={s.editorPage}>
-      <KeyboardAvoidingView style={s.editorPage} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardFrame style={s.editorPage}>
         <View style={s.editorHeader}>
           <IconButton icon="arrow-left" label={uiCopy("Quay lại")} onPress={close} />
           <View style={s.feedHeaderCopy}>
@@ -160,7 +161,7 @@ export default function DiscussionThread({ post, project, userId, onClose, onCou
               disabled={busy || !comments || !draft.trim()} onPress={submit} />
           </View>
         </View>}
-      </KeyboardAvoidingView>
+      </KeyboardFrame>
     </SafeAreaView>
   </DialogModal>;
 }

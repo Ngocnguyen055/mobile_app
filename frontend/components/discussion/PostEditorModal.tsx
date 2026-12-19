@@ -1,5 +1,7 @@
+import FormScrollView from "../ui/FormScrollView.tsx";
+import KeyboardFrame from "../ui/KeyboardFrame.tsx";
 import { useUiCopy } from "../../services/language.ts";
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { useDiscussion } from "../../hooks/useDiscussion.ts";
 import { styles as s } from "../../styles/discussion.ts";
@@ -27,7 +29,7 @@ export default function PostEditorModal({ controller, projectName }: {
   return (
     <DialogModal animationType="slide" visible={editorVisible} onRequestClose={close}>
       <SafeAreaView style={s.editorPage}>
-        <KeyboardAvoidingView style={s.editorPage} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <KeyboardFrame style={s.editorPage}>
           <View style={s.editorHeader}>
             <IconButton icon="x" label={uiCopy("Đóng")} onPress={close} />
             <View style={s.feedHeaderCopy}>
@@ -36,7 +38,7 @@ export default function PostEditorModal({ controller, projectName }: {
             </View>
             <Button label={busy ? uiCopy("Đang lưu…") : editing ? uiCopy("Lưu") : uiCopy("Đăng")} disabled={busy || !postReady} onPress={() => void run(savePost)} />
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={s.editorContent}>
+          <FormScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={s.editorContent}>
             {!!editorError && <View style={s.editorErrorBox}><Text accessibilityLiveRegion="polite" style={s.editorError}>{editorError}</Text></View>}
             <DraftInput key={editing?._id ?? "new-title"} accessibilityLabel={uiCopy("Tiêu đề")} editable={!busy} style={s.editorHeadline} initialValue={title}
               onChangeText={(value) => { setTitle(value); setEditorError(""); }}
@@ -65,7 +67,7 @@ export default function PostEditorModal({ controller, projectName }: {
                 </Pressable>
               </View>
             ))}
-          </ScrollView>
+          </FormScrollView>
           {!editing && <View style={s.editorFooter}>
             <Pressable accessibilityRole="button" disabled={busy || files.length >= 3}
               style={[s.attachmentButton, (busy || files.length >= 3) && s.disabled]} onPress={() => void run(pickFiles, false)}>
@@ -74,7 +76,7 @@ export default function PostEditorModal({ controller, projectName }: {
             </Pressable>
             <Text style={s.muted}>{files.length}{uiCopy("/3 tệp")}</Text>
           </View>}
-        </KeyboardAvoidingView>
+        </KeyboardFrame>
       </SafeAreaView>
     </DialogModal>
   );

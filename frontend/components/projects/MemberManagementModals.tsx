@@ -1,7 +1,8 @@
+import FormScrollView from "../ui/FormScrollView.tsx";
+import KeyboardFrame from "../ui/KeyboardFrame.tsx";
 import { useUiCopy } from "../../services/language.ts";
 import {
   Modal,
-  ScrollView,
   Text,
   View,
 } from "react-native";
@@ -40,9 +41,9 @@ export default function MemberManagementModals({ controller }: Props) {
       animationType="slide"
       onRequestClose={() => !busy && setRemove(null)}
     >
-      <View style={s.overlay}>
+      <KeyboardFrame style={s.overlay}>
         <View style={s.modal}>
-          <ScrollView
+          <FormScrollView
             contentContainerStyle={s.modalContent}
             keyboardShouldPersistTaps="handled"
           >
@@ -94,9 +95,9 @@ export default function MemberManagementModals({ controller }: Props) {
               disabled={busy}
               onPress={() => setRemove(null)}
             />
-          </ScrollView>
+          </FormScrollView>
         </View>
-      </View>
+      </KeyboardFrame>
     </Modal>
     <ManagerAppointmentModal controller={controller} />
   </>);

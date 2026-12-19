@@ -1,10 +1,9 @@
+import FormScrollView from "../ui/FormScrollView.tsx";
+import KeyboardFrame from "../ui/KeyboardFrame.tsx";
 import { useUiCopy } from "../../services/language.ts";
 import {
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
-  ScrollView,
   Text,
   View,
 } from "react-native";
@@ -43,8 +42,7 @@ export default function CreateProjectModal({
     visible={createVisible}
     onRequestClose={() => !creating && onCloseCreate()}
   >
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <KeyboardFrame
       style={styles.modalOverlay}
     >
       <Pressable
@@ -69,7 +67,7 @@ export default function CreateProjectModal({
             <Icon name="x" />
           </Pressable>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" style={styles.createProjectScroll} contentContainerStyle={styles.createProjectFields}>
+        <FormScrollView keyboardShouldPersistTaps="handled" style={styles.createProjectScroll} contentContainerStyle={styles.createProjectFields}>
           <Text style={styles.fieldLabel}>{uiCopy("Tên dự án")}</Text>
           <TextField
             value={projectName}
@@ -122,7 +120,7 @@ export default function CreateProjectModal({
               </Pressable>
             ))}
           </View>
-        </ScrollView>
+        </FormScrollView>
         <View style={styles.modalActions}>
           <Pressable
             accessibilityRole="button"
@@ -152,7 +150,7 @@ export default function CreateProjectModal({
           </Pressable>
         </View>
       </SafeAreaView>
-    </KeyboardAvoidingView>
+    </KeyboardFrame>
   </Modal>
   );
 }

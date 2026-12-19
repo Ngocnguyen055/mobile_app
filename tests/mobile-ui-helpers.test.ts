@@ -1,9 +1,32 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { focusedFieldScrollOffset, remainingKeyboardInset } from "../frontend/domain/keyboardLayout.ts";
 import { pullRefreshAction, type PullSources } from "../frontend/hooks/usePullToRefresh.ts";
 import type { ChatContact } from "../frontend/types/api.ts";
 import { formatWeekdayDate } from "../frontend/utils/calendar.ts";
 import { matchesMyTaskFilter, taskFilterCounts, taskProjectSource } from "../frontend/utils/myTasks.ts";
+
+describe("Android keyboard overlap", () => {
+  it.each([
+    ["keyboard covers the app", 280, 740, 740, 280],
+    ["Android resizes the whole keyboard height", 280, 740, 460, 0],
+    ["Android resizes only part of the keyboard height", 280, 740, 610, 150],
+    ["the keyboard has closed", 0, 740, 460, 0],
+  ] as const)("%s", (_scenario, keyboardHeight, restingHeight, currentHeight, expected) => {
+    expect(remainingKeyboardInset(keyboardHeight, restingHeight, currentHeight)).toBe(expected);
+  });
+});
+
+describe("Focused form field after keyboard resize", () => {
+  it.each([
+    ["already visible", 80, 300, 160, 48, 80],
+    ["below viewport", 0, 240, 350, 48, 170],
+    ["above viewport", 160, 240, 100, 48, 88],
+    ["tall multiline field", 0, 180, 260, 250, 260],
+  ] as const)("%s", (_name, offset, height, top, fieldHeight, expected) => {
+    expect(focusedFieldScrollOffset(offset, height, top, fieldHeight)).toBe(expected);
+  });
+});
 
 describe("calendar weekday heading", () => {
   it("names the Vietnamese weekday before the date", () => {

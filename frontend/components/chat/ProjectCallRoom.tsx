@@ -2,13 +2,14 @@ import { useLanguage, useUiCopy } from "../../services/language.ts";
 import { AudioSession, LiveKitRoom, VideoTrack, registerGlobals, useConnectionState, useLocalParticipant, useParticipants, useTracks } from "@livekit/react-native";
 import { ConnectionState, Track } from "livekit-client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
 import { colors, displayFont } from "../../styles/theme.ts";
 import { describeCallConnectionError, isCallTransportFailure } from "../../domain/callFeedback.ts";
 import Icon, { type IconName } from "../ui/Icon.tsx";
 import Button from "../ui/Button.tsx";
 import { DialogModal, useDialog } from "../ui/DialogProvider.tsx";
+import KeyboardFrame from "../ui/KeyboardFrame.tsx";
 
 registerGlobals();
 
@@ -165,7 +166,7 @@ export default function ProjectCallRoom({ url, token, title, isDirect, attempt, 
   return (
     <DialogModal visible animationType="slide" onRequestClose={onLeave} statusBarTranslucent>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-        <KeyboardAvoidingView style={s.page} behavior={Platform.OS === "android" ? "height" : "padding"} enabled={composerOpen}>
+        <KeyboardFrame style={s.page} enabled={composerOpen}>
         <SafeAreaView style={s.page}>
           <View style={s.header}>
             <Icon name={isDirect ? "phone" : "hash"} size={18} color={colors.highlight} />
@@ -195,7 +196,7 @@ export default function ProjectCallRoom({ url, token, title, isDirect, attempt, 
             </LiveKitRoom>
           ) : <View style={s.preparation}><ActivityIndicator color={colors.highlight} /><Text style={s.status} accessibilityLiveRegion="polite">{uiCopy("Đang chuẩn bị âm thanh…")}</Text></View>}
         </SafeAreaView>
-        </KeyboardAvoidingView>
+        </KeyboardFrame>
       </SafeAreaProvider>
     </DialogModal>
   );

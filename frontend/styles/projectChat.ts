@@ -18,12 +18,14 @@ export const groupStyles = StyleSheet.create({
     backgroundColor: colors.overlay,
   },
   creatorModal: {
-    gap: 12,
+    flexShrink: 1,
+    maxHeight: "100%",
     borderRadius: 20,
-    padding: 18,
     backgroundColor: colors.surface,
     ...cardShadow,
   },
+  creatorScroll: { flexGrow: 0, flexShrink: 1 },
+  creatorContent: { padding: 18, gap: 12 },
   creatorTitle: { color: colors.text, fontSize: 19, fontWeight: "800" },
   creatorInput: {
     borderWidth: 1,

@@ -1,13 +1,12 @@
+import FormScrollView from "../components/ui/FormScrollView.tsx";
+import KeyboardFrame from "../components/ui/KeyboardFrame.tsx";
 import { uiCopy, useLanguage, useUiCopy } from "../services/language.ts";
 import { fitsNewPassword } from "../../shared/accountValidation.ts";
 import DraftInput from "../components/ui/DraftInput.tsx";
 import { useRef, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StatusBar,
   Text,
   TextInput,
@@ -157,11 +156,10 @@ export default function AuthScreen({
     <SafeAreaView style={styles.page}>
       <View pointerEvents="none" style={styles.topInsetBackdrop} />
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      <KeyboardFrame
         style={styles.flex}
       >
-        <ScrollView
+        <FormScrollView
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -359,8 +357,8 @@ export default function AuthScreen({
             </View>
 
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScrollView>
+      </KeyboardFrame>
     </SafeAreaView>
   );
 }

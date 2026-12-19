@@ -184,6 +184,8 @@ export const projectsStyles = StyleSheet.create({
     textAlign: "center",
   },
   createProjectSheet: {
+    flexShrink: 1,
+    minHeight: 0,
     maxHeight: "92%",
     backgroundColor: colors.background,
     borderTopLeftRadius: 26,

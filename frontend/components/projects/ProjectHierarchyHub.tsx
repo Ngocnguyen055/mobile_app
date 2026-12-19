@@ -1,12 +1,11 @@
+import FormScrollView from "../ui/FormScrollView.tsx";
+import KeyboardFrame from "../ui/KeyboardFrame.tsx";
 import { useUiCopy } from "../../services/language.ts";
 import Icon from "../ui/Icon.tsx";
 import { useMemo, useState } from "react";
 import {
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
-  ScrollView,
   Text,
   TextInput,
   View,
@@ -273,10 +272,10 @@ export default function ProjectHierarchyHub({
         visible={createVisible}
         onRequestClose={closeCreate}
       >
-        <KeyboardAvoidingView style={s.overlay} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <KeyboardFrame style={s.overlay}>
           <Pressable style={s.backdrop} onPress={closeCreate} accessibilityLabel={uiCopy("Đóng")} />
           <View style={s.modal}>
-            <ScrollView
+            <FormScrollView
               contentContainerStyle={s.modalContent}
               keyboardShouldPersistTaps="handled"
             >
@@ -325,9 +324,9 @@ export default function ProjectHierarchyHub({
               >
                 <Text style={s.modalSecondaryText}>{uiCopy("Hủy")}</Text>
               </Pressable>
-            </ScrollView>
+            </FormScrollView>
           </View>
-        </KeyboardAvoidingView>
+        </KeyboardFrame>
       </Modal>
     </>
   );

@@ -1,9 +1,8 @@
+import KeyboardFrame from "../ui/KeyboardFrame.tsx";
 import { useLanguage, useUiCopy } from "../../services/language.ts";
 import { memo, useEffect, useState } from "react";
 import {
   Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -172,8 +171,7 @@ function TaskEditor({
       visible={visible}
       onRequestClose={() => { if (!saving) close(); }}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      <KeyboardFrame
         style={[styles.modalOverlay, isLargeScreen && styles.taskEditorOverlayWide]}
       >
         {!fullScreen && <Pressable
@@ -498,7 +496,7 @@ function TaskEditor({
             </Pressable>
           </SafeAreaView>
         </SafeAreaView>
-      </KeyboardAvoidingView>
+      </KeyboardFrame>
     </DialogModal>
   );
 }

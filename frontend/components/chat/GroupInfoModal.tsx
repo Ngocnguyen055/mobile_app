@@ -1,3 +1,4 @@
+import KeyboardFrame from "../ui/KeyboardFrame.tsx";
 import { useLanguage, useUiCopy } from "../../services/language.ts";
 import Icon from "../ui/Icon.tsx";
 import IconButton from "../ui/IconButton.tsx";
@@ -69,7 +70,7 @@ export default function GroupInfoModal({
     transparent
     visible={infoVisible}
   >
-    <View style={styles.chatInfoOverlay}>
+    <KeyboardFrame style={styles.chatInfoOverlay}>
       <Pressable
         accessibilityLabel={uiCopy("Đóng thông tin nhóm chat")}
         onPress={() => setInfoVisible(false)}
@@ -88,6 +89,7 @@ export default function GroupInfoModal({
         </View>
         <ScrollView
           contentContainerStyle={styles.chatInfoContent}
+          keyboardShouldPersistTaps="handled"
           nestedScrollEnabled
         >
           {attachmentById.size > 0 && (
@@ -174,7 +176,7 @@ export default function GroupInfoModal({
           </View>
         </ScrollView>
       </SafeAreaView>
-    </View>
+    </KeyboardFrame>
   </DialogModal>
 
   );

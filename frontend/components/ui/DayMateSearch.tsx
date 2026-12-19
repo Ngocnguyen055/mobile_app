@@ -1,3 +1,4 @@
+import KeyboardFrame from "./KeyboardFrame.tsx";
 import { useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -79,7 +80,7 @@ export default function DayMateSearch({ onClose, onProject, onTask, onEvent, pro
 
   const open = (action: () => void) => { onClose(); action(); };
   return <DialogModal onRequestClose={onClose} animationType="slide">
-    <SafeAreaView style={s.page}>
+    <KeyboardFrame><SafeAreaView style={s.page}>
       <View style={s.header}>
         <IconButton label={uiCopy("Quay lại")} icon="arrow-left" onPress={onClose} />
         <Text accessibilityRole="header" style={s.heading}>{t("Tìm trong DayMate", "Search DayMate")}</Text>
@@ -130,7 +131,7 @@ export default function DayMateSearch({ onClose, onProject, onTask, onEvent, pro
           <Text style={s.title}>{moreFailed ? t("Thử tải lại", "Retry") : t("Xem thêm kết quả", "Show more results")}</Text>}
         </Pressable>}
       </ScrollView>
-    </SafeAreaView>
+    </SafeAreaView></KeyboardFrame>
   </DialogModal>;
 }
 

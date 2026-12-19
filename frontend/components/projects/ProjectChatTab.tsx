@@ -1,5 +1,7 @@
+import FormScrollView from "../ui/FormScrollView.tsx";
+import KeyboardFrame from "../ui/KeyboardFrame.tsx";
 import { memo, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { BackHandler, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { BackHandler, FlatList, Keyboard, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { projectChannelLabel, type ChatAttachment, type ChatGroup, type ChatMessage, type StoredMessage } from "../../domain/chat.ts";
 import { useVisibleChatRead } from "../../hooks/chat/useVisibleChatRead.ts";
@@ -412,9 +414,10 @@ function ProjectChatTab({
       </Modal>
 
       <Modal transparent visible={creating} animationType="fade" onRequestClose={() => setCreating(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={groupStyles.modalOverlay}>
+        <KeyboardFrame style={groupStyles.modalOverlay}>
           <View style={groupStyles.creatorModal}>
-            <Text style={groupStyles.creatorTitle}>{uiCopy("Tạo kênh chat")}</Text>
+            <FormScrollView style={groupStyles.creatorScroll} contentContainerStyle={groupStyles.creatorContent}>
+              <Text style={groupStyles.creatorTitle}>{uiCopy("Tạo kênh chat")}</Text>
             <Text style={styles.muted}>{uiCopy("Thành viên dự án có thể xem và trò chuyện trong kênh.")}</Text>
             <TextInput accessibilityLabel={uiCopy("Tên kênh chat")} placeholder={uiCopy("Tên kênh")} placeholderTextColor={colors.textSoft}
               editable={!savingChannel} maxLength={80} value={groupName} onChangeText={setGroupName}
@@ -429,8 +432,9 @@ function ProjectChatTab({
                 <Text style={groupStyles.createText}>{savingChannel ? uiCopy("Đang tạo…") : uiCopy("Tạo kênh")}</Text>
               </Pressable>
             </View>
+            </FormScrollView>
           </View>
-        </KeyboardAvoidingView>
+        </KeyboardFrame>
       </Modal>
       <DialogModal transparent visible={!!messageMenu} animationType="fade" onRequestClose={() => setMessageMenu(null)}>
         <View style={groupStyles.modalOverlay}>

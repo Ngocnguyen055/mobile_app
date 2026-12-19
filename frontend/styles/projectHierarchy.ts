@@ -82,6 +82,8 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.overlay,
   },
   modal: {
+    flexShrink: 1,
+    minHeight: 0,
     maxHeight: "90%",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,

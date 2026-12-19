@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, KeyboardAvoidingView, Linking, Platform, RefreshControl, ScrollView, StatusBar, useWindowDimensions, View } from "react-native";
+import { BackHandler, Linking, RefreshControl, StatusBar, useWindowDimensions, View } from "react-native";
 import { isProjectGroup } from "../../shared/projectHierarchy.ts";
 import TaskDeleteModal from "../components/tasks/TaskDeleteModal.tsx";
 
 import CalendarPanel, { type CalendarSession } from "../components/calendar/CalendarPanel.tsx";
 import ChatToolbar from "../components/chat/ChatToolbar.tsx";
+import FormScrollView from "../components/ui/FormScrollView.tsx";
+import KeyboardFrame from "../components/ui/KeyboardFrame.tsx";
 import DirectComposer from "../components/chat/DirectComposer.tsx";
 import GroupComposer from "../components/chat/GroupComposer.tsx";
 import { ChatCallProvider } from "../components/chat/ProjectCallButton.tsx";
@@ -304,7 +306,7 @@ export default function AppRouter({
   );
 
   const projectLayout = inProject && project ? (
-    <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" ? "padding" : Platform.OS === "android" && projectChatActive ? "height" : undefined}>
+    <KeyboardFrame style={styles.frame}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
       <ProjectWorkspace key={project._id} project={project} projects={projectsController.projects}
         userId={user._id} userName={user.name} tab={projectTab} planView={isPlanTaskView(tasksController.taskView)} onPlanChange={tasksController.selectTaskArea} drawerVisible={drawerVisible} unread={hasUnreadNotifications}
@@ -335,12 +337,12 @@ export default function AppRouter({
         setTaskToDelete(null);
         runAction(() => tasksController.deleteTask(taskToDelete));
       }} />}
-    </KeyboardAvoidingView>
+    </KeyboardFrame>
   ) : null;
 
   return <ChatCallProvider key={user._id} userId={user._id} messages={chatController.messages} blockedUserIds={chatController.blockedUserIds}
     channelId={chatGroup?.id} composer={groupComposer} onOpenChannel={openCallChannel} onOpenDirect={openDirectCall}>{projectLayout ?? (
-    <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === "ios" || directContact ? "padding" : undefined}>
+    <KeyboardFrame style={styles.frame}>
       {!directContact && <View pointerEvents="none" style={styles.topInsetBackdrop} />}
       <WorkspaceFrame currentView={bottomView} onSelect={selectBottomTab} isLargeScreen={isLargeScreen}
         unreadMessages={unreadMessages} hideBottomNav={!!directContact || mainView === "notifications"}>
@@ -401,7 +403,7 @@ export default function AppRouter({
           />
         )}
         <View style={styles.scrollHost}>
-        <ScrollView
+        <FormScrollView
           ref={contentScroll}
           key={`${mainView}-${mainView === "project" ? tab : ""}-${mainView === "account" ? accountPage : ""}-${mainView === "messages" ? (showDirectChat ? chatController.directContact?.id || "contacts" : "channels") : ""}`}
           style={styles.scroll}
@@ -544,7 +546,7 @@ export default function AppRouter({
               onFilterChange={setNotificationFilter} onRegisterRefresh={pullToRefresh.registerScreenRefresh}
             />
           )}
-        </ScrollView>
+        </FormScrollView>
         {mainView === "calendar" && calendarController.calendarStatus.ready && calendarAdd && <FloatingAddButton {...calendarAdd} />}
         </View>
         {directContact && (
@@ -563,7 +565,7 @@ export default function AppRouter({
           />
         )}
       </WorkspaceFrame>
-    </KeyboardAvoidingView>
+    </KeyboardFrame>
   )}<DayMateAssistantModal key={`assistant-${user._id}-${assistantAccess.level ?? "loading"}`} {...assistant} projects={projectsController.projects}
     access={assistantAccess} onSettings={() => { assistant.onClose(); openAccountPage("settings"); }}
     onConfirmEvent={(draft) => calendarController.saveCalendarEvent(null, draft)} />

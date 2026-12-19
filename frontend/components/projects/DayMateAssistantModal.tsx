@@ -1,5 +1,6 @@
+import KeyboardFrame from "../ui/KeyboardFrame.tsx";
 import { useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { ProjectAnswer, ProjectAnswerSource } from "../../../shared/projectAnswers.ts";
 import { useLanguage } from "../../services/language.ts";
@@ -38,9 +39,7 @@ export default function DayMateAssistantModal({ scope, projects, onClose, onScop
   return <DialogModal visible={!!scope} onRequestClose={picking ? () => setPicking(false) : close}
     animationType="slide" presentationStyle="fullScreen" hardwareAccelerated>
     <SafeAreaView style={s.safe} accessibilityViewIsModal>
-      {/* The Android modal window already resizes when the keyboard opens. */}
-      <KeyboardAvoidingView style={s.content} behavior={Platform.OS === "ios" ? "padding" : undefined}
-        enabled={Platform.OS === "ios"}>
+      <KeyboardFrame style={s.content}>
         {!access.level || access.failed ? <View style={s.scope}>
           <Pressable accessibilityRole="button" style={s.row} onPress={close}>
             <Icon name="arrow-left" size={20} /><Text style={s.label}>{t("Đóng trợ lý", "Close assistant")}</Text>
@@ -83,7 +82,7 @@ export default function DayMateAssistantModal({ scope, projects, onClose, onScop
             </>}
           </View>}
         />}
-      </KeyboardAvoidingView>
+      </KeyboardFrame>
     </SafeAreaView>
   </DialogModal>;
 }

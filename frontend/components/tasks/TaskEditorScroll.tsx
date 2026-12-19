@@ -1,3 +1,4 @@
+import FormScrollView from "../ui/FormScrollView.tsx";
 import { useUiCopy } from "../../services/language.ts";
 import { useRef, useState, type PropsWithChildren } from "react";
 import { ScrollView, View, type GestureResponderEvent } from "react-native";
@@ -53,7 +54,7 @@ export default function TaskEditorScroll({ children }: PropsWithChildren) {
 
   return (
     <View style={styles.taskEditorScrollArea}>
-      <ScrollView
+      <FormScrollView
         ref={scrollView}
         style={styles.taskEditorScrollView}
         contentContainerStyle={styles.taskEditorContent}
@@ -69,7 +70,7 @@ export default function TaskEditorScroll({ children }: PropsWithChildren) {
         }}
       >
         {children}
-      </ScrollView>
+      </FormScrollView>
       {hasOverflow && (
         <View
           accessible

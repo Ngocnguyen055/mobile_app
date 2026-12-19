@@ -1,5 +1,7 @@
+import FormScrollView from "../components/ui/FormScrollView.tsx";
+import KeyboardFrame from "../components/ui/KeyboardFrame.tsx";
 import { useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { fetch as expoFetch } from "expo/fetch";
 import * as SecureStore from "expo-secure-store";
@@ -55,7 +57,8 @@ export default function ClassroomSetup({ children }: { children: ReactNode }) {
   if (ready) return children;
   return (
     <SafeAreaView style={styles.page}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <KeyboardFrame>
+      <FormScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         <View style={styles.hero}>
           <View style={styles.heroInner}>
             <View style={styles.brandRow}>
@@ -79,7 +82,8 @@ export default function ClassroomSetup({ children }: { children: ReactNode }) {
           </Pressable>
           {checking && <Text style={styles.heroSubtitle}>Máy chủ có thể cần khoảng một phút để khởi động.</Text>}
         </View>
-      </ScrollView>
+      </FormScrollView>
+      </KeyboardFrame>
     </SafeAreaView>
   );
 }

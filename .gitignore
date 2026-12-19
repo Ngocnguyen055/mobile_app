@@ -30,4 +30,7 @@ coverage/
 *.apk
 *.aab
 android/
+!frontend/modules/daymate-keyboard/android/
+/frontend/modules/daymate-keyboard/android/build/
+/frontend/modules/daymate-keyboard/android/.gradle/
 ios/

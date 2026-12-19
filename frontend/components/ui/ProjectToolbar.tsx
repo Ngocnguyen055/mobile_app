@@ -1,5 +1,7 @@
+import FormScrollView from "./FormScrollView.tsx";
+import KeyboardFrame from "./KeyboardFrame.tsx";
 import { createContext, useState, type ReactNode, type RefObject } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { projectRoleLabels } from "../../../shared/memberPermissions.ts";
 import { isProjectGroup } from "../../../shared/projectHierarchy.ts";
@@ -91,7 +93,7 @@ function SideSheet({ visible, right, onClose, children, title, dark }: {
 }) {
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
     {visible && dark && <StatusBar barStyle="light-content" />}
-    <KeyboardAvoidingView style={[s.overlay, right && s.overlayRight]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardFrame style={[s.overlay, right && s.overlayRight]}>
       <SafeAreaView edges={["top", "bottom"]} style={[s.sheet, dark && s.darkSheet]} accessibilityViewIsModal>
         {!dark && <View style={s.sheetHeading}>
           <Text accessibilityRole="header" style={s.panelTitle}>{title}</Text>
@@ -100,7 +102,7 @@ function SideSheet({ visible, right, onClose, children, title, dark }: {
         {children}
       </SafeAreaView>
       <Pressable style={s.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel={title} />
-    </KeyboardAvoidingView>
+    </KeyboardFrame>
   </Modal>;
 }
 
@@ -179,7 +181,7 @@ export default function ProjectWorkspace(props: Props) {
   });
 
   const sidebar = <View style={s.sidebarInner}>
-    <ScrollView style={s.sidebarScroll} contentContainerStyle={s.railContent} keyboardShouldPersistTaps="handled">
+    <FormScrollView style={s.sidebarScroll} contentContainerStyle={s.railContent} keyboardShouldPersistTaps="handled">
     <View style={s.brand}>
       <BrandMark color={colors.taskBar} size={26} />
       <Text style={s.brandName}>DayMate</Text>
@@ -206,7 +208,7 @@ export default function ProjectWorkspace(props: Props) {
       <RailRow icon="robot" label={t("Trợ lý dự án", "Project assistant")} onPress={() => go(onAssistant)} />
       {tab === "chat" && <RailRow icon="bell" label={unread ? t("Thông báo chưa đọc", "Unread notifications") : t("Thông báo", "Notifications")} onPress={() => go(onInbox)} />}
       <RailRow icon="message-circle" label={t("Mở tin nhắn", "Open messages")} unread={unreadMessages} onPress={() => go(onOpenMessages)} />
-    </ScrollView>
+    </FormScrollView>
     <View style={s.profile}>
       <Avatar name={userName} size={36} />
       <Text numberOfLines={1} style={s.profileName}>{userName}</Text>
@@ -271,10 +273,10 @@ export default function ProjectWorkspace(props: Props) {
           <WorkspaceMenuContext.Provider value={!rail ? () => onDrawerChange(true) : undefined}>
           {tab === "chat" || tab === "answers"
             ? <View style={appStyles.scroll}>{notice}{children}</View>
-            : <ScrollView ref={contentScroll} key={tab} style={appStyles.scroll} contentContainerStyle={appStyles.content}
+            : <FormScrollView ref={contentScroll} key={tab} style={appStyles.scroll} contentContainerStyle={appStyles.content}
                 nestedScrollEnabled keyboardShouldPersistTaps="handled" persistentScrollbar={tab === "overview"}>
                 {notice}{children}
-              </ScrollView>}
+              </FormScrollView>}
           </WorkspaceMenuContext.Provider>
         </WorkspaceThreadContext.Provider>
       </View>

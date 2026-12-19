@@ -154,6 +154,8 @@ export const styles = StyleSheet.create({
     paddingTop: 45,
   },
   modal: {
+    flexShrink: 1,
+    minHeight: 0,
     maxHeight: "95%",
     backgroundColor: colors.background,
     borderTopLeftRadius: 24,

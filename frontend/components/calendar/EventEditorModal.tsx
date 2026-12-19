@@ -1,11 +1,11 @@
+import FormScrollView from "../ui/FormScrollView.tsx";
+import KeyboardFrame from "../ui/KeyboardFrame.tsx";
 import { useUiCopy } from "../../services/language.ts";
 import { useImperativeHandle, type Ref } from "react";
 import {
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   Text,
   View,
 } from "react-native";
@@ -77,9 +77,8 @@ function EventEditorModal({ editor, selectedDay }: Props) {
     onRequestClose={closeEditor}
     visible={editorVisible}
   >
-    <KeyboardAvoidingView
+    <KeyboardFrame
       style={styles.editorFrame}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <SafeAreaView edges={["top", "left", "right"]} style={styles.editorFrame} accessibilityViewIsModal>
         <View style={styles.modalHeader}>
@@ -112,7 +111,7 @@ function EventEditorModal({ editor, selectedDay }: Props) {
           </View>
         )}
 
-        <ScrollView
+        <FormScrollView
           style={styles.modalScroll}
           contentContainerStyle={styles.modalContent}
           keyboardDismissMode={
@@ -220,7 +219,7 @@ function EventEditorModal({ editor, selectedDay }: Props) {
               />
             </>
           )}
-        </ScrollView>
+        </FormScrollView>
 
         <SafeAreaView edges={["bottom"]} style={styles.modalFooter}>
           <Pressable
@@ -256,7 +255,7 @@ function EventEditorModal({ editor, selectedDay }: Props) {
           </Pressable>
         </SafeAreaView>
       </SafeAreaView>
-    </KeyboardAvoidingView>
+    </KeyboardFrame>
   </Modal>
   );
 }
