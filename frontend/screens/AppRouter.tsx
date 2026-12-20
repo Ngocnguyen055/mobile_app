@@ -13,6 +13,7 @@ import { ChatCallProvider } from "../components/chat/ProjectCallButton.tsx";
 import DirectInfoModal from "../components/chat/DirectInfoModal.tsx";
 import ProjectChatDirectory from "../components/chat/ProjectChatDirectory.tsx";
 import DayMateAssistantModal from "../components/projects/DayMateAssistantModal.tsx";
+import { reconcileEventReminders, reconcileReminders } from "../services/reminders.ts";
 import { WorkspaceFrame } from "../components/ui/BottomNav.tsx";
 import ErrorBanner from "../components/ui/ErrorBanner.tsx";
 import FeedNotice from "../components/ui/FeedNotice.tsx";
@@ -566,7 +567,19 @@ export default function AppRouter({
         )}
       </WorkspaceFrame>
     </KeyboardFrame>
-  )}<DayMateAssistantModal key={`assistant-${user._id}-${assistantAccess.level ?? "loading"}`} {...assistant} projects={projectsController.projects}
+  )}<DayMateAssistantModal key={`assistant-${user._id}-${assistantAccess.level ?? "loading"}-${assistantAccess.direct}`} {...assistant} projects={projectsController.projects}
+    onChange={async change => {
+      const deleted = change.entity === "project" && change.removed;
+      if (deleted && change.id === assistant.scope?.projectId) assistant.onScope(null);
+      if (deleted && project?._id === change.id) onOpenProjectList();
+      if (!deleted && inProject && project?._id === change.projectId) await onProjectChanged();
+      else await projectsController.loadProjects();
+      const feed = await calendarController.loadCalendar();
+      if (reminderController.notificationsReady) {
+        await reconcileEventReminders(feed.events);
+        await reconcileReminders(feed.tasks, user._id, [reminderController.taskOffset]);
+      }
+    }}
     access={assistantAccess} onSettings={() => { assistant.onClose(); openAccountPage("settings"); }}
     onConfirmEvent={(draft) => calendarController.saveCalendarEvent(null, draft)} />
     <SearchOverlay key={`search-${user._id}`} user={user} mainView={mainView} workspaceController={workspaceController}

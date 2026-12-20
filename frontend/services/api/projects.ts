@@ -5,8 +5,9 @@ import { API_URL, api, json } from "./client.ts";
 export const askDayMate = (
   projectId: string | null, question: string, language: "en" | "vi", history: string[] = [], preferredName?: string,
   context: ProjectAnswerExchange[] = [],
+  actionId?: string,
 ) => api<ProjectAnswer>(projectId ? `/projects/${projectId}/answers` : "/assistant/answers",
-  json("POST", { question, language, history, preferredName, context, flow: groundedAssistantFlow }));
+  json("POST", { question, language, history, preferredName, context, flow: groundedAssistantFlow, actionId }));
 
 export const listProjects = () => api<Project[]>("/projects");
 export const getProject = (projectId: string) =>

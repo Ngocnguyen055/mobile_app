@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Event } from "../backend/models.ts";
 import {
   googleAuthorizationUrl,
+  exchangeCode,
   GoogleCalendarError,
   googleTasksReadScope,
   hashSecret,
@@ -42,21 +43,33 @@ it("requests offline calendar consent with PKCE and binds encrypted credentials 
   expect(authorization.searchParams.get("state")).toBe("state");
   expect(authorization.searchParams.get("code_challenge")).toBe(hashSecret("verifier"));
   expect(authorization.searchParams.get("scope")?.split(" ")).toEqual([
-    "openid", "https://www.googleapis.com/auth/calendar.app.created", primaryCalendarScope,
+    "openid", "email", "https://www.googleapis.com/auth/calendar.app.created", primaryCalendarScope,
   ]);
   expect(authorization.searchParams.has("client_secret")).toBe(false);
   const writable = new URL(googleAuthorizationUrl(config, "state", "verifier", true));
   expect(writable.searchParams.get("scope")?.split(" ")).toEqual([
-    "openid", "https://www.googleapis.com/auth/calendar.app.created", primaryCalendarWriteScope,
+    "openid", "email", "https://www.googleapis.com/auth/calendar.app.created", primaryCalendarWriteScope,
   ]);
   const withTasks = new URL(googleAuthorizationUrl(config, "state", "verifier", true, true));
   expect(withTasks.searchParams.get("scope")?.split(" ")).toEqual([
-    "openid", "https://www.googleapis.com/auth/calendar.app.created", primaryCalendarWriteScope, googleTasksReadScope,
+    "openid", "email", "https://www.googleapis.com/auth/calendar.app.created", primaryCalendarWriteScope, googleTasksReadScope,
   ]);
 
   const encrypted = seal(config, "refresh-token", "refresh:user-1");
   expect(unseal(config, encrypted, "refresh:user-1")).toBe("refresh-token");
   expect(() => unseal(config, encrypted, "refresh:user-2")).toThrow();
+});
+
+it.each([true, false, undefined])("uses the Google subject for identity and only displays verified email (%s)", async verified => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
+    access_token: "access", refresh_token: "refresh", scope: "openid email https://www.googleapis.com/auth/calendar.app.created",
+  })).mockResolvedValueOnce(Response.json({ sub: "subject", email: "nam@example.org", email_verified: verified })));
+  const config = readGoogleCalendarConfig({ GOOGLE_CALENDAR_CLIENT_ID: "test-client", GOOGLE_CALENDAR_CLIENT_SECRET: "test-secret",
+    GOOGLE_CALENDAR_REDIRECT_URI: "http://localhost:4000/integrations/google-calendar/callback",
+    GOOGLE_CALENDAR_TOKEN_KEY: Buffer.alloc(32, 1).toString("base64") })!;
+  expect(await exchangeCode(config, "code", "verifier")).toMatchObject({
+    subject: "subject", accountEmail: verified ? "nam@example.org" : null,
+  });
 });
 
 it("imports dated Google Tasks from paginated lists without applying a timezone shift to the due date", async () => {

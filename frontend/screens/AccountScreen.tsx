@@ -127,8 +127,8 @@ const accessDetails: typeof assistantAccessLabels = {
     "Uses built-in guides. Questions and work data stay within DayMate."],
   read: ["Tra cứu lịch, công việc và dự án bạn có quyền xem. Trợ lý không thay đổi dữ liệu.",
     "Look up events, tasks and projects you can access. The assistant can’t change your data."],
-  confirm: ["Trợ lý có thể chuẩn bị sự kiện và công việc. Bạn xem lại rồi quyết định lưu.",
-    "The assistant can prepare events and tasks for you to review before saving."],
+  confirm: ["Soạn lịch và công việc để bạn xem lại. Có thể bật thực hiện ngay bên dưới.",
+    "Review event and task drafts, or enable immediate actions below."],
 };
 
 export default function AccountScreen({ user, page, preferences, reminders, googleCalendar, assistantAccess,
@@ -153,6 +153,20 @@ export default function AccountScreen({ user, page, preferences, reminders, goog
             onPress={() => { if (!assistantAccess.busy && level !== assistantAccess.level) void assistantAccess.load(level); }} />;
         }) : <Row title={t("Đang tải quyền…", "Loading access…")} onPress={() => {}} />}
       </Section>
+      {assistantAccess.level === "confirm" && !assistantAccess.failed && <Section title={t("Khi gửi lệnh", "When sending commands")} choices>
+        <Row title={t("Thực hiện ngay", "Run immediately")} checked={assistantAccess.direct}
+          detail={t("Tạo, đổi tên, duyệt hoặc xóa theo quyền của bạn. Lệnh xóa có hiệu lực ngay. Tắt để chỉ soạn nháp.",
+            "Create, rename, approve or delete within your permissions. Deletions take effect immediately. Turn off for drafts.")}
+          onPress={() => {
+            if (assistantAccess.busy) return;
+            if (assistantAccess.direct) { void assistantAccess.load("confirm"); return; }
+            showDialog(t("Cho phép thực hiện ngay?", "Allow immediate actions?"),
+              t("Trợ lý sẽ thực hiện lệnh rõ ràng mà không hỏi lại. Xóa công việc cũng xóa nhật ký giờ. Xóa sự kiện cá nhân có thể đồng bộ sang Google.",
+                "Explicit commands will run without another confirmation. Deleting tasks removes their time logs. Personal event deletions may sync to Google."),
+              [{ text: t("Hủy", "Cancel"), style: "cancel" },
+                { text: t("Cho phép", "Allow"), onPress: () => void assistantAccess.load("confirm", false, true) }]);
+          }} />
+      </Section>}
       <Text style={styles.preferenceDetail} accessibilityLiveRegion="polite">{assistantAccess.busy ? t("Đang cập nhật…", "Updating…") :
         t("Áp dụng cho tài khoản trên mọi thiết bị. Ở mức 2–3, câu hỏi và dữ liệu liên quan có thể được gửi đến dịch vụ AI đã cấu hình. Đổi mức sẽ xóa hội thoại trên máy này.",
           "Applies across devices. At levels 2–3, prompts and relevant data may be sent to the configured AI service. Changing levels clears chats on this device.")}</Text>

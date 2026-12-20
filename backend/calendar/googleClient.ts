@@ -61,7 +61,7 @@ export function unseal(config: GoogleCalendarConfig, value: string, purpose: str
 }
 
 export function googleAuthorizationUrl(config: GoogleCalendarConfig, state: string, verifier: string, writePrimary = false, readTasks = false) {
-  const scopes = ["openid", calendarScope, writePrimary ? primaryCalendarWriteScope : primaryCalendarScope];
+  const scopes = ["openid", "email", calendarScope, writePrimary ? primaryCalendarWriteScope : primaryCalendarScope];
   if (readTasks) scopes.push(googleTasksReadScope);
   const params = new URLSearchParams({
     client_id: config.clientId,
@@ -121,7 +121,7 @@ export async function exchangeCode(config: GoogleCalendarConfig, code: string, v
   });
   if (!tokens.access_token || !tokens.refresh_token || !tokens.scope?.split(" ").includes(calendarScope))
     throw new GoogleCalendarError(403, "missing_permission");
-  const user = await googleRequest<{ sub?: string }>("https://openidconnect.googleapis.com/v1/userinfo", {
+  const user = await googleRequest<{ sub?: string; email?: string; email_verified?: boolean }>("https://openidconnect.googleapis.com/v1/userinfo", {
     headers: { Authorization: `Bearer ${tokens.access_token}` },
   });
   if (!user.sub) throw new GoogleCalendarError(403, "missing_identity");
@@ -129,6 +129,7 @@ export async function exchangeCode(config: GoogleCalendarConfig, code: string, v
   const primaryWritable = scopes.includes(primaryCalendarWriteScope);
   return {
     subject: user.sub,
+    accountEmail: user.email_verified === true && typeof user.email === "string" ? user.email.trim() || null : null,
     refreshToken: tokens.refresh_token,
     primaryGranted: primaryWritable || scopes.includes(primaryCalendarScope),
     primaryWritable,

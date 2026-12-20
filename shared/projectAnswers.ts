@@ -33,6 +33,8 @@ export type ProjectAnswerSource = {
 };
 
 export type ProjectAnswer = {
+  change?: { entity: "event" | "project" | "task"; id: string; projectId: string | null; removed: boolean };
+  immediateEligible?: boolean;
   answer: string | null;
   generation: "conversation" | "summary" | "answered" | "no_sources" | "sources_only" | "offline" | "disabled";
   sources: ProjectAnswerSource[];

@@ -34,6 +34,7 @@ function integrationStatus(configured: boolean, connection?: CalendarConnection 
   return {
     configured,
     connected: !!connection?.refreshToken,
+    accountEmail: connection?.refreshToken ? connection.accountEmail ?? null : null,
     primaryGranted: !!connection?.refreshToken && !!connection.primaryGranted,
     primaryWritable: !!connection?.refreshToken && !!connection.primaryGranted && !!connection.primaryWritable,
     tasksGranted: !!connection?.refreshToken && !!connection.tasksGranted,
@@ -105,7 +106,7 @@ export function installGoogleCalendarCallback(app: Express, config?: GoogleCalen
 
 export function installGoogleCalendarRoutes(app: Express, config?: GoogleCalendarConfig) {
   app.get(integrationPath, async (req, res) => {
-    res.json(await readGoogleCalendarStatus(!!config, req.userId!));
+    res.set("Cache-Control", "no-store").json(await readGoogleCalendarStatus(!!config, req.userId!));
   });
 
   app.post(`${integrationPath}/connect`, async (req, res) => {
@@ -122,7 +123,7 @@ export function installGoogleCalendarRoutes(app: Express, config?: GoogleCalenda
       {
         user,
         ...availableGoogleLease(now),
-        $nor: [{ refreshToken: { $exists: true }, requiresReconnect: false,
+        $nor: [{ refreshToken: { $exists: true }, accountEmail: { $type: "string" }, requiresReconnect: false,
           ...(writePrimary ? { primaryWritable: true } : { primaryGranted: true }),
           ...(readTasks && { tasksGranted: true }) }],
       },
@@ -167,13 +168,14 @@ export function installGoogleCalendarRoutes(app: Express, config?: GoogleCalenda
       if (!connection.authorization?.code)
         throw new HttpError(400, "Liên kết đã hết hạn hoặc đã dùng. Hãy bắt đầu kết nối lại.");
       const code = unseal(config, connection.authorization.code, `code:${user}`);
-      const { subject, refreshToken, primaryGranted, primaryWritable, tasksGranted } = await exchangeCode(config, code, connection.authorization.verifier);
+      const { subject, accountEmail, refreshToken, primaryGranted, primaryWritable, tasksGranted } = await exchangeCode(config, code, connection.authorization.verifier);
       const sameAccount = subject === connection.subject;
       updated = await GoogleCalendarConnection.findOneAndUpdate(
         claim,
         {
           $set: {
             subject,
+            accountEmail,
             refreshToken: seal(config, refreshToken, `refresh:${user}`),
             primaryGranted,
             primaryWritable,
@@ -228,7 +230,7 @@ export function installGoogleCalendarRoutes(app: Express, config?: GoogleCalenda
       { user, ...availableGoogleLease(new Date()) },
       {
         $set: { requiresReconnect: false, primaryGranted: false, primaryWritable: false, tasksGranted: false },
-        $unset: { refreshToken: 1, nextSyncAt: 1, authorization: 1, lastSyncIssue: 1, tasksIssue: 1, tasksRetryAt: 1 },
+        $unset: { refreshToken: 1, accountEmail: 1, nextSyncAt: 1, authorization: 1, lastSyncIssue: 1, tasksIssue: 1, tasksRetryAt: 1 },
       },
       { new: true },
     );

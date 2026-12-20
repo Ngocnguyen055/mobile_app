@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
+import { randomUUID } from "expo-crypto";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { projectAnswerHistoryLimit, projectAnswerMinLength, type ProjectAnswer, type ProjectAnswerSource } from "../../../shared/projectAnswers.ts";
 import { translateSystemCopy, useLanguage } from "../../services/language.ts";
@@ -13,7 +14,7 @@ import IconButton from "../ui/IconButton.tsx";
 import { useDialog } from "../ui/DialogProvider.tsx";
 import type { AssistantLevel } from "../../../shared/assistantAccess.ts";
 
-export type ProjectAnswerTurn = { id: number; question: string; result?: ProjectAnswer; error?: string; eventStatus?: "saved" | "cancelled"; useAlternative?: boolean };
+export type ProjectAnswerTurn = { id: number; question: string; actionId?: string; result?: ProjectAnswer; error?: string; eventStatus?: "saved" | "cancelled"; useAlternative?: boolean };
 export type UpdateProjectAnswers = (update: (turns: ProjectAnswerTurn[]) => ProjectAnswerTurn[]) => void;
 
 const sourceLabels = {
@@ -78,7 +79,9 @@ function AssistantComposer({ busy, onSubmit }: { busy: boolean; onSubmit: (quest
   );
 }
 
-export default function ProjectAnswers({ projectId, turns, onUpdate, onOpenSource, onOpenTaskDraft, onConfirmEvent, onClose, scopePicker, level }: {
+export default function ProjectAnswers({ projectId, turns, onUpdate, onOpenSource, onOpenTaskDraft, onConfirmEvent, onClose, scopePicker, level, direct, onChange }: {
+  direct: boolean;
+  onChange: (change: NonNullable<ProjectAnswer["change"]>) => Promise<void>;
   level: AssistantLevel;
   onConfirmEvent: (draft: NonNullable<ProjectAnswer["eventDraft"]>) => Promise<void>;
   projectId: string | null;
@@ -98,9 +101,9 @@ export default function ProjectAnswers({ projectId, turns, onUpdate, onOpenSourc
   const lastTurn = turns.at(-1);
   const turnToReveal = useRef(lastTurn?.id);
   const busy = !!lastTurn && !lastTurn.result && !lastTurn.error;
-  const suggestions = suggestionsFor(level, projectId);
+  const suggestions = suggestionsFor(direct ? "read" : level, projectId);
 
-  const submit = async (value: string) => {
+  const submit = async (value: string, retryId?: string) => {
     const text = value.trim();
     if (text.length < projectAnswerMinLength || busy || inFlight.current) return;
     inFlight.current = true;
@@ -110,9 +113,15 @@ export default function ProjectAnswers({ projectId, turns, onUpdate, onOpenSourc
       ? [{ question: turn.question, answer: turn.result.answer.slice(0, 900).trim() }] : []).slice(-projectAnswerHistoryLimit);
     const name = [...turns].reverse().find((turn) => turn.result?.preferredName !== undefined)?.result?.preferredName;
     turnToReveal.current = id;
-    onUpdate((previous) => [...previous.slice(-29), { id, question: text }]);
+    const actionId = direct && level === "confirm" ? retryId ?? randomUUID() : undefined;
+    onUpdate((previous) => [...previous.slice(-29), { id, question: text, actionId }]);
     try {
-      const result = await askDayMate(projectId, text, language, history, name ?? undefined, context);
+      const result = await askDayMate(projectId, text, language, history, name ?? undefined, context, actionId);
+      if (result.change) {
+        try { await onChange(result.change); }
+        catch { result.answer += "\n" + t("Đã lưu nhưng chưa tải lại được dữ liệu. Hãy làm mới màn hình.",
+          "Saved, but the refresh failed. Please reload the screen."); }
+      }
       onUpdate((previous) => previous.map((turn) => turn.id === id ? { ...turn, result } : turn));
     } catch (cause) {
       const error = cause instanceof Error && cause.message
@@ -151,7 +160,9 @@ export default function ProjectAnswers({ projectId, turns, onUpdate, onOpenSourc
         {!turns.length && <View style={chat.suggestions}>
           <View style={chat.intro}>
             <Text style={chat.welcome}>{projectId ? t("Cùng xem tình hình dự án", "Review this project") : t("Hôm nay bạn cần gì?", "How can I help today?")}</Text>
-            <Text style={chat.reply}>{level === "guide" ? t("Hỏi cách sử dụng DayMate. Để tra cứu dữ liệu, chạm vào quyền trợ lý ở trên.", "Ask how to use DayMate. Tap the access setting above to enable data lookup.")
+            <Text style={chat.reply}>{direct ? t("Lệnh rõ ràng được thực hiện ngay. Ví dụ “Tạo dự án Hội sách”. Khi duyệt, sửa hoặc xóa, chọn đúng phạm vi và đặt tên mục trong ngoặc kép.",
+              "Clear commands run immediately. Try “Create project Book fair”. For approvals, edits and deletions, select the right scope and quote the exact name.")
+              : level === "guide" ? t("Hỏi cách sử dụng DayMate. Để tra cứu dữ liệu, chạm vào quyền trợ lý ở trên.", "Ask how to use DayMate. Tap the access setting above to enable data lookup.")
               : projectId && level === "read" ? t("Xem tiến độ, tải việc và hoạt động của dự án.", "Check project progress, workload and activity.") : projectId
               ? t("Kiểm tra việc găng, tải của nhóm hoặc chuẩn bị lịch họp. Bạn quyết định khi nào lưu.", "Check critical tasks, team capacity or prepare a meeting. You decide when to save.")
               : t("Xem lịch, tìm việc hoặc chọn dự án để phân tích tiến độ và tải việc.", "Check your calendar, find tasks or select a project to analyse progress and workload.")}</Text>
@@ -179,7 +190,7 @@ export default function ProjectAnswers({ projectId, turns, onUpdate, onOpenSourc
               <View style={chat.answer}>
                 {error ? <>
                   <Text accessibilityRole="alert" style={styles.error}>{translateSystemCopy(language, error)}</Text>
-                  <Button label={t("Thử lại", "Try again")} disabled={busy} onPress={() => void submit(turn.question)} secondary />
+                  <Button label={t("Thử lại", "Try again")} disabled={busy} onPress={() => void submit(turn.question, turn.actionId)} secondary />
                 </> : !result ? (
                   <Text accessibilityLiveRegion="polite" style={s.muted}>{t("Đang trả lời…", "Preparing a reply…")}</Text>
                 ) : <>

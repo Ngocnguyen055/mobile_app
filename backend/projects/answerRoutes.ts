@@ -17,11 +17,14 @@ import { allProjectsPattern, approvalHistoryQuestion, approvalPermission, combin
 import { answerSharedLinks, asksForSharedLink } from "./answerLinks.ts";
 import { answerWithGrounding } from "./groundedAssistant.ts";
 import { insightTopic, projectInsight } from "./assistantInsights.ts";
-import { calendarProposal } from "./assistantCalendar.ts";
+import { calendarAvailability, calendarProposal } from "./assistantCalendar.ts";
 import { directAssistantAction, recentApprovals } from "./assistantActions.ts";
-import { accessHint, projectCount, readAssistantLevel } from "./assistantAccess.ts";
+import { accessHint, directAccess, projectCount, readAssistantLevel } from "./assistantAccess.ts";
+import { isExplicitRequest } from "./assistantCommands.ts";
+import { runAssistantWrite } from "./assistantWrites.ts";
 
 const answerInput = z.object({
+  actionId: z.string().uuid().optional(),
   question: z.string().trim().min(projectAnswerMinLength).max(500),
   language: z.enum(["vi", "en"]).default("vi"),
   history: z.array(z.string().trim().min(projectAnswerMinLength).max(500)).max(3).default([]),
@@ -71,10 +74,20 @@ export function installProjectAnswerRoutes(app: Express, googleEnabled = false) 
       return;
     }
     const single = questionParts(question).length === 1;
-    const action = (single && asksHowToUseDayMate(question) && /^(?:tao|them|duyet|xoa|create|delete|approve)\b/.test(normalizeQuestion(question))
+    const proposal = await calendarProposal(question, input.context, language, userId, initialAccess, googleEnabled, new Date(), allowDrafts);
+    if (single && allowDrafts && input.actionId && isExplicitRequest(input.question)) {
+      if (!await directAccess(userId)) {
+        send({ generation: "conversation", sources: [], answer: t("Quyền thực hiện ngay đã tắt. Kiểm tra lại Cài đặt.", "Immediate actions are off. Check Settings.") });
+        return;
+      }
+      const written = await runAssistantWrite({ question, language, userId, actionId: input.actionId, access: initialAccess, googleEnabled, proposal });
+      if (written) { send(written); return; }
+    }
+    const action = proposal
+      ?? (single ? await calendarAvailability(question, language, userId, googleEnabled, new Date()) : null)
+      ?? (single && asksHowToUseDayMate(question) && /^(?:tao|them|duyet|xoa|create|delete|approve)\b/.test(normalizeQuestion(question))
       ? answerDayMateHelp(question, history.at(-1) ?? "", language) : null)
       ?? (single ? await projectCount(question, userId, language) : null)
-      ?? await calendarProposal(question, input.context.at(-1)?.question, language, userId, initialAccess, googleEnabled, new Date(), allowDrafts)
       ?? await directAssistantAction(question, language, userId, initialAccess, googleEnabled, allowDrafts);
     if (action) {
       send(action);

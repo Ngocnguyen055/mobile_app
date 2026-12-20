@@ -7,7 +7,10 @@ import { HttpError, idOf } from "../projectAccess.ts";
 import { normalizeQuestion, type AnswerLanguage } from "./answerFacts.ts";
 import { workProjectScopes } from "./answerWork.ts";
 
-const levelInput = z.object({ level: z.enum(assistantLevels) }).strict();
+const levelInput = z.object({ level: z.enum(assistantLevels), direct: z.boolean().default(false) }).strict();
+export async function directAccess(user: string) {
+  return !!await User.exists({ _id: user, assistantLevel: "confirm", assistantDirect: true });
+}
 export async function readAssistantLevel(user: string): Promise<AssistantLevel> {
   const row = await User.findById(user).select("+assistantLevel").lean();
   if (!row) throw new HttpError(401, "Account unavailable");
@@ -15,13 +18,16 @@ export async function readAssistantLevel(user: string): Promise<AssistantLevel> 
 }
 export function installAssistantSettings(app: Express) {
   app.get("/me/assistant-access", async (req, res) => {
-    res.set("Cache-Control", "no-store").json({ level: await readAssistantLevel(req.userId!) });
+    const level = await readAssistantLevel(req.userId!);
+    res.set("Cache-Control", "no-store").json({ level, direct: level === "confirm" && await directAccess(req.userId!) });
   });
   app.put("/me/assistant-access", async (req, res) => {
-    const { level } = levelInput.parse(req.body);
-    const result = await User.updateOne({ _id: req.userId! }, { $set: { assistantLevel: level } });
+    const input = levelInput.parse(req.body);
+    const level = input.level;
+    const direct = level === "confirm" && input.direct;
+    const result = await User.updateOne({ _id: req.userId! }, { $set: { assistantLevel: level, assistantDirect: direct } });
     if (!result.matchedCount) throw new HttpError(401, "Account unavailable");
-    return res.set("Cache-Control", "no-store").json({ level });
+    return res.set("Cache-Control", "no-store").json({ level, direct });
   });
 }
 

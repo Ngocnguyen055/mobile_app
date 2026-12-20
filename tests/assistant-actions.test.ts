@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readCalendarFeed } from "../backend/calendar/readFeed.ts";
 import type { ProjectAccess } from "../backend/projectAccess.ts";
-import { calendarProposal, conflictWindow, parseEventText } from "../backend/projects/assistantCalendar.ts";
+import { calendarAvailability, calendarProposal, conflictWindow, parseEventText } from "../backend/projects/assistantCalendar.ts";
 import { directAssistantAction } from "../backend/projects/assistantActions.ts";
 import { prepareAssistantTurn } from "../backend/projects/answerConversation.ts";
 import { answerAgenda } from "../backend/projects/answerAgenda.ts";
@@ -66,6 +66,83 @@ describe("assistant commands", () => {
   it("fills in a missing hour in a follow-up", async () => {
     expect((await draft("14h", access, "Tạo lịch học ngày mai"))?.eventDraft).toMatchObject({ title: "học", projectId: "a" });
   });
+  it.each([
+    ["Tạo cho tôi lịch họp lúc 1 giờ chiều đến 2 rưỡi chiều ngày mai", "13:00", 90],
+    ["Tạo cho mình một lịch họp từ 1 đến 2 giờ rưỡi chiều mai", "13:00", 90],
+    ["tao ho toi lich hop tu 1h toi 2h30 chieu mai", "13:00", 90],
+    ["Bạn có thể tạo giúp mình lịch họp lúc một giờ chiều đến hai rưỡi chiều mai được không?", "13:00", 90],
+    ["Tạo lịch họp từ 13h đến 14h30 ngày mai", "13:00", 90],
+    ["Tạo lịch họp 13:00–14:30 ngày mai", "13:00", 90],
+    ["Đặt cho tôi cuộc họp 1h30-3h chiều mai", "13:30", 90],
+    ["Lên lịch họp 9 rưỡi sáng mai trong 1 giờ 30 phút", "09:30", 90],
+    ["Tạo lịch họp lúc 8 giờ sáng ngày mai trong một giờ rưỡi", "08:00", 90],
+    ["Tạo lịch họp lúc 1h chiều ngày mai trong nửa giờ", "13:00", 30],
+    ["Tạo lịch họp ngày mai từ 11 giờ sáng đến 1 giờ chiều", "11:00", 120],
+    ["Tạo lịch họp từ 11h đến 1h chiều ngày mai", "11:00", 120],
+    ["Lập lịch họp ngày mai từ 8h đến 9h sáng", "08:00", 60],
+    ["Thêm cho em lịch họp ngày mai lúc 12 giờ trưa trong 30 phút", "12:00", 30],
+    ["Tạo lịch họp ngày mai lúc 8 giờ tối trong 45 phút", "20:00", 45],
+    ["Tạo lịch họp từ 8 giờ tối tới 9 rưỡi tối mai", "20:00", 90],
+    ["Create a meeting tomorrow from 1 to 2:30 pm", "13:00", 90],
+    ["Create an event Review tomorrow from 12am to 1am", "00:00", 60],
+  ] as const)("uses local time for %s", async (question, start, minutes) => {
+    vi.stubEnv("DAYMATE_AI_PROVIDER", "groq");
+    vi.stubEnv("GROQ_API_KEY", "fake");
+    const response = await draft(question);
+    const startsAt = Date.parse("2026-12-16T" + start + ":00+07:00");
+    expect(response?.eventDraft, response?.answer).toMatchObject({
+      startsAt: new Date(startsAt).toISOString(),
+      endsAt: new Date(startsAt + minutes * 60000).toISOString(),
+    });
+    expect(response?.answer).not.toContain("tạm đặt");
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["Tạo lịch học ngày kia lúc 9h", "2026-12-17"],
+    ["Tạo lịch học ngày mốt lúc 9h", "2026-12-17"],
+    ["Tạo lịch học thứ 4 tuần sau lúc 9h", "2026-12-23"],
+    ["Tạo lịch học thứ năm lúc 9h", "2026-12-17"],
+    ["Tạo lịch học 9h sáng 2/1/2027", "2027-01-02"],
+  ])("resolves dates in Vietnam without asking a model for %s", async (question, day) => {
+    expect((await draft(question))?.eventDraft?.startsAt).toBe(day + "T02:00:00.000Z");
+    expect(upstream).not.toHaveBeenCalled();
+  });
+  it("keeps title, reminder, location, target and duration independent", async () => {
+    const result = await draft("Đặt cho mình lịch họp nhóm tại B204 từ 1 giờ đến 2 rưỡi chiều mai nhắc trước 1 giờ", access);
+    expect(result?.eventDraft).toMatchObject({ title: "họp nhóm", location: "B204", projectId: "a",
+      startsAt: "2026-12-16T06:00:00.000Z", endsAt: "2026-12-16T07:30:00.000Z", reminderOffsets: [3600000] });
+  });
+  it("separates the selected project name from the title and rejects a different destination", async () => {
+    const request = "Tạo cho tôi 1 lịch họp cho dự án Atlas từ 1 giờ chiều đến 2 rưỡi chiều ngày mai";
+    expect((await draft(request.replace("Atlas", "Tuấn"), access))?.eventDraft).toBeUndefined();
+    expect(readCalendarFeed).not.toHaveBeenCalled();
+    expect((await draft(request, access))?.eventDraft).toMatchObject({
+      title: "họp", projectId: "a", startsAt: "2026-12-16T06:00:00.000Z", endsAt: "2026-12-16T07:30:00.000Z",
+    });
+  });
+  it("keeps the pronoun after a clock separate from the evening qualifier", async () => {
+    await calendarAvailability("Ngày mai lúc 9h tôi có rảnh không?", "vi", "user", false, now);
+    expect(readCalendarFeed).toHaveBeenCalledWith("user", new Date("2026-12-16T02:00Z"), expect.any(Date), false);
+    await calendarAvailability("Ngày mai lúc 9h tối tôi có rảnh không?", "vi", "user", false, now);
+    expect(readCalendarFeed).toHaveBeenCalledWith("user", new Date("2026-12-16T14:00Z"), expect.any(Date), false);
+  });
+  it.each(["13h đến", "14h đến 13h", "13h-14h trong 3 giờ", "9h hoặc 11h",
+    "13:90", "13h đến 14:75", "13h đến 14h và 16h", "9 giờ nhắc trước 20 phút",
+    "13h đến chiều", "14h đến 15h kém 10", "14:00:50", "25h"])("does not guess a duration or read private data for %s", async time => {
+    const result = await draft("Tạo cho tôi lịch học ngày mai lúc " + time);
+    expect(result?.answer).toBeTruthy();
+    expect(result?.eventDraft).toBeUndefined();
+    expect(readCalendarFeed).not.toHaveBeenCalled();
+  });
+  it("does not read the calendar when access or project permissions prevent a draft", async () => {
+    const text = "Đặt cho mình lịch họp từ 1 đến 2 rưỡi chiều mai";
+    const readOnly = await calendarProposal(text, undefined, "vi", "user", null, false, now, false);
+    expect(readOnly?.answer).toContain("mức 3");
+    const denied = await draft(text, { ...access, permissions: { ...access.permissions, manageTasks: false } });
+    expect(denied?.eventDraft).toBeUndefined();
+    expect(readCalendarFeed).not.toHaveBeenCalled();
+    expect(upstream).not.toHaveBeenCalled();
+  });
   it.each(["Tạo lịch học ngày mai", "Tạo lịch học lúc 25:00 ngày mai", "Tạo lịch học lúc 14h ngày 31/02/2027",
     "Tạo lịch học ngày mai nhắc trước 1 giờ", "Tạo lịch học lúc 10h ngày mai hàng tuần", "Tạo lịch học lúc 10h ngày 13/12/2026",
     "Tạo lịch họp cho dự án Orion ngày mai lúc 10h", "Tạo lịch học ngày mai 14:00–13:00"])("clarifies %s before querying the calendar", async text => {
@@ -83,6 +160,29 @@ describe("assistant commands", () => {
     const response = await directAssistantAction("Xóa dự án Atlas", "vi", "user", access, false);
     expect(response?.answer).toContain("chưa thể");
     expect(response?.taskDraft).toBeUndefined();
+  });
+  it("keeps a polite task title intact and requires the existing project permission", async () => {
+    const question = "Nhờ bạn tạo cho tôi một công việc Kiểm thử đăng nhập";
+    expect((await directAssistantAction(question, "vi", "user", access, false))?.taskDraft).toBeUndefined();
+    const manager = { ...access, permissions: { ...access.permissions, manageProject: true } };
+    const result = await directAssistantAction(question, "vi", "user", manager, false);
+    expect(result?.taskDraft).toMatchObject({ title: "Kiểm thử đăng nhập" });
+    expect((await directAssistantAction(question, "vi", "user", manager, false, false))?.taskDraft).toBeUndefined();
+  });
+  it("computes read-only availability from the user's calendar, including the full duration of a gap", async () => {
+    vi.mocked(readCalendarFeed).mockResolvedValue({ tasks: [], events: [
+      { title: "Đọc tài liệu", startsAt: new Date("2026-12-16T06:00Z"), endsAt: new Date("2026-12-16T06:45Z") },
+      { title: "Gặp khách", startsAt: new Date("2026-12-16T07:30Z"), endsAt: new Date("2026-12-16T08:00Z") },
+    ] } as never);
+    const question = "Mai từ 1 giờ đến 2 rưỡi chiều tôi có rảnh không?";
+    const response = await calendarAvailability(question, "vi", "user", false, now);
+    expect(response?.answer).toContain("Trùng 1 mục");
+    expect(response?.answer).toContain("Đọc tài liệu");
+    expect(response?.answer).toContain("15:00");
+    expect(response?.answer).not.toContain("Gặp khách");
+    expect(response?.eventDraft).toBeUndefined();
+    expect(readCalendarFeed).toHaveBeenCalledWith("user", new Date("2026-12-16T06:00Z"), new Date("2026-12-16T17:00Z"), false);
+    expect(upstream).not.toHaveBeenCalled();
   });
   it("links only to a project screen with a selected project", async () => {
     const open = (scope: ProjectAccess | null) => directAssistantAction("Mở thảo luận", "vi", "user", scope, false);

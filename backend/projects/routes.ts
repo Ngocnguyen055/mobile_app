@@ -35,16 +35,7 @@ export function installProjectCrudRoutes(app: Express) {
     res.json(projects);
   });
   app.delete("/projects/:projectId", async (req, res) => {
-    const id = objectId.parse(req.params.projectId);
-    await transaction(async (session) => {
-      const project = await Project.findOne({ _id: id, owner: req.userId! }).session(session);
-      if (!project) throw new HttpError(404, "Không tìm thấy dự án bạn có quyền xóa.");
-      if (project.deletedAt) return;
-      const access = await projectAccess(id, req.userId!, session);
-      checkVersion(access, z.object({ version }).strict().parse(req.body ?? {}).version);
-      await touchScope(access, session, true);
-      await Project.updateOne({ _id: id }, { $set: { deletedAt: new Date() } }, { session });
-    });
+    await removeProject(req.userId!, String(req.params.projectId), req.body);
     res.sendStatus(204);
   });
   app.patch("/projects/:projectId/restore-deleted", async (req, res) => {
@@ -78,29 +69,7 @@ export function installProjectCrudRoutes(app: Express) {
     );
   });
   app.post("/projects", async (req, res) => {
-    const data = z
-      .object({
-        ...projectFields,
-        kind: z.enum(["independent", "hierarchical"]).default("independent"),
-      })
-      .strict()
-      .parse(req.body);
-    const id = await transaction(async (session) => {
-      const [project] = await Project.create(
-        [{ ...data, owner: req.userId, members: [req.userId] }],
-        { session },
-      );
-      await setMember(
-        project,
-        req.userId!,
-        data.kind === "hierarchical" ? "DIRECTOR" : "OWNER",
-        session,
-      );
-      return project.id;
-    });
-    return res
-      .status(201)
-      .json(await projectDto(await projectAccess(id, req.userId!)));
+    return res.status(201).json(await createProject(req.userId!, req.body));
   });
   app.get("/projects/:projectId", async (req, res) => {
     const access = await projectAccess(projectId(req), req.userId!);
@@ -172,99 +141,10 @@ export function installProjectCrudRoutes(app: Express) {
     });
   });
   app.post("/projects/:projectId/children", async (req, res) => {
-    const input = z
-      .object({
-        ...projectFields,
-        managerId: objectId.optional(),
-        memberIds: z.array(objectId).max(200).default([]),
-        version,
-      })
-      .strict()
-      .parse(req.body);
-    const id = await transaction(async (session) => {
-      const access = await projectAccess(projectId(req), req.userId!, session);
-      requirePermission(access, "createChildren");
-      requireWritable(access);
-      checkVersion(access, input.version);
-      const rootMembers = projectMemberIds(access.project);
-      const ids = [
-        ...new Set([...input.memberIds, ...(input.managerId ? [input.managerId] : [])]),
-      ];
-      if (!ids.every((id) => rootMembers.includes(id)))
-        throw new HttpError(400, "child members must belong to root project");
-      const [child] = await Project.create(
-        [
-          {
-            name: input.name,
-            description: input.description,
-            kind: "hierarchical",
-            parentProject: access.project._id,
-            owner: access.root.owner,
-            manager: input.managerId,
-            members: ids,
-          },
-        ],
-        { session },
-      );
-      await ProjectMember.insertMany(ids.map((user) => ({
-        project: child._id,
-        user,
-        role: user === req.userId ? "DIRECTOR" : user === input.managerId ? "MANAGER" : "EMPLOYEE",
-      })), { session });
-      await touchScope(access, session);
-      await emitNotification({
-        actorId: req.userId!,
-        recipientIds: ids,
-        projectId: child.id,
-        type: "project_member_added",
-        title: `Bạn đã được thêm vào ${child.name}`,
-        session,
-      });
-      return child.id;
-    });
-    return res
-      .status(201)
-      .json(await projectDto(await projectAccess(id, req.userId!)));
+    return res.status(201).json(await createChildProject(req.userId!, String(req.params.projectId), req.body));
   });
   app.patch("/projects/:projectId", async (req, res) => {
-    const input = z
-      .object({
-        name: projectFields.name.optional(),
-        description: z.string().max(2000).optional(),
-        reviewRequired: z.boolean().optional(),
-        allowCrossProjectLinks: z.boolean().optional(),
-        version,
-      })
-      .strict()
-      .parse(req.body);
-    await transaction(async (session) => {
-      const access = await projectAccess(projectId(req), req.userId!, session);
-      requirePermission(access, "manageProject");
-      requireWritable(access);
-      checkVersion(access, input.version);
-      if (input.allowCrossProjectLinks !== undefined &&
-          (access.role !== "DIRECTOR" || access.project.parentProject))
-        throw new HttpError(403, "Chỉ chủ dự án tổng được bật liên kết giữa các dự án con.");
-      const data = { ...input };
-      delete data.version;
-      await Project.updateOne(
-        { _id: access.project._id },
-        { $set: data },
-        { session },
-      );
-      await touchScope(access, session);
-      await emitNotification({
-        actorId: req.userId!,
-        recipientIds: projectMemberIds(access.project),
-        projectId: access.project.id,
-        type: "project_updated",
-        title: `Dự án ${access.project.name} được cập nhật`,
-        session,
-      });
-    });
-    return res.json(
-      await projectDto(await projectAccess(projectId(req), req.userId!)),
-    );
+    return res.json(await editProject(req.userId!, String(req.params.projectId), req.body));
   });
   app.patch("/projects/:projectId/archive", async (req, res) => {
     const input = z
@@ -350,4 +230,135 @@ export function installProjectCrudRoutes(app: Express) {
     );
   });
 
+}
+
+export async function createProject(userId: string, body: unknown) {
+  const data = z
+    .object({
+      ...projectFields,
+      kind: z.enum(["independent", "hierarchical"]).default("independent"),
+    })
+    .strict()
+    .parse(body);
+  const id = await transaction(async (session) => {
+    const [project] = await Project.create(
+      [{ ...data, owner: userId, members: [userId] }],
+      { session },
+    );
+    await setMember(
+      project,
+      userId,
+      data.kind === "hierarchical" ? "DIRECTOR" : "OWNER",
+      session,
+    );
+    return project.id;
+  });
+  return await projectDto(await projectAccess(id, userId));
+}
+
+export async function createChildProject(userId: string, scopeId: string, body: unknown) {
+  const input = z
+    .object({
+      ...projectFields,
+      managerId: objectId.optional(),
+      memberIds: z.array(objectId).max(200).default([]),
+      version,
+    })
+    .strict()
+    .parse(body);
+  const id = await transaction(async (session) => {
+    const access = await projectAccess(scopeId, userId, session);
+    requirePermission(access, "createChildren");
+    requireWritable(access);
+    checkVersion(access, input.version);
+    const rootMembers = projectMemberIds(access.project);
+    const ids = [
+      ...new Set([...input.memberIds, ...(input.managerId ? [input.managerId] : [])]),
+    ];
+    if (!ids.every((id) => rootMembers.includes(id)))
+      throw new HttpError(400, "child members must belong to root project");
+    const [child] = await Project.create(
+      [
+        {
+          name: input.name,
+          description: input.description,
+          kind: "hierarchical",
+          parentProject: access.project._id,
+          owner: access.root.owner,
+          manager: input.managerId,
+          members: ids,
+        },
+      ],
+      { session },
+    );
+    await ProjectMember.insertMany(ids.map((user) => ({
+      project: child._id,
+      user,
+      role: user === userId ? "DIRECTOR" : user === input.managerId ? "MANAGER" : "EMPLOYEE",
+    })), { session });
+    await touchScope(access, session);
+    await emitNotification({
+      actorId: userId,
+      recipientIds: ids,
+      projectId: child.id,
+      type: "project_member_added",
+      title: `Bạn đã được thêm vào ${child.name}`,
+      session,
+    });
+    return child.id;
+  });
+  return await projectDto(await projectAccess(id, userId));
+}
+
+export async function editProject(userId: string, scopeId: string, body: unknown) {
+  const input = z
+    .object({
+      name: projectFields.name.optional(),
+      description: z.string().max(2000).optional(),
+      reviewRequired: z.boolean().optional(),
+      allowCrossProjectLinks: z.boolean().optional(),
+      version,
+    })
+    .strict()
+    .parse(body);
+  await transaction(async (session) => {
+    const access = await projectAccess(scopeId, userId, session);
+    requirePermission(access, "manageProject");
+    requireWritable(access);
+    checkVersion(access, input.version);
+    if (input.allowCrossProjectLinks !== undefined &&
+        (access.role !== "DIRECTOR" || access.project.parentProject))
+      throw new HttpError(403, "Chỉ chủ dự án tổng được bật liên kết giữa các dự án con.");
+    const data = { ...input };
+    delete data.version;
+    await Project.updateOne(
+      { _id: access.project._id },
+      { $set: data },
+      { session },
+    );
+    await touchScope(access, session);
+    await emitNotification({
+      actorId: userId,
+      recipientIds: projectMemberIds(access.project),
+      projectId: access.project.id,
+      type: "project_updated",
+      title: `Dự án ${access.project.name} được cập nhật`,
+      session,
+    });
+  });
+  return await projectDto(await projectAccess(scopeId, userId));
+}
+
+export async function removeProject(userId: string, scopeId: string, body: unknown) {
+  const id = objectId.parse(scopeId);
+  await transaction(async (session) => {
+    const project = await Project.findOne({ _id: id, owner: userId }).session(session);
+    if (!project) throw new HttpError(404, "Không tìm thấy dự án bạn có quyền xóa.");
+    if (project.deletedAt) return;
+    const access = await projectAccess(id, userId, session);
+    checkVersion(access, z.object({ version }).strict().parse(body ?? {}).version);
+    await touchScope(access, session, true);
+    await Project.updateOne({ _id: id }, { $set: { deletedAt: new Date() } }, { session });
+  });
+  return;
 }

@@ -12,6 +12,7 @@ const connection = new Schema({
   user: { type: Schema.Types.ObjectId, required: true, unique: true },
   authorization,
   subject: String,
+  accountEmail: String,
   calendarId: String,
   creatingCalendar: Boolean,
   refreshToken: String,

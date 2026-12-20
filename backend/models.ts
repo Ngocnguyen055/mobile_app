@@ -17,6 +17,7 @@ const userSchema = new Schema(
     passwordHash: { type: String, required: true },
     activeSession: { type: activeSessionSchema, select: false },
     assistantLevel: { type: String, enum: assistantLevels, default: "guide", select: false },
+    assistantDirect: { type: Boolean, default: false, select: false },
   },
   { timestamps: true },
 );

@@ -15,7 +15,7 @@ export default function GoogleCalendarCard({
 }) {
   const uiCopy = useUiCopy();
   const { show: showDialog } = useDialog();
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const { status, busy, error, refresh, connect, sync, disconnect } = googleCalendar;
   const issue = error || status?.issue;
   return (
@@ -24,6 +24,15 @@ export default function GoogleCalendarCard({
         <Icon name="calendar" size={18} color={colors.primaryDark} />
         <Text accessibilityRole="header" style={styles.heading}>Google Calendar</Text>
       </View>
+      {status?.connected && <View style={{ gap: 4 }}>
+        <Text style={styles.subtitle}>{t("Tài khoản Google đã liên kết", "Linked Google account")}</Text>
+        {status.accountEmail
+          ? <Text selectable style={{ fontSize: 16, color: colors.primaryDark, fontWeight: "600" }}>{status.accountEmail}</Text>
+          : <Text style={styles.subtitle}>{t("Chưa có email đã xác minh. Hãy kết nối lại và chọn đúng tài khoản Google.",
+            "No verified email yet. Reconnect and select the correct Google account.")}</Text>}
+        {!status.accountEmail && !status.requiresReconnect && <Button secondary disabled={busy || status.syncing}
+          label={t("Kết nối lại để hiện email", "Reconnect to show email")} onPress={() => connect()} />}
+      </View>}
       <Text style={styles.subtitle}>{uiCopy("DayMate tự đồng bộ khi máy chủ đang chạy. Bạn có thể sửa sự kiện cá nhân đã liên kết từ lịch DayMate trên Google. Công việc được giao vẫn được quản lý trong DayMate.")}
       </Text>
       {issue && <Text style={styles.error} accessibilityLiveRegion="polite">{translateSystemCopy(language, issue)}</Text>}
@@ -84,7 +93,7 @@ export default function GoogleCalendarCard({
           )}
           <Button
             label={uiCopy("Ngắt kết nối")}
-            onPress={() => showDialog(uiCopy("Ngắt kết nối Google Calendar?"), uiCopy("DayMate sẽ dừng đồng bộ. Những mục đã xuất vẫn có trên Google Calendar."), [
+            onPress={() => showDialog(uiCopy("Ngắt kết nối Google Calendar?"), (status.accountEmail ? status.accountEmail + "\n" : "") + uiCopy("DayMate sẽ dừng đồng bộ. Những mục đã xuất vẫn có trên Google Calendar."), [
               { text: uiCopy("Hủy"), style: "cancel" },
               { text: uiCopy("Ngắt kết nối"), style: "destructive", onPress: () => void disconnect() },
             ])}

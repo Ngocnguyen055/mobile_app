@@ -82,8 +82,8 @@ export function prepareAssistantTurn(message: string, fallback: AnswerLanguage, 
       "Level 1 · I can explain how to use DayMate. I don’t read your work data or send questions to an AI service."),
     read: t("Mức 2 · Mình có thể tra lịch, công việc và tiến độ dự án bạn được xem. Mức này chỉ cho phép tra cứu.",
       "Level 2 · I can help you check progress, tasks and events you have access to. I can’t make changes."),
-    confirm: t("Mức 3 · Ngoài tra cứu, mình có thể chuẩn bị lịch hẹn và công việc để bạn xem lại trước khi lưu. Mình chưa thể tạo dự án, duyệt việc, sửa hay xóa dữ liệu.",
-      "Level 3 · I can help you check progress, tasks and events, and prepare drafts for you to review. I can’t create projects, approve tasks, edit or delete records."),
+    confirm: t("Mức 3 · Mình có thể soạn lịch và công việc. Khi bật Thực hiện ngay, mình còn có thể tạo dự án, duyệt việc, đổi tên, sửa mô tả, dời lịch và xóa trong phạm vi quyền của bạn. Hãy chọn dự án và ghi đúng tên trong ngoặc kép khi duyệt, sửa hoặc xóa.",
+      "Level 3 · I can help you check progress, look up tasks and draft events or tasks. With immediate actions enabled I can also create projects, approve tasks, rename items, edit descriptions, reschedule events and delete within your permissions. Select the project and quote exact names for approvals, edits and deletions."),
   }[level];
   const identity = t("Mình là trợ lý DayMate. ", "I’m the DayMate assistant. ") + capabilities;
   const provider = intent === "model" ? chatProvider() : null;

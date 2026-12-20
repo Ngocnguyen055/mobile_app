@@ -13,7 +13,8 @@ import { assistantAccessLabels, type useAssistantAccess } from "../../hooks/useA
 
 export type AssistantScope = { projectId: string | null } | null;
 
-export default function DayMateAssistantModal({ scope, projects, onClose, onScope, onSource, onDraft, onConfirmEvent, access, onSettings }: {
+export default function DayMateAssistantModal({ scope, projects, onClose, onScope, onSource, onDraft, onConfirmEvent, access, onSettings, onChange }: {
+  onChange: (change: NonNullable<ProjectAnswer["change"]>) => Promise<void>;
   access: ReturnType<typeof useAssistantAccess>;
   onSettings: () => void;
   onConfirmEvent: (draft: NonNullable<ProjectAnswer["eventDraft"]>) => Promise<void>;
@@ -48,17 +49,26 @@ export default function DayMateAssistantModal({ scope, projects, onClose, onScop
             <Icon name="refresh-cw" size={18} /><Text style={s.label}>{t("Chưa kiểm tra được quyền. Thử lại", "Could not check access. Retry")}</Text>
           </Pressable> : <Text style={s.loading}>{t("Đang tải quyền…", "Loading access…")}</Text>}
         </View> : <ProjectAnswers key={key} level={level} projectId={projectId} turns={sessions[key] ?? []}
+          direct={access.direct} onChange={onChange}
           onConfirmEvent={async draft => {
             try { await onConfirmEvent(draft); }
             catch (error) { void access.load(); throw error; }
           }}
-          onUpdate={(update) => setSessions((current) => ({ ...current, [key]: update(current[key] ?? []) }))}
+          onUpdate={(update) => setSessions(current => {
+            const turns = update(current[key] ?? []);
+            const last = turns.at(-1);
+            const change = last?.result?.change;
+            if (last && change?.entity === "project" && change.removed && change.id === key)
+              return { ...current, [key]: [], daymate: [...(current.daymate ?? []).slice(-29), last] };
+            return { ...current, [key]: turns };
+          })}
           onOpenSource={(source) => onSource(source, projectId)}
           onOpenTaskDraft={projectId ? (draft) => onDraft(draft, projectId) : undefined} onClose={close}
           scopePicker={<View style={s.scope}>
             <Pressable style={s.row} accessibilityRole="button" onPress={onSettings}>
               <Icon name="shield" color={colors.primaryDark} size={17} />
-              <Text style={s.label}>{t(...assistantAccessLabels[level])}</Text>
+              <Text style={s.label}>{access.direct ? t("3 · Thực hiện ngay", "3 · Run immediately")
+                : level === "confirm" ? t("3 · Xem lại trước khi lưu", "3 · Review before saving") : t(...assistantAccessLabels[level])}</Text>
               <Icon name="settings" size={17} />
             </Pressable>
             {level !== "guide" && <>

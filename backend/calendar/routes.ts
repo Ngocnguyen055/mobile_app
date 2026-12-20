@@ -56,15 +56,6 @@ function eventEnd(
 }
 
 export function installCalendarRoutes(app: Express, googleEnabled = false) {
-  const schedulePersonalSync = async (user: string) => {
-    if (!googleEnabled) return;
-    try {
-      await queueGoogleCalendarSync(user);
-    } catch {
-      console.warn("[google-calendar] could not queue event change; periodic sync will retry");
-    }
-  };
-
   app.get("/calendar", async (req, res) => {
     const range = check(calendarQuery, req.query);
     const from = range.from ? new Date(range.from) : undefined;
@@ -72,90 +63,13 @@ export function installCalendarRoutes(app: Express, googleEnabled = false) {
     return res.json(await readCalendarFeed(req.userId!, from, to, googleEnabled));
   });
   app.post("/events", async (req, res) => {
-    const { projectId, ...data } = check(standaloneEventInput, req.body);
-    if (data.requestId && await readAssistantLevel(req.userId!) !== "confirm")
-      throw new HttpError(403, "Quyền xác nhận bản nháp của trợ lý đã tắt.");
-    const endsAt = eventEnd(projectId, data.kind, data.allDay, data.startsAt, data.endsAt);
-    const create = async () => projectId
-      ? await withWritableProject(
-        projectId,
-        req.userId!,
-        async (access, session) => {
-          const [created] = await Event.create(
-            [{ ...data, endsAt, project: access.project.id, createdBy: req.userId }],
-            { session },
-          );
-          return created;
-        },
-        "manageTasks",
-      )
-      : await Event.create({ ...data, endsAt, project: null, createdBy: req.userId });
-    const event = await create().catch(async (cause: unknown) => {
-      if (!data.requestId || !cause || typeof cause !== "object" || Reflect.get(cause, "code") !== 11000) throw cause;
-      const prior = await Event.findOne({ createdBy: req.userId, requestId: data.requestId });
-      if (!prior || idOf(prior.project) !== (projectId || "") || prior.title !== data.title ||
-          +prior.startsAt !== Date.parse(data.startsAt) || +prior.endsAt !== +endsAt ||
-          prior.kind !== data.kind || prior.note !== data.note || prior.allDay !== data.allDay ||
-          (prior.location ?? "") !== (data.location ?? "") || String(prior.reminderOffsets) !== String(data.reminderOffsets))
-        throw new HttpError(409, "Yêu cầu này đã được dùng cho một sự kiện khác.");
-      return prior;
-    });
-    if (!projectId) await schedulePersonalSync(req.userId!);
-    event.$session(null);
-    await event.populate("project", "name archived");
-    return res.status(201).json(event);
+    return res.status(201).json(await createEvent(req.userId!, req.body, googleEnabled));
   });
   app.patch("/events/:eventId", async (req, res) => {
-    const { projectId, ...data } = check(standaloneEventPatchInput, req.body);
-    const { event, affectsPersonalCalendar } = await mongoose.connection.transaction(async (session) => {
-      const current = await eventForUser(
-        req.params.eventId,
-        req.userId!,
-        session,
-      );
-      if (!current) throw new HttpError(404, "event not found");
-      const sourceId = idOf(current.project);
-      const targetId = projectId === undefined ? sourceId : projectId || "";
-      if (sourceId !== targetId && idOf(current.createdBy) !== req.userId)
-        throw new HttpError(403, "only event creator can move event");
-      // Check both the source and destination; an employee cannot move personal data into a project.
-      for (const scope of [
-        ...new Set([sourceId, targetId].filter(Boolean)),
-      ].sort())
-        await lockWritableProject(scope, req.userId!, session, "manageTasks");
-      const endsAt = eventEnd(
-        targetId, data.kind ?? current.kind, data.allDay ?? current.allDay,
-        data.startsAt ?? current.startsAt, data.endsAt ?? current.endsAt,
-      );
-      current.set({ ...data, endsAt, project: targetId || null });
-      await current.save({ session });
-      return { event: current, affectsPersonalCalendar: !sourceId || !targetId };
-    });
-    if (affectsPersonalCalendar) await schedulePersonalSync(req.userId!);
-    event.$session(null);
-    await event.populate("project", "name archived");
-    return res.json(event);
+    return res.json(await editEvent(req.userId!, String(req.params.eventId), req.body, googleEnabled));
   });
   app.delete("/events/:eventId", async (req, res) => {
-    const isPersonal = await mongoose.connection.transaction(async (session) => {
-      const event = await eventForUser(
-        req.params.eventId,
-        req.userId!,
-        session,
-      );
-      if (!event) throw new HttpError(404, "event not found");
-      if (event.project)
-        await lockWritableProject(
-          idOf(event.project),
-          req.userId!,
-          session,
-          "deleteEvents",
-        );
-      await event.deleteOne({ session });
-      return !event.project;
-    });
-    if (isPersonal) await schedulePersonalSync(req.userId!);
-    return res.json({ ok: true });
+    return res.json(await removeEvent(req.userId!, String(req.params.eventId), googleEnabled));
   });
   app.get("/projects/:projectId/events", async (req, res) => {
     const project = await ownProject(req, res);
@@ -217,4 +131,106 @@ export function installCalendarRoutes(app: Express, googleEnabled = false) {
     return res.json({ ok: true });
   });
 
+}
+
+async function schedulePersonalSync(user: string, googleEnabled: boolean) {
+  if (!googleEnabled) return;
+  try {
+    await queueGoogleCalendarSync(user);
+  } catch {
+    console.warn("[google-calendar] could not queue event change; periodic sync will retry");
+  }
+}
+
+export async function createEvent(userId: string, body: unknown, googleEnabled: boolean) {
+  const { projectId, ...data } = check(standaloneEventInput, body);
+  if (data.requestId && await readAssistantLevel(userId) !== "confirm")
+    throw new HttpError(403, "Quyền xác nhận bản nháp của trợ lý đã tắt.");
+  const endsAt = eventEnd(projectId, data.kind, data.allDay, data.startsAt, data.endsAt);
+  const create = async () => projectId
+    ? await withWritableProject(
+      projectId,
+      userId,
+      async (access, session) => {
+        const [created] = await Event.create(
+          [{ ...data, endsAt, project: access.project.id, createdBy: userId }],
+          { session },
+        );
+        return created;
+      },
+      "manageTasks",
+    )
+    : await Event.create({ ...data, endsAt, project: null, createdBy: userId });
+  const event = await create().catch(async (cause: unknown) => {
+    if (!data.requestId || !cause || typeof cause !== "object" || Reflect.get(cause, "code") !== 11000) throw cause;
+    const prior = await Event.findOne({ createdBy: userId, requestId: data.requestId });
+    if (!prior || idOf(prior.project) !== (projectId || "") || prior.title !== data.title ||
+        +prior.startsAt !== Date.parse(data.startsAt) || +prior.endsAt !== +endsAt ||
+        prior.kind !== data.kind || prior.note !== data.note || prior.allDay !== data.allDay ||
+        (prior.location ?? "") !== (data.location ?? "") || String(prior.reminderOffsets) !== String(data.reminderOffsets))
+      throw new HttpError(409, "Yêu cầu này đã được dùng cho một sự kiện khác.");
+    return prior;
+  });
+  if (!projectId) await schedulePersonalSync(userId, googleEnabled);
+  event.$session(null);
+  await event.populate("project", "name archived");
+  return event;
+}
+
+export async function editEvent(userId: string, eventId: string, body: unknown, googleEnabled: boolean, expected?: { title: string; project: string; updatedAt: Date }) {
+  const { projectId, ...data } = check(standaloneEventPatchInput, body);
+  const { event, affectsPersonalCalendar } = await mongoose.connection.transaction(async (session) => {
+    const current = await eventForUser(
+      eventId,
+      userId,
+      session,
+    );
+    if (!current) throw new HttpError(404, "event not found");
+    if (expected && (current.title !== expected.title || idOf(current.project) !== expected.project ||
+        +current.updatedAt !== +expected.updatedAt)) throw new HttpError(409, "Event changed. Please reload.");
+    const sourceId = idOf(current.project);
+    const targetId = projectId === undefined ? sourceId : projectId || "";
+    if (sourceId !== targetId && idOf(current.createdBy) !== userId)
+      throw new HttpError(403, "only event creator can move event");
+    // Check both the source and destination; an employee cannot move personal data into a project.
+    for (const scope of [
+      ...new Set([sourceId, targetId].filter(Boolean)),
+    ].sort())
+      await lockWritableProject(scope, userId, session, "manageTasks");
+    const endsAt = eventEnd(
+      targetId, data.kind ?? current.kind, data.allDay ?? current.allDay,
+      data.startsAt ?? current.startsAt, data.endsAt ?? current.endsAt,
+    );
+    current.set({ ...data, endsAt, project: targetId || null });
+    await current.save({ session });
+    return { event: current, affectsPersonalCalendar: !sourceId || !targetId };
+  });
+  if (affectsPersonalCalendar) await schedulePersonalSync(userId, googleEnabled);
+  event.$session(null);
+  await event.populate("project", "name archived");
+  return event;
+}
+
+export async function removeEvent(userId: string, eventId: string, googleEnabled: boolean, expected?: { title: string; project: string; updatedAt: Date }) {
+  const isPersonal = await mongoose.connection.transaction(async (session) => {
+    const event = await eventForUser(
+      eventId,
+      userId,
+      session,
+    );
+    if (!event) throw new HttpError(404, "event not found");
+    if (expected && (event.title !== expected.title || idOf(event.project) !== expected.project ||
+        +event.updatedAt !== +expected.updatedAt)) throw new HttpError(409, "Event changed. Please reload.");
+    if (event.project)
+      await lockWritableProject(
+        idOf(event.project),
+        userId,
+        session,
+        "deleteEvents",
+      );
+    await event.deleteOne({ session });
+    return !event.project;
+  });
+  if (isPersonal) await schedulePersonalSync(userId, googleEnabled);
+  return { ok: true };
 }

@@ -1,6 +1,20 @@
 import type { ProjectAnswer } from "../../shared/projectAnswers.ts";
 import { normalizeQuestion } from "./answerFacts.ts";
 
+// Keep the original spelling for titles. Only the command prefix is accent folded.
+const requestPrefix = /^(?:(?:please|hay|vui long|nho ban|(?:giup|cho) (?:minh|toi|em|to|tui)|ban (?:oi,?|co the)|can you|could you|(?:toi|minh|em|to|tui) (?:muon|can)) )+/;
+const beneficiary = /^(?:(?:giup|ho|cho)(?: cho)? (?:toi|minh|em|to|tui|anh|chi)|me) /;
+
+export function assistantCommand(input: string) {
+  const original = input.normalize("NFC").replace(/\s+/gu, " ").trim();
+  const text = normalizeQuestion(original);
+  const command = text.replace(requestPrefix, "");
+  const action = /^(?:tao|them|dat|len|lap|xep|sap xep|khoi tao|duyet|xoa|huy|sua|create|book|schedule|plan|add) /.exec(command);
+  if (!action) return { command, original: original.slice(text.length - command.length) };
+  const object = command.slice(action[0].length).replace(beneficiary, "");
+  return { command: action[0] + object, original: action[0] + original.slice(text.length - object.length) };
+}
+
 export const followUpPattern = /^(?:and|what about|how about|con|va|the|vay)\b|\b(?:that (?:task|project|event|file)|(?:viec|du an|su kien|tep) do)\b/u;
 export const allProjectsPattern = /\b(?:all (?:my |accessible )?projects|across (?:all |my )?projects|every project|tat ca (?:cac )?du an|toan bo (?:cac )?du an|moi du an|toan app|toan bo daymate)\b/u;
 export const projectContextPattern = /\b(?:projects?|programs?|du an|team|members?|nhom|thanh vien|phan quyen)\b/u;

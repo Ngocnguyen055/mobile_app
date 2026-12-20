@@ -1,7 +1,7 @@
 import type { Express, Request, RequestHandler, Response } from "express";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { config as loadEnvironment } from "dotenv";
-import type { ProjectAnswer } from "../shared/projectAnswers.ts";
+import { groundedAssistantFlow, type ProjectAnswer, type ProjectAnswerExchange } from "../shared/projectAnswers.ts";
 import { daymateEval } from "./daymate-eval-cases.ts";
 import { installProjectAnswerRoutes } from "../backend/projects/answerRoutes.ts";
 vi.mock("../backend/projects/assistantAccess.ts", async (original) => ({
@@ -128,6 +128,43 @@ it.each(daymateEval)("$set/$group/$id", async (sample) => {
   report.set(key, { passed: previous.passed + Number(pass), total: previous.total + 1 });
   if (!pass && reportOnly) console.log(`MISS ${sample.id} ${JSON.stringify({ sources: sourceIds, answer: result.answer?.slice(0, 180) })}`);
   if (!reportOnly) expect(pass, `${JSON.stringify({ sourceIds, answer: result.answer })}`).toBe(true);
+});
+
+async function askCalendar(question: string, context: ProjectAnswerExchange[] = []) {
+  const json = vi.fn<(result: ProjectAnswer) => void>();
+  const req = { userId: data.own, params: {}, body: { question, language: "vi", flow: groundedAssistantFlow, context } };
+  await handlers.get("/assistant/answers")!(req as unknown as Request, { json, setHeader: vi.fn() } as unknown as Response, vi.fn());
+  return json.mock.calls[0][0];
+}
+
+it("starts a new afternoon meeting after the morning study request in the mobile conversation", async () => {
+  vi.setSystemTime(new Date("2026-12-20T05:32:00Z"));
+  const question = "Tạo lịch học lúc 9:00 ngày mai";
+  const first = await askCalendar(question);
+  const second = await askCalendar("Tạo cho tôi lịch họp lúc 1 giờ chiều đến 2 rưỡi chiều ngày mai",
+    [{ question, answer: first.answer! }]);
+  expect(first.eventDraft?.title).toBe("học");
+  expect(second.eventDraft).toMatchObject({
+    title: "họp", projectId: null, startsAt: "2026-12-21T06:00:00.000Z", endsAt: "2026-12-21T07:30:00.000Z",
+  });
+  expect(second.eventDraft?.requestId).not.toEqual(first.eventDraft?.requestId);
+  expect(second.answer).not.toContain("60 phút");
+});
+
+it("completes the title, date and clock over multiple turns, then stops carrying the event", async () => {
+  const turns: ProjectAnswerExchange[] = [];
+  const ask = async (question: string) => {
+    const result = await askCalendar(question, turns);
+    turns.push({ question, answer: result.answer! });
+    return result;
+  };
+  expect((await ask("Tạo cho tôi lịch học")).eventDraft).toBeUndefined();
+  expect((await ask("Ngày mai")).answer).toContain("mấy giờ");
+  expect((await ask("Từ 1 giờ đến 2 rưỡi chiều")).eventDraft).toMatchObject({
+    title: "học", startsAt: "2026-12-10T06:00:00.000Z", endsAt: "2026-12-10T07:30:00.000Z",
+  });
+  expect((await ask("Tạo lịch lúc 9h ngày mai")).answer).toContain("tên");
+  expect((await ask("Phỏng vấn thực tập")).eventDraft?.title).toBe("Phỏng vấn thực tập");
 });
 
 afterAll(() => console.log("DAYMATE_EVAL " + JSON.stringify(Object.fromEntries(report))));

@@ -8,6 +8,7 @@ const path = "/integrations/google-calendar";
 export type GoogleCalendarStatus = {
   configured: boolean;
   connected: boolean;
+  accountEmail?: string | null;
   primaryGranted: boolean;
   primaryWritable: boolean;
   tasksGranted: boolean;

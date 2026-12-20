@@ -7,6 +7,7 @@ import { readAssistantAccount } from "./groundedAccount.ts";
 import { projectInsight, type insightTopics } from "./assistantInsights.ts";
 import { ProjectActivity } from "./trackingModels.ts";
 import { accessHint } from "./assistantAccess.ts";
+import { assistantCommand } from "./answerIntent.ts";
 
 const destinations: [RegExp, DayMateGuideDestination][] = [
   [/^(?:lich|calendar)$/, { area: "app", view: "calendar" }],
@@ -38,17 +39,17 @@ export async function directAssistantAction(question: string, language: AnswerLa
   const reply = (answer: string): ProjectAnswer => ({ generation: "conversation", sources: [], answer });
   const needsProject = () => reply(t("Chọn dự án ở đầu cuộc trò chuyện rồi hỏi lại.", "Choose a project above and ask again."));
   const text = normalizeQuestion(question).replace(/[?!.]+$/g, "").trim();
-  const command = text.replace(/^(?:(?:please|can you|could you|hay|ban co the|giup (?:toi|minh)|(?:toi|minh) muon) )+/, "");
+  const { command, original } = assistantCommand(question.replace(/[?!.]+$/g, ""));
   if (/^(?:(?:tao|them|lap|khoi tao) (?:giup (?:toi|minh) )?(?:(?:1|mot) )?du an|(?:create|start|add) (?:(?:a|the) )?(?:new )?(?:sub)?project)\b/.test(command))
-    return { ...reply(t("Mình chưa thể tạo dự án. Mở Dự án, chạm dấu + và chọn loại dự án bạn cần.",
-      "I can’t create projects. Open Projects, tap + and choose your project type.")),
+    return { ...reply(t("Mình chưa thể tạo dự án từ yêu cầu này. Ở mức 3, bật Thực hiện ngay rồi gửi lệnh như Tạo dự án “Hội sách”.",
+      "I can’t create that project here. Enable immediate actions at level 3, then try Create project “Book fair”.")),
       sources: [{ kind: "help", id: "open-projects", title: t("Dự án", "Projects"), excerpt: "", guideDestination: { area: "app", view: "projects" } }] };
   if (/^(?:(?:phe )?duyet|tu choi|approve|reject) (?:(?:the|this|my|all|giup toi|giup minh|tat ca|cac) )*(?:cong viec|viec|tasks?)\b/.test(command))
-    return reply(t("Mình chưa thể duyệt hoặc từ chối công việc. Người có quyền duyệt cần mở mục Công việc trong dự án để xem và quyết định.",
-      "I can’t approve or reject tasks. An authorized reviewer needs to open Tasks in the project to review and decide."));
+    return reply(t("Mình chưa thể xử lý yêu cầu này. Để duyệt, bật Thực hiện ngay ở mức 3, chọn dự án rồi gửi Duyệt việc “Tên việc”. Để từ chối, mở Công việc.",
+      "Enable immediate actions at level 3 and select a project to approve a task by its exact quoted title. Open Tasks to reject it."));
   if (/^(?:xoa|huy|doi|sua|doi ten|delete|cancel|edit|reschedule|remove|rename) (?:(?:the|my|all|tat ca|cac) )?(?:lich|su kien|cuoc hop|du an|cong viec|viec|tasks?|projects?|events?|meetings?|thanh vien|members?)\b/.test(command))
-    return reply(t("Mình chưa thể tự sửa hoặc xóa dữ liệu. Bạn có thể yêu cầu “Mở lịch” hoặc “Mở công việc” để kiểm tra và chỉnh trực tiếp.",
-      "I can’t edit or delete records. Ask me to open Calendar or Tasks to review and edit them yourself."));
+    return reply(t("Mình chưa thể thực hiện lệnh này. Hãy kiểm tra Thực hiện ngay ở mức 3 và ghi đúng tên trong ngoặc kép. Bạn có thể yêu cầu “Mở lịch” hoặc “Mở công việc” để kiểm tra và chỉnh trực tiếp.",
+      "Check immediate actions at level 3 and quote the exact name. Ask me to open Calendar or Tasks to review and edit them yourself."));
   const shortcut = shortcuts.get(text);
   if (shortcut && access) return projectInsight(access, shortcut, language, new Date());
   const target = /^(?:mo|di den|dua (?:minh|toi) den|open|go to) (.+)$/.exec(text)?.[1];
@@ -67,10 +68,11 @@ export async function directAssistantAction(question: string, language: AnswerLa
     return readAssistantAccount(user, "notifications", language, googleEnabled);
   if (/^(?:loi moi dang cho|pending invitations)$/.test(text))
     return readAssistantAccount(user, "invitations", language, googleEnabled);
-  if (/^(?:tao (?:cong viec|viec|task)|them (?:viec|cong viec)|create (?:a )?task)\b/.test(text)) {
+  const task = /^(?:(?:tao|them) (?:(?:mot|1) )?(?:cong viec|viec|task)|(?:create|add) (?:a )?task)\b/.exec(command);
+  if (task && !/\b(?:nhu the nao|lam sao|huong dan|o dau|how to)\b/.test(command)) {
     if (!allowDrafts) return accessHint("read", language);
     if (!access) return needsProject();
-    const title = question.replace(/^(?:tạo|tao|thêm|them|create)\s+(?:công việc|cong viec|việc|viec|(?:a )?task)\s*[:\-]?\s*/iu, "").trim();
+    const title = original.slice(task[0].length).replace(/^[\s:-]+/, "").trim();
     if (!title) return reply(t("Hãy ghi tên việc, ví dụ “Tạo việc Kiểm thử API”.", "Try “Create task Test the API”."));
     if (!/(\b(?:giao|assign|han|due|deadline|mo ta|description|tomorrow|mai)\b)/.test(text)) {
       const { taskDraft } = await projectAssistantTools(access, user, language, new Date(), googleEnabled)
